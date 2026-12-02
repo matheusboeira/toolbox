@@ -6,8 +6,10 @@ import { Virtualizer, type VirtualizerHandle } from 'virtua';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { TAB_SIZE, widestLine } from '@/lib/code-width.ts';
+import { FindBar } from '../search/FindBar.tsx';
 import { findInLines, rangesByLine } from '../search/find-in-lines.ts';
 import { HighlightedText } from '../search/HighlightedText.tsx';
+import { useFileFind } from '../search/useFileFind.ts';
 import { useSyntaxColors } from '../search/useSyntaxColors.ts';
 import { LineEditor } from './LineEditor.tsx';
 import type { LineEdit } from './line-edit.ts';
@@ -101,7 +103,11 @@ function CodeLines({
   const scrollRef = useRef<HTMLDivElement>(null);
   const syntaxPath = source.url.replace(/[?#].*$/, '');
   const syntaxLines = useSyntaxColors(syntaxPath, source.lines);
-  const highlights = rangesByLine(findInLines(source.lines, highlight.trim()));
+  const find = useFileFind(source.lines, [], undefined);
+  const isFinding = find.isOpen && find.query !== '';
+  const searchRanges = rangesByLine(findInLines(source.lines, highlight.trim()));
+  const rangesOf = (line: number) => (isFinding ? find.highlights.get(line + 1) : searchRanges.get(line)) ?? [];
+  const shownLine = isFinding && find.activeLine !== undefined ? find.activeLine - 1 : revealLine;
   const breakpointLines = new Map(
     breakpoints
       .filter((breakpoint) => breakpoint.sourceUrl === source.url)
@@ -115,8 +121,8 @@ function CodeLines({
   };
   const menuEdit = editOf(menuLine);
   useEffect(() => {
-    if (revealLine !== undefined) listRef.current?.scrollToIndex(revealLine, { align: 'center' });
-  }, [revealLine]);
+    if (shownLine !== undefined) listRef.current?.scrollToIndex(shownLine, { align: 'center' });
+  }, [shownLine]);
 
   function submitEdit(line: number, text: string) {
     const isRestoring = text === editOf(line)?.savedText;
@@ -135,101 +141,115 @@ function CodeLines({
   }
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger
-        asChild
-        onContextMenu={(event) => {
-          hover.close();
-          setMenuLine(lineAt(event.target));
-        }}
-        onDoubleClick={(event) => {
-          if (isEditing && !isOnButton(event.target)) setEditingLine(lineAt(event.target));
-        }}
-      >
-        <div
-          ref={scrollRef}
-          onScroll={hover.close}
-          className="min-h-0 flex-1 overflow-auto py-2 font-mono text-xs leading-relaxed"
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger
+          asChild
+          onContextMenu={(event) => {
+            hover.close();
+            setMenuLine(lineAt(event.target));
+          }}
+          onDoubleClick={(event) => {
+            if (isEditing && !isOnButton(event.target)) setEditingLine(lineAt(event.target));
+          }}
         >
-          <div style={{ width: `calc(${widestLine(source.lines)}ch + ${LINE_GUTTER})`, minWidth: '100%' }}>
-            <Virtualizer ref={listRef} scrollRef={scrollRef}>
-              {source.lines.map((text, line) => {
-                const number = line + 1;
-                const hasBreakpoint = breakpointLines.has(line);
-                const label = t(hasBreakpoint ? 'debugger.breakpoints.remove' : 'debugger.breakpoints.add', {
-                  line: number,
-                });
+          <div
+            ref={scrollRef}
+            onScroll={hover.close}
+            className="min-h-0 flex-1 overflow-auto py-2 font-mono text-xs leading-relaxed"
+          >
+            <div style={{ width: `calc(${widestLine(source.lines)}ch + ${LINE_GUTTER})`, minWidth: '100%' }}>
+              <Virtualizer ref={listRef} scrollRef={scrollRef}>
+                {source.lines.map((text, line) => {
+                  const number = line + 1;
+                  const hasBreakpoint = breakpointLines.has(line);
+                  const label = t(hasBreakpoint ? 'debugger.breakpoints.remove' : 'debugger.breakpoints.add', {
+                    line: number,
+                  });
 
-                return (
-                  <div
-                    key={number}
-                    data-line={line}
-                    className={cn(
-                      'flex pr-4',
-                      editOf(line) !== undefined && 'bg-match/20',
-                      line === revealLine && 'bg-accent',
-                      line === pausedLine && 'bg-primary/15 shadow-[inset_2px_0_0_var(--primary)]',
-                    )}
-                  >
-                    <button
-                      type="button"
-                      aria-label={label}
-                      title={label}
-                      onClick={() => onToggleBreakpoint(source.url, line)}
-                      className="group flex w-16 shrink-0 items-center justify-end gap-1.5 pr-3 text-muted-foreground tabular-nums"
+                  return (
+                    <div
+                      key={number}
+                      data-line={line}
+                      className={cn(
+                        'flex pr-4',
+                        editOf(line) !== undefined && 'bg-match/20',
+                        line === shownLine && 'bg-accent',
+                        line === pausedLine && 'bg-primary/15 shadow-[inset_2px_0_0_var(--primary)]',
+                      )}
                     >
-                      <span
-                        aria-hidden
-                        className={cn('size-2 rounded-full', BREAKPOINT_DOTS[breakpointLines.get(line) ?? 'none'])}
-                      />
-                      {number}
-                    </button>
-                    {line === editingLine ? (
-                      <LineEditor
-                        path={syntaxPath}
-                        initialText={text}
-                        label={t('debugger.lineEdit.label', { line: number })}
-                        onSubmit={(edited) => submitEdit(line, edited)}
-                        onCancel={() => setEditingLine(undefined)}
-                      />
-                    ) : (
-                      <span
-                        className="whitespace-pre"
-                        style={{ tabSize: TAB_SIZE }}
-                        onPointerMove={(event) => hover.hoverText(event, text)}
-                        onPointerLeave={hover.leave}
+                      <button
+                        type="button"
+                        aria-label={label}
+                        title={label}
+                        onClick={() => onToggleBreakpoint(source.url, line)}
+                        className="group flex w-16 shrink-0 items-center justify-end gap-1.5 pr-3 text-muted-foreground tabular-nums"
                       >
-                        <HighlightedText text={text} ranges={highlights.get(line) ?? []} tokens={syntaxLines?.[line]} />
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            </Virtualizer>
+                        <span
+                          aria-hidden
+                          className={cn('size-2 rounded-full', BREAKPOINT_DOTS[breakpointLines.get(line) ?? 'none'])}
+                        />
+                        {number}
+                      </button>
+                      {line === editingLine ? (
+                        <LineEditor
+                          path={syntaxPath}
+                          initialText={text}
+                          label={t('debugger.lineEdit.label', { line: number })}
+                          onSubmit={(edited) => submitEdit(line, edited)}
+                          onCancel={() => setEditingLine(undefined)}
+                        />
+                      ) : (
+                        <span
+                          className="whitespace-pre"
+                          style={{ tabSize: TAB_SIZE }}
+                          onPointerMove={(event) => hover.hoverText(event, text)}
+                          onPointerLeave={hover.leave}
+                        >
+                          <HighlightedText text={text} ranges={rangesOf(line)} tokens={syntaxLines?.[line]} />
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </Virtualizer>
+            </div>
+            <ValueHover
+              shown={hover.shown}
+              actions={valueSource?.actions}
+              onKeep={hover.keep}
+              onLeave={hover.leave}
+              onClose={hover.close}
+            />
           </div>
-          <ValueHover
-            shown={hover.shown}
-            actions={valueSource?.actions}
-            onKeep={hover.keep}
-            onLeave={hover.leave}
-            onClose={hover.close}
-          />
-        </div>
-      </ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem disabled={!isEditing || menuLine === undefined} onSelect={() => setEditingLine(menuLine)}>
-          <Pencil aria-hidden />
-          {t('debugger.lineEdit.edit')}
-        </ContextMenuItem>
-        <ContextMenuItem
-          disabled={menuEdit === undefined || menuLine === undefined}
-          onSelect={() => menuEdit && menuLine !== undefined && submitEdit(menuLine, menuEdit.savedText)}
-        >
-          <Undo2 aria-hidden />
-          {t('debugger.lineEdit.restore')}
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem disabled={!isEditing || menuLine === undefined} onSelect={() => setEditingLine(menuLine)}>
+            <Pencil aria-hidden />
+            {t('debugger.lineEdit.edit')}
+          </ContextMenuItem>
+          <ContextMenuItem
+            disabled={menuEdit === undefined || menuLine === undefined}
+            onSelect={() => menuEdit && menuLine !== undefined && submitEdit(menuLine, menuEdit.savedText)}
+          >
+            <Undo2 aria-hidden />
+            {t('debugger.lineEdit.restore')}
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+      {find.isOpen && (
+        <FindBar
+          focusKey={find.openings}
+          query={find.query}
+          total={find.matches.length}
+          current={find.current}
+          onQueryChange={find.changeQuery}
+          onNext={find.next}
+          onPrevious={find.previous}
+          onClose={find.close}
+        />
+      )}
+    </>
   );
 }
 

@@ -20,7 +20,7 @@ export function useFileFind(lines: readonly string[] | undefined, hits: readonly
 
   useEffect(() => {
     function openOnShortcut(event: KeyboardEvent) {
-      if (!(event.ctrlKey && event.key.toLowerCase() === 'f')) return;
+      if (!(event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'f')) return;
 
       event.preventDefault();
       if (!isAvailable) return;

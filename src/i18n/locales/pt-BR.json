@@ -235,17 +235,17 @@
       "show": "Mostrar a pilha e as variáveis"
     },
     "codeSearch": {
-      "label": "Buscar no código de todos os arquivos",
-      "placeholder": "Buscar no código…",
-      "tabTitle": "Buscar no código de todos os arquivos (Ctrl+Shift+F)",
-      "hint": "Busque um texto em todos os arquivos carregados. Enter abre o primeiro resultado.",
-      "tab": "Busca",
+      "label": "Pesquisar no código de todos os arquivos",
+      "placeholder": "Pesquisar no código…",
+      "tabTitle": "Pesquisar no código de todos os arquivos (Ctrl+Shift+F)",
+      "hint": "Pesquise um texto em todos os arquivos carregados. Enter abre o primeiro resultado.",
+      "tab": "Pesquisar",
       "summary": {
         "zero": "Nenhum resultado",
         "one": "{count} resultado em {files} arquivo",
         "other": "{count} resultados em {files} arquivos"
       },
-      "truncated": "Mostrando só os primeiros: refine a busca."
+      "truncated": "Mostrando só os primeiros: refine a pesquisa."
     },
     "lineEdit": {
       "edit": "Editar linha no navegador",
