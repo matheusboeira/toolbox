@@ -14,6 +14,7 @@ import {
   SET_PROPERTY,
   type VariableOwner,
 } from './edit-value.ts';
+import { type GeneratedSpan, generatedSpan, isVerbatim, type LineEdit, replaceSpan, spanText } from './line-edit.ts';
 import { localTab, originOf } from './local-tab.ts';
 import type { CallFrame, EvaluateResult, Paused, PropertyDescriptor, ScriptParsed, TargetInfo } from './protocol.ts';
 import {
@@ -24,6 +25,7 @@ import {
   isBreakpoint,
   isExpandable,
   type LoadedScript,
+  mappingsOf,
   type RemoteValue,
   type Source,
   sourceLine,
@@ -60,6 +62,8 @@ type Evaluated = { result: RemoteValue; exceptionDetails?: ExceptionDetails };
 
 type Session = { client: CdpClient; sessionId: string | undefined };
 
+type ScriptEdit = { status?: string; exceptionDetails?: ExceptionDetails };
+
 export function useDebugger() {
   const [status, setStatus] = useState<Status>('disconnected');
   const [tabs, setTabs] = useState<Tab[]>([]);
@@ -70,12 +74,14 @@ export function useDebugger() {
   const [frames, setFrames] = useState<Frame[]>();
   const [frameIndex, setFrameIndex] = useState(0);
   const [scopes, setScopes] = useState<ScopeVariables[]>([]);
+  const [lineEdits, setLineEdits] = useState<ReadonlyMap<string, LineEdit>>(new Map());
   const session = useRef<Session>(undefined);
   const scripts = useRef(new Map<string, LoadedScript>());
   const pendingSources = useRef(new Map<string, Source>());
   const flushTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const placing = useRef(new Set<string>());
   const stepStart = useRef<StepStart>(undefined);
+  const generatedTexts = useRef(new Map<string, string>());
   const frame = frames?.[frameIndex];
 
   useEffect(() => () => void disconnectBrowser().catch(showFailure), []);
@@ -172,6 +178,8 @@ export function useDebugger() {
     stepStart.current = undefined;
     setPlacedIds(new Map());
     setFrames(undefined);
+    generatedTexts.current = new Map();
+    setLineEdits(new Map());
   }
 
   async function refreshTabs(): Promise<Tab[]> {
@@ -380,6 +388,51 @@ export function useDebugger() {
     };
   }
 
+  async function generatedText(scriptId: string): Promise<string> {
+    const known = generatedTexts.current.get(scriptId);
+    if (known !== undefined) return known;
+
+    const { scriptSource } = (await call('Debugger.getScriptSource', { scriptId })) as { scriptSource: string };
+    generatedTexts.current.set(scriptId, scriptSource);
+    return scriptSource;
+  }
+
+  async function replaceScript(scriptId: string, scriptSource: string) {
+    const edited = (await call('Debugger.setScriptSource', {
+      scriptId,
+      scriptSource,
+      allowTopFrameEditing: true,
+    })) as ScriptEdit;
+
+    if (edited.exceptionDetails !== undefined) throw new Error(exceptionMessage(edited.exceptionDetails));
+    if (edited.status !== undefined && edited.status !== 'Ok') throw new Error(edited.status);
+    generatedTexts.current.set(scriptId, scriptSource);
+  }
+
+  /**
+   * shortcut: other code on the same generated line keeps its old columns, so its breakpoints may land off;
+   * shift the mappings after an edit if that turns up.
+   */
+  async function editLine(sourceUrl: string, line: number, text: string) {
+    const source = sources.get(sourceUrl);
+    const script = source && scripts.current.get(source.scriptId);
+    if (source === undefined || script === undefined) return;
+
+    const generated = await generatedText(script.scriptId);
+    const previous = lineEdits.get(breakpointKey({ sourceUrl, line }));
+    const span = previous?.span ?? editableSpan(script, source, line, generated);
+    if (span === undefined) throw new Error(t('debugger.lineEdit.notVerbatim'));
+
+    const replaced = replaceSpan(generated, span, text);
+    await replaceScript(script.scriptId, replaced.generated);
+
+    const originalText = previous?.originalText ?? source.lines[line] ?? '';
+    setLineEdits((current) =>
+      withLineEdit(current, sourceUrl, line, { scriptId: script.scriptId, span: replaced.span, originalText }, text),
+    );
+    setSources((current) => withLine(current, sourceUrl, line, text));
+  }
+
   function step(kind: (typeof STEPS)[number]) {
     const top = frames?.[0];
     if (top === undefined) return;
@@ -413,6 +466,8 @@ export function useDebugger() {
       setFrames((current) => current?.map((shown) => ({ ...shown })));
     },
     loadChildren: (objectId: string) => properties(session.current, objectId),
+    lineEdits,
+    editLine,
     evaluate,
     pause: () => void call('Debugger.pause').catch(showFailure),
     step,
@@ -463,6 +518,52 @@ function movedBreakpoint(current: Breakpoint[], askedKey: string, placedAt: Brea
   );
 
   return [...others, placedAt];
+}
+
+function editableSpan(
+  script: LoadedScript,
+  source: Source,
+  line: number,
+  generated: string,
+): GeneratedSpan | undefined {
+  const generatedLines = generated.split('\n');
+  const span =
+    source.sourceIndex === undefined
+      ? { line, start: 0, end: (generatedLines[line] ?? '').replace(/\r$/, '').length }
+      : generatedSpan(mappingsOf(script), source.sourceIndex, line, generatedLines);
+
+  return span !== undefined && isVerbatim(source.lines[line] ?? '', spanText(generated, span)) ? span : undefined;
+}
+
+/**
+ * Typing the original text back removes the edit, since the code is as it was.
+ */
+function withLineEdit(
+  current: ReadonlyMap<string, LineEdit>,
+  sourceUrl: string,
+  line: number,
+  lineEdit: LineEdit,
+  text: string,
+): ReadonlyMap<string, LineEdit> {
+  const key = breakpointKey({ sourceUrl, line });
+  const next = new Map(current);
+
+  if (text === lineEdit.originalText) next.delete(key);
+  else next.set(key, lineEdit);
+  return next;
+}
+
+function withLine(
+  current: ReadonlyMap<string, Source>,
+  sourceUrl: string,
+  line: number,
+  text: string,
+): ReadonlyMap<string, Source> {
+  const source = current.get(sourceUrl);
+  if (source === undefined) return current;
+
+  const lines = source.lines.with(line, text);
+  return new Map(current).set(sourceUrl, { ...source, lines });
 }
 
 function showFailure(error: unknown) {

@@ -221,6 +221,15 @@
       },
       "truncated": "Mostrando só os primeiros: refine a busca."
     },
+    "lineEdit": {
+      "edit": "Editar linha no navegador",
+      "restore": "Desfazer a edição",
+      "label": "Novo código da linha {line}",
+      "edited": "Linha editada só no navegador: recarregar a página desfaz.",
+      "restored": "A linha voltou ao código original.",
+      "failed": "Não foi possível editar a linha.",
+      "notVerbatim": "O compilador mudou esta linha (imports renomeados, sintaxe convertida ou tipos), então ela não pode ser editada como TypeScript."
+    },
     "resize": {
       "files": "Largura da coluna de arquivos",
       "sidebar": "Largura da coluna de pilha e variáveis"

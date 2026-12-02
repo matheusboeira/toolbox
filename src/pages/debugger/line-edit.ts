@@ -1,0 +1,68 @@
+import type { Mapping } from './source-map.ts';
+
+/**
+ * Columns on one line of the generated script, `end` exclusive.
+ */
+export type GeneratedSpan = { line: number; start: number; end: number };
+
+/**
+ * `span` is where the line's code sits now in the generated script; `originalText` restores it.
+ */
+export type LineEdit = { scriptId: string; span: GeneratedSpan; originalText: string };
+
+/**
+ * The generated code of one original line, when it compiled to a single stretch of one generated line.
+ */
+export function generatedSpan(
+  mappings: readonly Mapping[],
+  sourceIndex: number,
+  originalLine: number,
+  generatedLines: readonly string[],
+): GeneratedSpan | undefined {
+  const indexes = mappings.flatMap((mapping, index) =>
+    mapping.sourceIndex === sourceIndex && mapping.originalLine === originalLine ? [index] : [],
+  );
+  const firstIndex = indexes[0];
+  const lastIndex = indexes.at(-1);
+  if (firstIndex === undefined || lastIndex === undefined || lastIndex - firstIndex + 1 !== indexes.length) {
+    return undefined;
+  }
+
+  const first = mappings[firstIndex];
+  const last = mappings[lastIndex];
+  const next = mappings[lastIndex + 1];
+  if (first === undefined || last === undefined || first.generatedLine !== last.generatedLine) return undefined;
+
+  const lineEnd = (generatedLines[first.generatedLine] ?? '').replace(/\r$/, '').length;
+  const end = next?.generatedLine === first.generatedLine ? next.generatedColumn : lineEnd;
+
+  return { line: first.generatedLine, start: first.generatedColumn, end };
+}
+
+const normalized = (code: string): string => code.replace(/\s+/g, ' ').trim().replace(/;$/, '');
+
+/**
+ * Only a line the compiler left as written can take an edit as written: renamed imports or lowered syntax can't.
+ */
+export const isVerbatim = (originalText: string, generatedText: string): boolean =>
+  normalized(originalText) === normalized(generatedText);
+
+export function spanText(generated: string, span: GeneratedSpan): string {
+  return (generated.split('\n')[span.line] ?? '').slice(span.start, span.end);
+}
+
+/**
+ * A semicolon the compiler added stays, so the next statement can't run into the edited one; so does the spacing after it.
+ */
+export function replaceSpan(generated: string, span: GeneratedSpan, text: string) {
+  const lines = generated.split('\n');
+  const current = (lines[span.line] ?? '').slice(span.start, span.end);
+  const needsSemicolon = current.trimEnd().endsWith(';') && !text.trimEnd().endsWith(';');
+  const trailingSpace = current.slice(current.trimEnd().length);
+  const inserted = `${text.trim()}${needsSemicolon ? ';' : ''}${trailingSpace}`;
+  const line = lines[span.line] ?? '';
+
+  lines[span.line] = `${line.slice(0, span.start)}${inserted}${line.slice(span.end)}`;
+
+  return { generated: lines.join('\n'), span: { ...span, end: span.start + inserted.length } };
+}

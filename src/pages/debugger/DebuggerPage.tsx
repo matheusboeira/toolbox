@@ -105,6 +105,7 @@ export default function DebuggerPage() {
               breakpoints={debug.breakpoints}
               onToggleBreakpoint={debug.toggleBreakpoint}
               valueSource={valueSource}
+              lineEditing={{ lineEdits: debug.lineEdits, editLine: debug.editLine }}
             />
           </div>
         </div>
