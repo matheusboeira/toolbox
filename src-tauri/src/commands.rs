@@ -5,6 +5,7 @@ use tauri::State;
 use tauri::async_runtime::spawn_blocking;
 use tauri::ipc::Channel;
 
+use crate::debugger::{self, Browser, DebugConnection, DebugEvent};
 use crate::open::{OpenerInfo, Openers};
 use crate::preview::{self, Preview};
 use crate::search::{self, ContentQuery, NameQuery, SearchEvent, SearchGeneration, SearchSummary};
@@ -97,6 +98,41 @@ pub fn open_with(
     openers: State<'_, Openers>,
 ) -> Result<(), String> {
     openers.open(&id, &checked_path(&path)?, line)
+}
+
+/// Returns once the browser accepted; the connection then lives on its own thread until it closes.
+#[tauri::command]
+pub async fn debugger_connect(
+    browser: Browser,
+    on_event: Channel<DebugEvent>,
+    connection: State<'_, DebugConnection>,
+) -> Result<(), String> {
+    let local_app_data = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .ok_or_else(|| "debugging-off".to_owned())?;
+    let (port, path) = debugger::socket_address(browser, &local_app_data)?;
+    let mut socket = spawn_blocking(move || debugger::connect(port, &path))
+        .await
+        .map_err(|_| "unknown".to_owned())??;
+    let (outgoing, receiver) = std::sync::mpsc::channel();
+
+    connection.replace(Some(outgoing));
+    std::thread::spawn(move || {
+        debugger::pump(&mut socket, &receiver, &|event| {
+            let _ = on_event.send(event);
+        });
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn debugger_send(text: String, connection: State<'_, DebugConnection>) -> Result<(), String> {
+    connection.send(text)
+}
+
+#[tauri::command]
+pub fn debugger_disconnect(connection: State<'_, DebugConnection>) {
+    connection.replace(None);
 }
 
 fn checked_path(path: &str) -> Result<PathBuf, String> {

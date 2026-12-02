@@ -1,9 +1,10 @@
-import { Braces, ClipboardList, type LucideIcon, Network, Search } from 'lucide-react';
+import { Braces, Bug, ClipboardList, type LucideIcon, Network, Search } from 'lucide-react';
 
-export const APP_PAGES = ['search', 'clipboard', 'ports', 'json'] as const;
+export const APP_PAGES = ['search', 'debugger', 'clipboard', 'ports', 'json'] as const;
 
 export const PAGE_METAS: Readonly<Record<AppPage, { readonly icon: LucideIcon; readonly isBuilt: boolean }>> = {
   search: { icon: Search, isBuilt: true },
+  debugger: { icon: Bug, isBuilt: true },
   clipboard: { icon: ClipboardList, isBuilt: false },
   ports: { icon: Network, isBuilt: false },
   json: { icon: Braces, isBuilt: false },

@@ -19,6 +19,10 @@
       "title": "Busca",
       "description": "Encontre arquivos pelo nome, ou texto dentro do seu código."
     },
+    "debugger": {
+      "title": "Debugger",
+      "description": "Depure o front-end aberto no Edge ou no Chrome: breakpoints, F10 e variáveis, sem abrir o F12."
+    },
     "clipboard": {
       "title": "Área de transferência",
       "description": "Tudo o que você copiou, com busca e trechos fixados."
@@ -160,12 +164,87 @@
     "terminal": "Abrir terminal aqui",
     "reveal": "Mostrar na pasta"
   },
+  "debugger": {
+    "toolbar": "Controles do debugger",
+    "browser": "Navegador",
+    "browsers": {
+      "edge": "Edge",
+      "chrome": "Chrome"
+    },
+    "connect": "Conectar",
+    "connecting": "Aguardando o navegador…",
+    "disconnect": "Desconectar",
+    "connectFailed": "Não foi possível conectar ao navegador.",
+    "commandFailed": "O navegador recusou o comando.",
+    "tab": "Aba a depurar",
+    "pickTab": "Escolha a aba a depurar",
+    "refreshTabs": "Atualizar a lista de abas",
+    "running": "Rodando. Ponha um breakpoint ou pause para ver a pilha e as variáveis.",
+    "code": "Código",
+    "pickSource": "Escolha um arquivo para ver o código e pôr breakpoints.",
+    "noCodeHere": "Não há código a partir desta linha para parar.",
+    "callStack": "Pilha de chamadas",
+    "anonymous": "(anônima)",
+    "steps": {
+      "pause": "Pausar",
+      "resume": "Continuar",
+      "stepOver": "Próxima linha",
+      "stepInto": "Entrar na função",
+      "stepOut": "Sair da função"
+    },
+    "breakpoints": {
+      "add": "Pôr breakpoint na linha {line}",
+      "remove": "Tirar o breakpoint da linha {line}"
+    },
+    "sources": {
+      "empty": "Nenhum arquivo com source map ainda. Escolha a aba ou recarregue a página."
+    },
+    "sourceSearch": {
+      "modes": "O que buscar",
+      "files": {
+        "mode": "Arquivos",
+        "placeholder": "Filtrar arquivos pelo nome…",
+        "results": "Arquivos da página"
+      },
+      "code": {
+        "mode": "No código",
+        "placeholder": "Buscar no código de todos os arquivos (Ctrl+Shift+F)…",
+        "results": "Resultados da busca no código",
+        "hint": "Busca no código de todos os arquivos que a página carregou.",
+        "summary": {
+          "zero": "Nenhum resultado",
+          "one": "{count} resultado em {files} arquivo",
+          "other": "{count} resultados em {files} arquivos"
+        },
+        "truncated": "Mostrando só os primeiros: refine a busca."
+      }
+    },
+    "scopes": {
+      "local": "Locais",
+      "closure": "Closure",
+      "block": "Bloco",
+      "script": "Script",
+      "catch": "Catch",
+      "with": "With",
+      "module": "Módulo",
+      "eval": "Eval"
+    },
+    "setup": {
+      "title": "Ligue o debug remoto no navegador uma vez",
+      "edge": "No Edge, abra edge://inspect/#remote-debugging e permita o debug remoto. Depois clique em Conectar.",
+      "chrome": "No Chrome 144 ou mais novo, abra chrome://inspect/#remote-debugging e permita o debug remoto. Depois clique em Conectar.",
+      "allow": "A cada conexão o navegador pergunta se você permite: aceite lá."
+    }
+  },
   "errors": {
     "path-not-found": "O arquivo não existe mais.",
     "no-opener": "Essa forma de abrir não serve para este arquivo.",
     "launch-failed": "O programa não abriu.",
     "invalid-pattern": "Expressão regular inválida.",
     "invalid-filter": "Filtro de arquivos inválido.",
+    "debugging-off": "O debug remoto está desligado nesse navegador, ou ele está fechado.",
+    "connection-refused": "O navegador recusou a conexão.",
+    "not-connected": "Não há navegador conectado.",
     "read-failed": "Não foi possível ler o arquivo.",
     "unknown": "Algo deu errado."
   }

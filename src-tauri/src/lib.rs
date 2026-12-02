@@ -1,4 +1,5 @@
 mod commands;
+mod debugger;
 mod file_kind;
 mod open;
 mod preview;
@@ -6,6 +7,7 @@ mod search;
 
 use std::sync::Arc;
 
+use debugger::DebugConnection;
 use open::Openers;
 use search::SearchGeneration;
 
@@ -14,6 +16,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Arc::new(SearchGeneration::default()))
         .manage(Openers::detect())
+        .manage(DebugConnection::default())
         .invoke_handler(tauri::generate_handler![
             commands::default_roots,
             commands::search_names,
@@ -22,6 +25,9 @@ pub fn run() {
             commands::existing_paths,
             commands::openers_for,
             commands::open_with,
+            commands::debugger_connect,
+            commands::debugger_send,
+            commands::debugger_disconnect,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Toolbox window");
