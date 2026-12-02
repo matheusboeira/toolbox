@@ -16,7 +16,7 @@
       "description": "Encontre arquivos pelo nome, ou texto dentro do seu código."
     },
     "clipboard": {
-      "title": "Histórico da área de transferência",
+      "title": "Área de transferência",
       "description": "Tudo o que você copiou, com busca e trechos fixados."
     },
     "ports": {
@@ -52,7 +52,10 @@
     },
     "roots": {
       "label": "Pastas da busca",
-      "add": "Pasta",
+      "button": "Pastas",
+      "summary": "{on} de {total} pastas marcadas",
+      "empty": "Nenhuma pasta ainda.",
+      "add": "Adicionar pasta",
       "remove": "Remover {path}",
       "pickerTitle": "Adicionar uma pasta à busca",
       "defaultsFailed": "Não foi possível listar as pastas padrão",
@@ -75,7 +78,7 @@
       "searching": "buscando…",
       "elapsed": "{milliseconds} ms",
       "empty": {
-        "noQuery": "Digite para buscar nas pastas marcadas abaixo.",
+        "noQuery": "Digite para buscar nas pastas marcadas.",
         "searching": "Buscando…",
         "nothingFound": "Nada encontrado nas pastas marcadas."
       },

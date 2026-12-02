@@ -28,6 +28,28 @@ export function ResultList({ search, rows, selected, hasQuery, onSelect, onOpen 
     listRef.current?.scrollToIndex(selected, { align: 'nearest' });
   }, [selected]);
 
+  if (!hasQuery) {
+    return (
+      <section
+        aria-label={t('search.results.label')}
+        className="flex flex-col items-center gap-3.5 self-start rounded-xl border bg-card px-6 py-10"
+      >
+        <p className="text-muted-foreground text-sm">{t('search.results.empty.noQuery')}</p>
+        <p className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-muted-foreground text-xs">
+          <span>
+            <Kbd>Ctrl K</Kbd> {t('search.results.keys.search')}
+          </span>
+          <span>
+            <Kbd>↑↓</Kbd> {t('search.results.keys.move')}
+          </span>
+          <span>
+            <Kbd>Enter</Kbd> {t('search.results.keys.open')}
+          </span>
+        </p>
+      </section>
+    );
+  }
+
   return (
     <section
       aria-label={t('search.results.label')}
@@ -40,7 +62,7 @@ export function ResultList({ search, rows, selected, hasQuery, onSelect, onOpen 
         <SummaryLine search={search} />
       </header>
       {rows.length === 0 ? (
-        <p className="p-10 text-center text-muted-foreground text-sm">{t(emptyMessage(search, hasQuery))}</p>
+        <p className="p-10 text-center text-muted-foreground text-sm">{t(emptyMessage(search))}</p>
       ) : (
         <VList ref={listRef} className="flex-1 p-1.5" aria-label={t('search.results.list')}>
           {rows.map((row, index) => (
@@ -55,17 +77,6 @@ export function ResultList({ search, rows, selected, hasQuery, onSelect, onOpen 
           ))}
         </VList>
       )}
-      <footer className="flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2 text-muted-foreground text-xs">
-        <span>
-          <Kbd>↑↓</Kbd> {t('search.results.keys.move')}
-        </span>
-        <span>
-          <Kbd>Enter</Kbd> {t('search.results.keys.open')}
-        </span>
-        <span>
-          <Kbd>Ctrl K</Kbd> {t('search.results.keys.search')}
-        </span>
-      </footer>
     </section>
   );
 }
@@ -92,8 +103,7 @@ function SummaryLine({ search }: { search: SearchState }) {
   );
 }
 
-function emptyMessage(search: SearchState, hasQuery: boolean): MessageKey {
-  if (!hasQuery) return 'search.results.empty.noQuery';
+function emptyMessage(search: SearchState): MessageKey {
   if (search.isSearching) return 'search.results.empty.searching';
 
   return 'search.results.empty.nothingFound';

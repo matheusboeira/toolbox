@@ -1,10 +1,9 @@
+import { cn } from 'cn';
 import { type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ContentOptions, SearchMode } from '@/api/search.ts';
 import { useSearch } from '@/api/useSearch.ts';
-import { PageHeader } from '@/components/PageHeader.tsx';
 import { useDebouncedValue } from '@/components/useDebouncedValue.ts';
 import { useStoredList } from '@/components/useStoredList.ts';
-import { useTranslation } from '@/i18n/useTranslation.ts';
 import { FilePreview } from './FilePreview.tsx';
 import { goToFile } from './go-to-file.ts';
 import { ResultList } from './ResultList.tsx';
@@ -23,7 +22,6 @@ const SELECTION_MOVES: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowU
 const clamp = (value: number, count: number): number => Math.max(0, Math.min(value, count - 1));
 
 export default function SearchPage() {
-  const { t } = useTranslation();
   const [text, setText] = useState('');
   const [mode, setMode] = useState<SearchMode>('content');
   const [options, setOptions] = useState(NO_OPTIONS);
@@ -151,11 +149,6 @@ export default function SearchPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <PageHeader
-        eyebrow={t('app.utility')}
-        title={t('pages.search.title')}
-        description={t('pages.search.description')}
-      />
       <SearchBar
         inputRef={inputRef}
         text={text}
@@ -182,7 +175,12 @@ export default function SearchPage() {
           />
         }
       />
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <div
+        className={cn(
+          'grid min-h-0 flex-1 grid-cols-1 gap-4',
+          rows.length > 0 && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]',
+        )}
+      >
         <ResultList
           search={search}
           rows={rows}
@@ -191,7 +189,7 @@ export default function SearchPage() {
           onSelect={setSelected}
           onOpen={openSelected}
         />
-        <FilePreview file={file} line={line} />
+        {rows.length > 0 && <FilePreview file={file} line={line} />}
       </div>
     </div>
   );
