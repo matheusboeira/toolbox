@@ -1,14 +1,14 @@
 import { cn } from 'cn';
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Virtualizer, type VirtualizerHandle } from 'virtua';
-import { Button } from '@/components/ui/button.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { TAB_SIZE, widestLine } from '@/lib/code-width.ts';
 import { findInLines, rangesByLine } from '../search/find-in-lines.ts';
 import { HighlightedText } from '../search/HighlightedText.tsx';
 import { useSyntaxColors } from '../search/useSyntaxColors.ts';
 import type { Breakpoint, Source } from './scripts.ts';
+import { useValueHover, type ValueSource } from './useValueHover.ts';
+import { ValueHover } from './ValueHover.tsx';
 
 export type SourceViewProps = {
   source: Source | undefined;
@@ -17,8 +17,7 @@ export type SourceViewProps = {
   highlight: string;
   breakpoints: readonly Breakpoint[];
   onToggleBreakpoint: (sourceUrl: string, line: number) => void;
-  isFilesOpen: boolean;
-  onToggleFiles: () => void;
+  valueSource: ValueSource | undefined;
 };
 
 /**
@@ -26,28 +25,15 @@ export type SourceViewProps = {
  */
 const LINE_GUTTER = '5rem';
 
-export function SourceView({ source, isFilesOpen, onToggleFiles, ...lines }: SourceViewProps) {
+export function SourceView({ source, ...lines }: SourceViewProps) {
   const { t } = useTranslation();
-  const toggleLabel = t(isFilesOpen ? 'debugger.files.hide' : 'debugger.files.show');
-  const ToggleIcon = isFilesOpen ? PanelLeftClose : PanelLeftOpen;
 
   return (
     <section
       aria-label={t('debugger.code')}
       className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card"
     >
-      <header className="flex min-w-0 items-center gap-2 border-b py-1.5 pr-4 pl-1.5">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-pressed={isFilesOpen}
-          aria-label={toggleLabel}
-          title={toggleLabel}
-          onClick={onToggleFiles}
-        >
-          <ToggleIcon aria-hidden />
-        </Button>
+      <header className="flex min-w-0 items-center border-b px-4 py-2.5">
         {source !== undefined && (
           <span className="truncate font-medium text-sm" title={source.url}>
             {source.url}
@@ -63,10 +49,19 @@ export function SourceView({ source, isFilesOpen, onToggleFiles, ...lines }: Sou
   );
 }
 
-type CodeLinesProps = Omit<SourceViewProps, 'source' | 'isFilesOpen' | 'onToggleFiles'> & { source: Source };
+type CodeLinesProps = Omit<SourceViewProps, 'source'> & { source: Source };
 
-function CodeLines({ source, pausedLine, revealLine, highlight, breakpoints, onToggleBreakpoint }: CodeLinesProps) {
+function CodeLines({
+  source,
+  pausedLine,
+  revealLine,
+  highlight,
+  breakpoints,
+  onToggleBreakpoint,
+  valueSource,
+}: CodeLinesProps) {
   const { t } = useTranslation();
+  const hover = useValueHover(valueSource);
   const listRef = useRef<VirtualizerHandle>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const syntaxLines = useSyntaxColors(source.url.replace(/[?#].*$/, ''), source.lines);
@@ -79,7 +74,11 @@ function CodeLines({ source, pausedLine, revealLine, highlight, breakpoints, onT
   }, [revealLine]);
 
   return (
-    <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto py-2 font-mono text-xs leading-relaxed">
+    <div
+      ref={scrollRef}
+      onScroll={hover.close}
+      className="min-h-0 flex-1 overflow-auto py-2 font-mono text-xs leading-relaxed"
+    >
       <div style={{ width: `calc(${widestLine(source.lines)}ch + ${LINE_GUTTER})`, minWidth: '100%' }}>
         <Virtualizer ref={listRef} scrollRef={scrollRef}>
           {source.lines.map((text, line) => {
@@ -114,7 +113,12 @@ function CodeLines({ source, pausedLine, revealLine, highlight, breakpoints, onT
                   />
                   {number}
                 </button>
-                <span className="whitespace-pre" style={{ tabSize: TAB_SIZE }}>
+                <span
+                  className="whitespace-pre"
+                  style={{ tabSize: TAB_SIZE }}
+                  onPointerMove={(event) => hover.hoverText(event, text)}
+                  onPointerLeave={hover.leave}
+                >
                   <HighlightedText text={text} ranges={highlights.get(line) ?? []} tokens={syntaxLines?.[line]} />
                 </span>
               </div>
@@ -122,6 +126,13 @@ function CodeLines({ source, pausedLine, revealLine, highlight, breakpoints, onT
           })}
         </Virtualizer>
       </div>
+      <ValueHover
+        shown={hover.shown}
+        actions={valueSource?.actions}
+        onKeep={hover.keep}
+        onLeave={hover.leave}
+        onClose={hover.close}
+      />
     </div>
   );
 }

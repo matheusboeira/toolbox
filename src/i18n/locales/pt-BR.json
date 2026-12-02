@@ -205,6 +205,10 @@
       "hide": "Esconder os arquivos",
       "show": "Mostrar os arquivos"
     },
+    "sidebar": {
+      "hide": "Esconder a pilha e as variáveis",
+      "show": "Mostrar a pilha e as variáveis"
+    },
     "codeSearch": {
       "label": "Buscar no código de todos os arquivos",
       "placeholder": "Buscar no código de todos os arquivos (Ctrl+Shift+F)…",

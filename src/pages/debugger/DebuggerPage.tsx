@@ -2,34 +2,21 @@ import { useEffect, useState } from 'react';
 import { BROWSERS, type Browser } from '@/api/debugger.ts';
 import { useDebouncedValue } from '@/components/useDebouncedValue.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
-import { readStored, writeStored } from '@/lib/browser-storage.ts';
 import { ColumnHandle } from './ColumnHandle.tsx';
 import { FILES_COLUMN, SIDEBAR_COLUMN } from './column-widths.ts';
 import { DebugSidebar } from './DebugSidebar.tsx';
 import { DebugToolbar } from './DebugToolbar.tsx';
+import { PanelToggles } from './PanelToggles.tsx';
 import { SourceList } from './SourceList.tsx';
 import { SourceSearchBar } from './SourceSearchBar.tsx';
 import { SourceView } from './SourceView.tsx';
-import { useColumnWidth } from './useColumnWidth.ts';
-import { useDebugger } from './useDebugger.ts';
+import { type DebuggerState, useDebugger } from './useDebugger.ts';
 import { useDebuggerKeys } from './useDebuggerKeys.ts';
+import { usePanelLayout } from './usePanelLayout.ts';
+import { usePanelOpen } from './usePanelOpen.ts';
+import type { ValueSource } from './useValueHover.ts';
 
 const SEARCH_PAUSE_MILLISECONDS = 200;
-
-const FILES_OPEN_KEY = 'toolbox.debugger.isFilesOpen';
-
-/**
- * The handles sit in their own 1rem tracks, which also make the gaps between the panels.
- */
-const LAYOUT_WITH_FILES = {
-  gridTemplateAreas: '"search search search sidebar-handle sidebar" "files files-handle code sidebar-handle sidebar"',
-  columns: (files: number, sidebar: number) => `${files}px 1rem minmax(0, 1fr) 1rem ${sidebar}px`,
-};
-
-const LAYOUT_WITHOUT_FILES = {
-  gridTemplateAreas: '"search sidebar-handle sidebar" "code sidebar-handle sidebar"',
-  columns: (_files: number, sidebar: number) => `minmax(0, 1fr) 1rem ${sidebar}px`,
-};
 
 type Picked = { url: string; line: number | undefined };
 
@@ -39,15 +26,15 @@ export default function DebuggerPage() {
   const [picked, setPicked] = useState<Picked>();
   const [query, setQuery] = useState('');
   const [searchFocusKey, setSearchFocusKey] = useState(-1);
-  const [isFilesOpen, setIsFilesOpen] = useState(() => readStored(FILES_OPEN_KEY) !== 'false');
+  const [isFilesOpen, toggleFiles] = usePanelOpen('toolbox.debugger.isFilesOpen');
+  const [isSidebarOpen, toggleSidebar] = usePanelOpen('toolbox.debugger.isSidebarOpen');
   const settledQuery = useDebouncedValue(query, SEARCH_PAUSE_MILLISECONDS);
   const debug = useDebugger();
   const { frame } = debug;
   const shownUrl = picked?.url ?? frame?.sourceUrl;
+  const valueSource = valueSourceOf(debug, shownUrl);
   const hasSourceColumn = isFilesOpen || settledQuery.trim() !== '';
-  const layout = hasSourceColumn ? LAYOUT_WITH_FILES : LAYOUT_WITHOUT_FILES;
-  const [filesWidth, setFilesWidth] = useColumnWidth('toolbox.debugger.filesWidth', FILES_COLUMN);
-  const [sidebarWidth, setSidebarWidth] = useColumnWidth('toolbox.debugger.sidebarWidth', SIDEBAR_COLUMN);
+  const layout = usePanelLayout({ isFilesOpen: hasSourceColumn, isSidebarOpen });
 
   useEffect(() => {
     if (frame !== undefined) setPicked({ url: frame.sourceUrl, line: frame.line });
@@ -55,59 +42,59 @@ export default function DebuggerPage() {
 
   useDebuggerKeys(debug.step, () => setSearchFocusKey((current) => current + 1));
 
-  function toggleFiles() {
-    writeStored(FILES_OPEN_KEY, String(!isFilesOpen));
-    setIsFilesOpen(!isFilesOpen);
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <DebugToolbar browser={browser} onBrowserChange={setBrowser} debug={debug} />
-      {debug.status !== 'connected' && <DebugSetup browser={browser} />}
-      {debug.status === 'connected' && (
-        <div
-          className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-y-4"
-          style={{
-            gridTemplateAreas: layout.gridTemplateAreas,
-            gridTemplateColumns: layout.columns(filesWidth, sidebarWidth),
-          }}
-        >
-          <div className="[grid-area:search]">
-            <SourceSearchBar query={query} onQueryChange={setQuery} focusKey={searchFocusKey} />
-          </div>
-          <div className="grid [grid-area:sidebar-handle]">
-            <ColumnHandle
-              label={t('debugger.resize.sidebar')}
-              side="end"
-              limits={SIDEBAR_COLUMN}
-              width={sidebarWidth}
-              onChange={setSidebarWidth}
+      {debug.status === 'connected' ? (
+        <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-y-4" style={layout.style}>
+          <div className="flex gap-2 [grid-area:search]">
+            <div className="min-w-0 flex-1">
+              <SourceSearchBar query={query} onQueryChange={setQuery} focusKey={searchFocusKey} />
+            </div>
+            <PanelToggles
+              isFilesOpen={isFilesOpen}
+              onToggleFiles={toggleFiles}
+              isSidebarOpen={isSidebarOpen}
+              onToggleSidebar={toggleSidebar}
             />
           </div>
-          <div className="grid min-h-0 [grid-area:sidebar]">
-            <DebugSidebar debug={debug} />
-          </div>
-          {hasSourceColumn && (
-            <div className="grid [grid-area:files-handle]">
-              <ColumnHandle
-                label={t('debugger.resize.files')}
-                side="start"
-                limits={FILES_COLUMN}
-                width={filesWidth}
-                onChange={setFilesWidth}
-              />
-            </div>
+          {isSidebarOpen && (
+            <>
+              <div className="grid [grid-area:sidebar-handle]">
+                <ColumnHandle
+                  label={t('debugger.resize.sidebar')}
+                  side="end"
+                  limits={SIDEBAR_COLUMN}
+                  width={layout.sidebar.width}
+                  onChange={layout.sidebar.onChange}
+                />
+              </div>
+              <div className="grid min-h-0 [grid-area:sidebar]">
+                <DebugSidebar debug={debug} />
+              </div>
+            </>
           )}
           {hasSourceColumn && (
-            <div className="grid min-h-0 [grid-area:files]">
-              <SourceList
-                sources={debug.sources}
-                shownUrl={shownUrl}
-                isFilesOpen={isFilesOpen}
-                query={settledQuery}
-                onPick={(url, line) => setPicked({ url, line })}
-              />
-            </div>
+            <>
+              <div className="grid [grid-area:files-handle]">
+                <ColumnHandle
+                  label={t('debugger.resize.files')}
+                  side="start"
+                  limits={FILES_COLUMN}
+                  width={layout.files.width}
+                  onChange={layout.files.onChange}
+                />
+              </div>
+              <div className="grid min-h-0 [grid-area:files]">
+                <SourceList
+                  sources={debug.sources}
+                  shownUrl={shownUrl}
+                  isFilesOpen={isFilesOpen}
+                  query={settledQuery}
+                  onPick={(url, line) => setPicked({ url, line })}
+                />
+              </div>
+            </>
           )}
           <div className="grid min-h-0 [grid-area:code]">
             <SourceView
@@ -117,14 +104,26 @@ export default function DebuggerPage() {
               highlight={settledQuery}
               breakpoints={debug.breakpoints}
               onToggleBreakpoint={debug.toggleBreakpoint}
-              isFilesOpen={isFilesOpen}
-              onToggleFiles={toggleFiles}
+              valueSource={valueSource}
             />
           </div>
         </div>
+      ) : (
+        <DebugSetup browser={browser} />
       )}
     </div>
   );
+}
+
+function valueSourceOf(debug: DebuggerState, shownUrl: string | undefined): ValueSource | undefined {
+  const { frame } = debug;
+  if (frame === undefined || frame.sourceUrl !== shownUrl) return undefined;
+
+  return {
+    frameId: frame.callFrameId,
+    evaluate: debug.evaluate,
+    actions: { loadChildren: debug.loadChildren, editValue: debug.editValue },
+  };
 }
 
 function DebugSetup({ browser }: { browser: Browser }) {

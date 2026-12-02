@@ -348,6 +348,27 @@ export function useDebugger() {
     if (assigned.exceptionDetails !== undefined) throw new Error(exceptionMessage(assigned.exceptionDetails));
   }
 
+  /**
+   * Getters may run, but anything that changes the page throws instead, as the browser's own hover does.
+   */
+  async function evaluate(expression: string): Promise<Variable | undefined> {
+    if (frame === undefined) return undefined;
+
+    const { result, exceptionDetails } = (await call('Debugger.evaluateOnCallFrame', {
+      callFrameId: frame.callFrameId,
+      expression,
+      silent: true,
+      throwOnSideEffect: true,
+    })) as Evaluated;
+    if (exceptionDetails !== undefined) return undefined;
+
+    return {
+      name: expression,
+      value: describeValue(result),
+      objectId: isExpandable(result) ? result.objectId : undefined,
+    };
+  }
+
   function step(kind: (typeof STEPS)[number]) {
     const top = frames?.[0];
     if (top === undefined) return;
@@ -381,6 +402,7 @@ export function useDebugger() {
       setFrames((current) => current?.map((shown) => ({ ...shown })));
     },
     loadChildren: (objectId: string) => properties(session.current, objectId),
+    evaluate,
     pause: () => void call('Debugger.pause').catch(showFailure),
     step,
   };
