@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { clearUnpinned, isRecentSearch, MAX_RECENT, matchingSearches, rememberSearch, togglePin } from './recent.ts';
+import {
+  clearUnpinned,
+  ghostSuggestion,
+  isRecentSearch,
+  MAX_RECENT,
+  matchingSearches,
+  rememberSearch,
+  togglePin,
+} from './recent.ts';
 
 describe('rememberSearch', () => {
   it('puts the newest search first', () => {
@@ -89,5 +97,25 @@ describe('isRecentSearch', () => {
   it('accepts what was saved and refuses anything else', () => {
     expect(isRecentSearch({ text: 'x', mode: 'apps' })).toBe(true);
     expect(isRecentSearch({ text: 'x', mode: 'everything' })).toBe(false);
+  });
+});
+
+describe('ghostSuggestion', () => {
+  const list = [
+    { text: 'useSearch', mode: 'content' as const, isPinned: true },
+    { text: 'useEngine', mode: 'content' as const },
+    { text: 'Code.exe', mode: 'apps' as const },
+  ];
+
+  it('completes from the first search that starts with what is typed, pinned ones first', () => {
+    expect(ghostSuggestion(list, 'use')).toEqual(list[0]);
+    expect(ghostSuggestion(list, 'useE')).toEqual(list[1]);
+    expect(ghostSuggestion(list, 'co')).toEqual(list[2]);
+  });
+
+  it('offers nothing for an empty box, a finished word or a search that only contains the text', () => {
+    expect(ghostSuggestion(list, '')).toBeUndefined();
+    expect(ghostSuggestion(list, 'useEngine')).toBeUndefined();
+    expect(ghostSuggestion(list, 'Engine')).toBeUndefined();
   });
 });

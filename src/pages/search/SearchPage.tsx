@@ -11,6 +11,7 @@ import { goToFile } from './go-to-file.ts';
 import { ResultList } from './ResultList.tsx';
 import {
   clearUnpinned,
+  ghostSuggestion,
   isRecentSearch,
   matchingSearches,
   type RecentSearch,
@@ -19,6 +20,7 @@ import {
 } from './recent.ts';
 import { resultRows } from './result-rows.ts';
 import { SearchBar } from './SearchBar.tsx';
+import { SearchStart } from './SearchStart.tsx';
 import { SearchSuggestions } from './SearchSuggestions.tsx';
 import { SplitHandle } from './SplitHandle.tsx';
 import { storedSplit } from './split.ts';
@@ -62,6 +64,8 @@ export default function SearchPage() {
   const isFavorite = file !== undefined && favoritePaths.includes(file.path);
   const suggestionCount = matchingFavorites(favorites.list, text).length + suggestions.length;
   const isSuggesting = isSuggestionsOpen && suggestionCount > 0;
+  const hasQuery = searchText.trim() !== '';
+  const ghostSearch = isSuggesting ? undefined : ghostSuggestion(recentSearches.list, text);
 
   const shownFavorites = matchingFavorites(favorites.list, text).map((favorite) => ({
     ...favorite,
@@ -78,7 +82,6 @@ export default function SearchPage() {
 
       event.preventDefault();
       inputRef.current?.select();
-      setIsSuggestionsOpen(true);
     }
 
     window.addEventListener('keydown', focusSearch);
@@ -90,7 +93,6 @@ export default function SearchPage() {
     setText(next);
     setSelected(0);
     setHighlighted(undefined);
-    setIsSuggestionsOpen(true);
   }
 
   function changeMode(next: SearchMode) {
@@ -124,6 +126,17 @@ export default function SearchPage() {
     setMode(recent.mode);
     setSelected(0);
     closeSuggestions();
+  }
+
+  function openHistory() {
+    setIsSuggestionsOpen(true);
+    setHighlighted(0);
+    inputRef.current?.focus();
+  }
+
+  function toggleHistory() {
+    if (isSuggestionsOpen) closeSuggestions();
+    else openHistory();
   }
 
   function changeSplit(ratio: number) {
@@ -181,8 +194,31 @@ export default function SearchPage() {
     setSelected((current) => clamp(clamp(current, rows.length) + move, rows.length));
   }
 
-  function handleKey(event: KeyboardEvent) {
+  function acceptsGhost(event: KeyboardEvent<HTMLInputElement>): boolean {
+    const isAtEnd = event.currentTarget.selectionStart === text.length;
+
+    return (event.key === 'Tab' && !event.shiftKey) || (event.key === 'ArrowRight' && isAtEnd);
+  }
+
+  function takeShortcut(event: KeyboardEvent<HTMLInputElement>): boolean {
+    if (ghostSearch !== undefined && acceptsGhost(event)) {
+      pickSuggestion(ghostSearch);
+      return true;
+    }
+
+    if (isSuggesting || event.key !== 'ArrowDown' || text !== '') return false;
+    openHistory();
+    return true;
+  }
+
+  function handleKey(event: KeyboardEvent<HTMLInputElement>) {
     const move = SELECTION_MOVES[event.key];
+
+    if (takeShortcut(event)) {
+      event.preventDefault();
+      return;
+    }
+
     const isInSuggestions = isSuggesting && (highlighted !== undefined || move !== undefined || event.key === 'Escape');
 
     if (isInSuggestions) moveThroughSuggestions(event, move);
@@ -232,7 +268,9 @@ export default function SearchPage() {
         onRootRemove={remove}
         onRootAdd={add}
         onKeyDown={handleKey}
-        onInputClick={() => setIsSuggestionsOpen(true)}
+        ghost={ghostSearch?.text.slice(text.length)}
+        isHistoryOpen={isSuggesting}
+        onHistoryToggle={toggleHistory}
         onInputBlur={closeSuggestions}
         suggestions={
           <SearchSuggestions
@@ -257,14 +295,23 @@ export default function SearchPage() {
           rows.length > 0 && 'lg:grid-cols-[minmax(0,var(--split))_1rem_minmax(0,1fr)] lg:gap-x-0',
         )}
       >
-        <ResultList
-          search={search}
-          rows={rows}
-          selected={clamp(selected, rows.length)}
-          hasQuery={searchText.trim() !== ''}
-          onSelect={setSelected}
-          onOpen={openSelected}
-        />
+        {hasQuery ? (
+          <ResultList
+            search={search}
+            rows={rows}
+            selected={clamp(selected, rows.length)}
+            onSelect={setSelected}
+            onOpen={openSelected}
+          />
+        ) : (
+          <SearchStart
+            favorites={favorites.list}
+            searches={recentSearches.list}
+            onPickFile={pickFavorite}
+            onPickSearch={pickSuggestion}
+            onShowAll={openHistory}
+          />
+        )}
         {rows.length > 0 && <SplitHandle containerRef={gridRef} ratio={split} onChange={changeSplit} />}
         {rows.length > 0 && (
           <FilePreview file={file} line={line} isFavorite={isFavorite} onToggleFavorite={flipFavorite} />

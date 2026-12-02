@@ -65,3 +65,10 @@ export function matchingSearches(list: readonly RecentSearch[], typed: string): 
     return text.includes(wanted) && text !== wanted;
   });
 }
+
+export function ghostSuggestion(list: readonly RecentSearch[], typed: string): RecentSearch | undefined {
+  const wanted = typed.toLowerCase();
+  if (wanted.trim() === '') return undefined;
+
+  return list.find((recent) => recent.text.length > typed.length && recent.text.toLowerCase().startsWith(wanted));
+}

@@ -3,7 +3,6 @@ import { useEffect, useRef } from 'react';
 import { VList, type VListHandle } from 'virtua';
 import type { FoundFile } from '@/api/search.ts';
 import type { SearchState } from '@/api/useSearch.ts';
-import { Kbd } from '@/components/ui/kbd.tsx';
 import type { MessageKey } from '@/i18n/translate.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { folderOf, formatBytes } from '@/lib/format.ts';
@@ -15,40 +14,17 @@ export type ResultListProps = {
   search: SearchState;
   rows: ResultRow[];
   selected: number;
-  hasQuery: boolean;
   onSelect: (index: number) => void;
   onOpen: () => void;
 };
 
-export function ResultList({ search, rows, selected, hasQuery, onSelect, onOpen }: ResultListProps) {
+export function ResultList({ search, rows, selected, onSelect, onOpen }: ResultListProps) {
   const { t } = useTranslation();
   const listRef = useRef<VListHandle>(null);
 
   useEffect(() => {
     listRef.current?.scrollToIndex(selected, { align: 'nearest' });
   }, [selected]);
-
-  if (!hasQuery) {
-    return (
-      <section
-        aria-label={t('search.results.label')}
-        className="flex flex-col items-center gap-3.5 self-start rounded-xl border bg-card px-6 py-10"
-      >
-        <p className="text-muted-foreground text-sm">{t('search.results.empty.noQuery')}</p>
-        <p className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-muted-foreground text-xs">
-          <span>
-            <Kbd>Ctrl K</Kbd> {t('search.results.keys.search')}
-          </span>
-          <span>
-            <Kbd>↑↓</Kbd> {t('search.results.keys.move')}
-          </span>
-          <span>
-            <Kbd>Enter</Kbd> {t('search.results.keys.open')}
-          </span>
-        </p>
-      </section>
-    );
-  }
 
   return (
     <section

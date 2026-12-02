@@ -88,9 +88,9 @@
         "nothingFound": "Nada encontrado nas pastas marcadas."
       },
       "keys": {
-        "move": "navegar",
-        "open": "ir para o arquivo",
-        "search": "buscar"
+        "search": "buscar",
+        "history": "histórico",
+        "accept": "aceitar sugestão"
       }
     },
     "recent": {
@@ -99,6 +99,12 @@
       "remove": "Remover {name}",
       "pin": "Fixar {name}",
       "unpin": "Desafixar {name}"
+    },
+    "history": {
+      "open": "Buscas recentes e favoritos (↓)",
+      "showAll": "Ver todas (↓)",
+      "none": "Nada por aqui ainda.",
+      "accept": "Tab para aceitar"
     },
     "favorites": {
       "title": "Favoritos",

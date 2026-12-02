@@ -1,7 +1,8 @@
-import { Search } from 'lucide-react';
+import { History, Search } from 'lucide-react';
 import { Fragment, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { type ContentOptions, SEARCH_MODES, type SearchMode } from '@/api/search.ts';
 import { Input } from '@/components/ui/input.tsx';
+import { Kbd } from '@/components/ui/kbd.tsx';
 import {
   Select,
   SelectContent,
@@ -42,7 +43,12 @@ export type SearchBarProps = {
   onRootRemove: (path: string) => void;
   onRootAdd: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
-  onInputClick: () => void;
+  /**
+   * The rest of a recent search that starts with what is typed, drawn after the text; Tab accepts it.
+   */
+  ghost: string | undefined;
+  isHistoryOpen: boolean;
+  onHistoryToggle: () => void;
   onInputBlur: () => void;
   suggestions: ReactNode;
 };
@@ -60,7 +66,9 @@ export function SearchBar({
   onRootRemove,
   onRootAdd,
   onKeyDown,
-  onInputClick,
+  ghost,
+  isHistoryOpen,
+  onHistoryToggle,
   onInputBlur,
   suggestions,
 }: SearchBarProps) {
@@ -84,18 +92,40 @@ export function SearchBar({
             value={text}
             onChange={(event) => onTextChange(event.target.value)}
             onKeyDown={onKeyDown}
-            onClick={onInputClick}
             onBlur={onInputBlur}
             autoComplete="off"
             spellCheck={false}
             placeholder={t(isContent ? 'search.placeholder.content' : 'search.placeholder.names')}
             aria-label={t('search.input')}
-            className="pr-24 pl-8"
+            className="pr-32 pl-8"
           />
+          {ghost !== undefined && (
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 right-32 left-[calc(2rem+1px)] flex items-center gap-2 overflow-hidden whitespace-pre text-base md:text-sm"
+            >
+              <span>
+                <span className="invisible">{text}</span>
+                <span className="text-muted-foreground">{ghost}</span>
+              </span>
+              <Kbd>Tab</Kbd>
+            </div>
+          )}
           <fieldset
             aria-label={t('search.options.label')}
             className="absolute top-1/2 right-1 flex -translate-y-1/2 gap-0.5"
           >
+            <Toggle
+              size="sm"
+              title={t('search.history.open')}
+              aria-label={t('search.history.open')}
+              pressed={isHistoryOpen}
+              onMouseDown={(event) => event.preventDefault()}
+              onPressedChange={onHistoryToggle}
+              className="h-6 min-w-6 px-1"
+            >
+              <History aria-hidden />
+            </Toggle>
             {OPTION_TOGGLES.map(({ option, label }) => (
               <Toggle
                 key={option}
