@@ -34,6 +34,7 @@ import {
 } from './scripts.ts';
 import { inlineSourceMap, parseSourceMap, resolveSource } from './source-map.ts';
 import { type PauseReason, pauseReasonOf, type StepStart, shouldStepAgain } from './stepping.ts';
+import { useNetwork } from './useNetwork.ts';
 
 const SOURCES_FLUSH_MILLISECONDS = 150;
 
@@ -144,6 +145,7 @@ export function useDebugger() {
   }, [breakpoints, sources, placedIds, updateBreakpoints]);
 
   const call = (method: string, params: object = {}): Promise<unknown> => callOn(session.current, method, params);
+  const network = useNetwork(call);
 
   async function connect(browser: Browser) {
     const client = createCdpClient(sendToBrowser, handleEvent);
@@ -169,6 +171,7 @@ export function useDebugger() {
     client.failAll('connection-closed');
     session.current = undefined;
     resetPage();
+    network.watch(undefined);
     setTabs([]);
     setTabId(undefined);
     setStatus('disconnected');
@@ -207,6 +210,7 @@ export function useDebugger() {
 
     resetPage();
     setTabId(targetId);
+    network.watch(targetId);
     const attached = (await current.client.call('Target.attachToTarget', { targetId, flatten: true })) as {
       sessionId: string;
     };
@@ -216,12 +220,15 @@ export function useDebugger() {
       targetInfo: TargetInfo;
     };
     writeStored(LAST_ORIGIN_KEY, originOf(targetInfo.url) ?? '');
+    await call('Network.enable');
     await call('Debugger.enable');
     await call('Debugger.setBlackboxPatterns', { patterns: LIBRARY_PATTERNS });
   }
 
   function handleEvent(event: CdpEvent) {
     if (event.sessionId === undefined || event.sessionId !== session.current?.sessionId) return;
+
+    network.receive(event.method, event.params);
 
     const handlers: Readonly<Record<string, (params: never) => void>> = {
       'Debugger.scriptParsed': (params: ScriptParsed) => void loadScript(params).catch(showFailure),
@@ -545,6 +552,7 @@ export function useDebugger() {
       void switchBreakpoint(breakpoint, isOn).catch(showFailure),
     removeAllBreakpoints: () => void removeAllBreakpoints().catch(showFailure),
     step,
+    network,
   };
 }
 

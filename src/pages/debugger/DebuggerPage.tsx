@@ -4,9 +4,9 @@ import { useDebouncedValue } from '@/components/useDebouncedValue.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { ColumnHandle } from './ColumnHandle.tsx';
 import { FILES_COLUMN, SIDEBAR_COLUMN } from './column-widths.ts';
-import { DebugSidebar } from './DebugSidebar.tsx';
 import { DebugToolbar } from './DebugToolbar.tsx';
 import { PanelToggles } from './PanelToggles.tsx';
+import { SidePanel } from './SidePanel.tsx';
 import { SourceList } from './SourceList.tsx';
 import { SourceSearchBar } from './SourceSearchBar.tsx';
 import { SourceView } from './SourceView.tsx';
@@ -83,7 +83,7 @@ export default function DebuggerPage() {
                 />
               </div>
               <div className="grid min-h-0 [grid-area:sidebar]">
-                <DebugSidebar debug={debug} onOpen={(url, line) => setPicked({ url, line })} />
+                <SidePanel debug={debug} onOpen={(url, line) => setPicked({ url, line })} />
               </div>
             </>
           )}
