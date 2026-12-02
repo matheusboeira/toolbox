@@ -1,18 +1,16 @@
 import { VList } from 'virtua';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { HighlightedText } from '../search/HighlightedText.tsx';
-import { pathOf, type Source } from './scripts.ts';
-import { hitRows, searchSources } from './search-sources.ts';
+import { pathOf } from './scripts.ts';
+import { hitRows, type SourceSearch } from './search-sources.ts';
 
 export type CodeSearchProps = {
-  sources: ReadonlyMap<string, Source>;
-  query: string;
+  search: SourceSearch;
   onPick: (url: string, line: number) => void;
 };
 
-export function CodeSearch({ sources, query, onPick }: CodeSearchProps) {
+export function CodeSearch({ search, onPick }: CodeSearchProps) {
   const { t } = useTranslation();
-  const search = searchSources(sources.values(), query);
   const rows = hitRows(search.files);
 
   return (

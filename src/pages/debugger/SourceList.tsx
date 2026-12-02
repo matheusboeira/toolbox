@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Input } from '@/components/ui/input.tsx';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { CodeSearch } from './CodeSearch.tsx';
 import { FileList } from './FileList.tsx';
 import { isLibrarySource, type Source } from './scripts.ts';
+import { searchSources } from './search-sources.ts';
 
 export type SourceListProps = {
   sources: ReadonlyMap<string, Source>;
@@ -13,42 +15,70 @@ export type SourceListProps = {
   onPick: (url: string, line: number | undefined) => void;
 };
 
+const SOURCE_TABS = ['files', 'results'] as const;
+
+const CARD = 'flex min-h-0 flex-1 flex-col gap-2 rounded-xl border bg-card p-2';
+
+const TAB_PANEL = 'flex min-h-0 flex-col gap-2';
+
+/**
+ * A new query opens the results and an empty one the files; a tab picked by hand stays until the query changes.
+ */
 export function SourceList({ sources, shownUrl, isFilesOpen, query, onPick }: SourceListProps) {
   const { t } = useTranslation();
   const [filter, setFilter] = useState('');
+  const hasQuery = query.trim() !== '';
+  const [tab, setTab] = useState<SourceTab>(hasQuery ? 'results' : 'files');
+  const [tabQuery, setTabQuery] = useState(query);
+  const search = searchSources(sources.values(), query);
   const fileCount = [...sources.keys()].filter((url) => !isLibrarySource(url)).length;
 
+  if (query !== tabQuery) {
+    setTabQuery(query);
+    setTab(hasQuery ? 'results' : 'files');
+  }
+
+  if (!isFilesOpen) {
+    return (
+      <section aria-label={t('debugger.codeSearch.results')} className={CARD}>
+        <CodeSearch search={search} onPick={onPick} />
+      </section>
+    );
+  }
+
   return (
-    <div className="flex min-h-0 flex-col gap-2">
-      {isFilesOpen && (
-        <section
-          aria-label={t('debugger.files.label')}
-          className="flex min-h-0 flex-1 flex-col gap-2 rounded-xl border bg-card p-2"
-        >
-          <h2 className="flex items-center px-1 font-medium text-xs">
-            {t('debugger.files.label')}
-            <span className="ml-auto text-muted-foreground tabular-nums">{fileCount}</span>
-          </h2>
-          <Input
-            type="search"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-            placeholder={t('debugger.files.filter')}
-            aria-label={t('debugger.files.filter')}
-            spellCheck={false}
-            className="h-8"
-          />
-          <FileList sources={sources} filter={filter} shownUrl={shownUrl} onPick={(url) => onPick(url, undefined)} />
-        </section>
-      )}
-      {query.trim() !== '' && (
-        <section
-          aria-label={t('debugger.codeSearch.results')}
-          className="flex min-h-0 flex-1 flex-col gap-2 rounded-xl border bg-card p-2"
-        >
-          <CodeSearch sources={sources} query={query} onPick={onPick} />
-        </section>
-      )}
-    </div>
+    <Tabs
+      value={hasQuery ? tab : 'files'}
+      onValueChange={(value) => setTab(SOURCE_TABS.find((known) => known === value) ?? 'files')}
+      className={CARD}
+    >
+      <TabsList className="w-full">
+        <TabsTrigger value="files">
+          {t('debugger.files.label')}
+          <span className="text-muted-foreground text-xs tabular-nums">{fileCount}</span>
+        </TabsTrigger>
+        <TabsTrigger value="results" disabled={!hasQuery}>
+          {t('debugger.codeSearch.tab')}
+          {hasQuery && <span className="text-muted-foreground text-xs tabular-nums">{search.hitCount}</span>}
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value="files" className={TAB_PANEL}>
+        <Input
+          type="search"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value)}
+          placeholder={t('debugger.files.filter')}
+          aria-label={t('debugger.files.filter')}
+          spellCheck={false}
+          className="h-8"
+        />
+        <FileList sources={sources} filter={filter} shownUrl={shownUrl} onPick={(url) => onPick(url, undefined)} />
+      </TabsContent>
+      <TabsContent value="results" className={TAB_PANEL}>
+        <CodeSearch search={search} onPick={onPick} />
+      </TabsContent>
+    </Tabs>
   );
 }
+
+type SourceTab = (typeof SOURCE_TABS)[number];

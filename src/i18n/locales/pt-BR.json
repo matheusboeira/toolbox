@@ -213,6 +213,7 @@
       "label": "Buscar no código de todos os arquivos",
       "placeholder": "Buscar no código de todos os arquivos (Ctrl+Shift+F)…",
       "results": "Resultados da busca no código",
+      "tab": "Resultados",
       "summary": {
         "zero": "Nenhum resultado",
         "one": "{count} resultado em {files} arquivo",
