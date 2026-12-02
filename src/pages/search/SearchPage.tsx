@@ -1,14 +1,22 @@
 import { cn } from 'cn';
 import { type CSSProperties, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
-import type { ContentOptions, SearchMode } from '@/api/search.ts';
+import { type ContentOptions, existingPaths, type FoundFile, type SearchMode } from '@/api/search.ts';
 import { useSearch } from '@/api/useSearch.ts';
 import { useDebouncedValue } from '@/components/useDebouncedValue.ts';
 import { useStoredList } from '@/components/useStoredList.ts';
 import { readStored, writeStored } from '@/lib/browser-storage.ts';
 import { FilePreview } from './FilePreview.tsx';
+import { type FavoriteFile, isFavoriteFile, matchingFavorites, toggleFavorite } from './favorites.ts';
 import { goToFile } from './go-to-file.ts';
 import { ResultList } from './ResultList.tsx';
-import { isRecentSearch, matchingSearches, type RecentSearch, rememberSearch } from './recent.ts';
+import {
+  clearUnpinned,
+  isRecentSearch,
+  matchingSearches,
+  type RecentSearch,
+  rememberSearch,
+  togglePin,
+} from './recent.ts';
 import { resultRows } from './result-rows.ts';
 import { SearchBar } from './SearchBar.tsx';
 import { SearchSuggestions } from './SearchSuggestions.tsx';
@@ -35,10 +43,12 @@ export default function SearchPage() {
   const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
   const [pickedText, setPickedText] = useState<string>();
   const [highlighted, setHighlighted] = useState<number | undefined>();
+  const [existing, setExisting] = useState<ReadonlySet<string>>();
   const inputRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const { roots, searched, toggle, remove, add } = useSearchRoots();
   const recentSearches = useStoredList('toolbox.search.recentSearches', isRecentSearch);
+  const favorites = useStoredList('toolbox.search.favoriteFiles', isFavoriteFile);
   const settledText = useDebouncedValue(text, TYPING_PAUSE_MILLISECONDS);
   const searchText = text === pickedText ? text : settledText;
   const search = useSearch({ text: searchText, mode, roots: searched, options });
@@ -47,7 +57,16 @@ export default function SearchPage() {
   const file = row === undefined ? undefined : search.files[row.fileIndex];
   const line = row?.hitIndex === undefined ? file?.hits[0]?.line : file?.hits[row.hitIndex]?.line;
   const suggestions = matchingSearches(recentSearches.list, text);
-  const isSuggesting = isSuggestionsOpen && suggestions.length > 0;
+  const favoritePaths = favorites.list.map((favorite) => favorite.path);
+  const favoritesKey = favoritePaths.join('\n');
+  const isFavorite = file !== undefined && favoritePaths.includes(file.path);
+  const suggestionCount = matchingFavorites(favorites.list, text).length + suggestions.length;
+  const isSuggesting = isSuggestionsOpen && suggestionCount > 0;
+
+  const shownFavorites = matchingFavorites(favorites.list, text).map((favorite) => ({
+    ...favorite,
+    isMissing: existing !== undefined && !existing.has(favorite.path),
+  }));
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -90,6 +109,15 @@ export default function SearchPage() {
     setHighlighted(undefined);
   }
 
+  function pickFavorite(favorite: FavoriteFile) {
+    closeSuggestions();
+    goToFile(favorite.path, undefined);
+  }
+
+  function flipFavorite(found: FoundFile) {
+    favorites.update((current) => toggleFavorite(current, found));
+  }
+
   function pickSuggestion(recent: RecentSearch) {
     setText(recent.text);
     setPickedText(recent.text);
@@ -107,24 +135,37 @@ export default function SearchPage() {
     if (file !== undefined) goToFile(file.path, line);
   }
 
-  function moveThroughSuggestions(event: KeyboardEvent, move: number | undefined) {
-    const picked = highlighted === undefined ? undefined : suggestions[highlighted];
+  function pickHighlighted(): boolean {
+    if (highlighted === undefined) return false;
 
+    const favorite = shownFavorites[highlighted];
+    const recent = suggestions[highlighted - shownFavorites.length];
+
+    if (favorite !== undefined) {
+      pickFavorite(favorite);
+      return true;
+    }
+
+    if (recent === undefined) return false;
+    pickSuggestion(recent);
+    return true;
+  }
+
+  function moveThroughSuggestions(event: KeyboardEvent, move: number | undefined) {
     if (event.key === 'Escape') {
       closeSuggestions();
       return;
     }
 
-    if (event.key === 'Enter' && picked !== undefined) {
-      event.preventDefault();
-      pickSuggestion(picked);
+    if (event.key === 'Enter') {
+      if (pickHighlighted()) event.preventDefault();
       return;
     }
 
     if (move === undefined) return;
 
     event.preventDefault();
-    setHighlighted((current) => clamp(current === undefined ? 0 : current + move, suggestions.length));
+    setHighlighted((current) => clamp(current === undefined ? 0 : current + move, suggestionCount));
   }
 
   function moveThroughResults(event: KeyboardEvent, move: number | undefined) {
@@ -159,6 +200,23 @@ export default function SearchPage() {
     if (search.summary !== undefined) rememberFinishedSearch();
   }, [search.summary]);
 
+  useEffect(() => {
+    let isCurrent = true;
+    if (!isSuggestionsOpen || favoritesKey === '') return;
+
+    existingPaths(favoritesKey.split('\n'))
+      .then((paths) => {
+        if (isCurrent) setExisting(new Set(paths));
+      })
+      .catch(() => {
+        if (isCurrent) setExisting(undefined);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [isSuggestionsOpen, favoritesKey]);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <SearchBar
@@ -179,11 +237,15 @@ export default function SearchPage() {
         suggestions={
           <SearchSuggestions
             isOpen={isSuggesting}
-            suggestions={suggestions}
+            favorites={shownFavorites}
+            searches={suggestions}
             highlighted={highlighted}
-            onPick={pickSuggestion}
-            onRemove={(recent) => recentSearches.update((current) => current.filter((kept) => kept !== recent))}
-            onClear={() => recentSearches.update(() => [])}
+            onPickFile={pickFavorite}
+            onPickSearch={pickSuggestion}
+            onRemoveFile={(favorite) => favorites.update((current) => toggleFavorite(current, favorite))}
+            onRemoveSearch={(recent) => recentSearches.update((current) => current.filter((kept) => kept !== recent))}
+            onTogglePin={(recent) => recentSearches.update((current) => togglePin(current, recent))}
+            onClearSearches={() => recentSearches.update(clearUnpinned)}
           />
         }
       />
@@ -204,7 +266,9 @@ export default function SearchPage() {
           onOpen={openSelected}
         />
         {rows.length > 0 && <SplitHandle containerRef={gridRef} ratio={split} onChange={changeSplit} />}
-        {rows.length > 0 && <FilePreview file={file} line={line} />}
+        {rows.length > 0 && (
+          <FilePreview file={file} line={line} isFavorite={isFavorite} onToggleFavorite={flipFavorite} />
+        )}
       </div>
     </div>
   );

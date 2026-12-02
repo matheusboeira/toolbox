@@ -91,7 +91,16 @@
     "recent": {
       "searches": "Buscas recentes",
       "clear": "Limpar",
-      "remove": "Remover {name}"
+      "remove": "Remover {name}",
+      "pin": "Fixar {name}",
+      "unpin": "Desafixar {name}"
+    },
+    "favorites": {
+      "title": "Favoritos",
+      "add": "Adicionar aos favoritos",
+      "remove": "Tirar dos favoritos",
+      "removeNamed": "Tirar {name} dos favoritos",
+      "missing": "Não encontrado"
     },
     "split": "Ajustar a largura da lista e da pré-visualização",
     "preview": {

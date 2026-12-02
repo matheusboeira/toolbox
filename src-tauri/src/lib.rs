@@ -19,6 +19,7 @@ pub fn run() {
             commands::search_names,
             commands::search_content,
             commands::read_preview,
+            commands::existing_paths,
             commands::openers_for,
             commands::open_with,
         ])

@@ -1,7 +1,9 @@
 import { cn } from 'cn';
+import { Star } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Virtualizer, type VirtualizerHandle } from 'virtua';
 import { type FoundFile, type Preview, readPreview } from '@/api/search.ts';
+import { Button } from '@/components/ui/button.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { TAB_SIZE, widestLine } from '@/lib/code-width.ts';
 import { folderOf, formatBytes, formatDate } from '@/lib/format.ts';
@@ -13,6 +15,8 @@ import { useSyntaxColors } from './useSyntaxColors.ts';
 export type FilePreviewProps = {
   file: FoundFile | undefined;
   line: number | undefined;
+  isFavorite: boolean;
+  onToggleFavorite: (file: FoundFile) => void;
 };
 
 /**
@@ -22,7 +26,7 @@ const LINE_GUTTER = '4.5rem';
 
 type Loaded = { path: string; preview: Preview | undefined; error: string | undefined };
 
-export function FilePreview({ file, line }: FilePreviewProps) {
+export function FilePreview({ file, line, isFavorite, onToggleFavorite }: FilePreviewProps) {
   const { t } = useTranslation();
   const [loaded, setLoaded] = useState<Loaded | undefined>();
   const listRef = useRef<VirtualizerHandle>(null);
@@ -83,6 +87,7 @@ export function FilePreview({ file, line }: FilePreviewProps) {
             {folderOf(file.path)}
           </span>
         </div>
+        <FavoriteButton isFavorite={isFavorite} onToggle={() => onToggleFavorite(file)} />
         <GoToFileMenu path={file.path} line={line} />
       </header>
       {preview?.type === 'text' ? (
@@ -123,6 +128,28 @@ export function FilePreview({ file, line }: FilePreviewProps) {
         <p className="border-t px-4 py-2 text-muted-foreground text-xs">{t('search.preview.truncated')}</p>
       )}
     </section>
+  );
+}
+
+type FavoriteButtonProps = { isFavorite: boolean; onToggle: () => void };
+
+function FavoriteButton({ isFavorite, onToggle }: FavoriteButtonProps) {
+  const { t } = useTranslation();
+  const label = t(isFavorite ? 'search.favorites.remove' : 'search.favorites.add');
+
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-pressed={isFavorite}
+      aria-label={label}
+      title={label}
+      className={cn('shrink-0', isFavorite && 'text-primary')}
+      onClick={onToggle}
+    >
+      <Star aria-hidden className={cn(isFavorite && 'fill-current')} />
+    </Button>
   );
 }
 

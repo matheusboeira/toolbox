@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isRecentSearch, MAX_RECENT, matchingSearches, rememberSearch } from './recent.ts';
+import { clearUnpinned, isRecentSearch, MAX_RECENT, matchingSearches, rememberSearch, togglePin } from './recent.ts';
 
 describe('rememberSearch', () => {
   it('puts the newest search first', () => {
@@ -25,6 +25,47 @@ describe('rememberSearch', () => {
     const many = Array.from({ length: MAX_RECENT }, (_, index) => ({ text: `term${index}`, mode: 'all' as const }));
 
     expect(rememberSearch(many, { text: 'new', mode: 'all' })).toHaveLength(MAX_RECENT);
+  });
+});
+
+describe('pinned searches', () => {
+  const pinned = { text: 'useEngine', mode: 'content' as const, isPinned: true };
+
+  it('stay on top and never leave for newer searches', () => {
+    const many = Array.from({ length: MAX_RECENT }, (_, index) => ({ text: `term${index}`, mode: 'all' as const }));
+    const list = rememberSearch([pinned, ...many], { text: 'new', mode: 'all' });
+
+    expect(list[0]).toEqual(pinned);
+    expect(list).toHaveLength(MAX_RECENT + 1);
+  });
+
+  it('are neither replaced by a longer search nor repeated by the same one', () => {
+    expect(rememberSearch([pinned], { text: 'useEngineX', mode: 'content' })).toEqual([
+      pinned,
+      { text: 'useEngineX', mode: 'content' },
+    ]);
+    expect(rememberSearch([pinned], { text: 'USEENGINE', mode: 'content' })).toEqual([pinned]);
+  });
+
+  it('pin and unpin, moving to the pinned group', () => {
+    const list = [
+      { text: 'a', mode: 'all' as const },
+      { text: 'b', mode: 'all' as const },
+    ];
+    const pinnedB = togglePin(list, { text: 'b', mode: 'all' });
+
+    expect(pinnedB.map((search) => [search.text, search.isPinned])).toEqual([
+      ['b', true],
+      ['a', undefined],
+    ]);
+    expect(togglePin(pinnedB, { text: 'b', mode: 'all' })).toEqual([
+      { text: 'b', mode: 'all' },
+      { text: 'a', mode: 'all' },
+    ]);
+  });
+
+  it('survive clearing the history', () => {
+    expect(clearUnpinned([pinned, { text: 'x', mode: 'all' }])).toEqual([pinned]);
   });
 });
 

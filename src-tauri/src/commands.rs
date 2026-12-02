@@ -73,6 +73,18 @@ pub async fn read_preview(path: String) -> Result<Preview, String> {
 }
 
 #[tauri::command]
+pub async fn existing_paths(paths: Vec<String>) -> Result<Vec<String>, String> {
+    spawn_blocking(move || {
+        paths
+            .into_iter()
+            .filter(|path| Path::new(path).exists())
+            .collect()
+    })
+    .await
+    .map_err(|_| "unknown".to_owned())
+}
+
+#[tauri::command]
 pub fn openers_for(path: String, openers: State<'_, Openers>) -> Vec<OpenerInfo> {
     openers.for_path(Path::new(&path))
 }

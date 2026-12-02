@@ -48,6 +48,8 @@ export function startSearch(request: SearchRequest, onEvent: (event: SearchEvent
 
 export const defaultRoots = (): Promise<string[]> => invoke('default_roots');
 
+export const existingPaths = (paths: string[]): Promise<string[]> => invoke('existing_paths', { paths });
+
 export const readPreview = (path: string): Promise<Preview> => invoke('read_preview', { path });
 
 export const openersFor = (path: string): Promise<OpenerInfo[]> => invoke('openers_for', { path });
