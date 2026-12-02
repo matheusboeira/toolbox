@@ -22,7 +22,13 @@ export type SearchEvent =
 
 export type ContentOptions = { isCaseSensitive: boolean; isWholeWord: boolean; isRegex: boolean };
 
-export type SearchRequest = { text: string; mode: SearchMode; roots: string[]; options: ContentOptions };
+export type SearchRequest = {
+  text: string;
+  mode: SearchMode;
+  roots: string[];
+  filter: string;
+  options: ContentOptions;
+};
 
 export type Preview = { type: 'text'; lines: string[]; isTruncated: boolean } | { type: 'binary' };
 
@@ -35,13 +41,13 @@ export function startSearch(request: SearchRequest, onEvent: (event: SearchEvent
   const channel = new Channel<SearchEvent>(onEvent);
 
   if (request.mode === 'content') {
-    const query = { pattern: request.text, roots: request.roots, ...request.options };
+    const query = { pattern: request.text, roots: request.roots, filter: request.filter, ...request.options };
 
     return invoke('search_content', { query, onEvent: channel });
   }
 
   return invoke('search_names', {
-    query: { text: request.text, roots: request.roots, kind: request.mode },
+    query: { text: request.text, roots: request.roots, kind: request.mode, filter: request.filter },
     onEvent: channel,
   });
 }

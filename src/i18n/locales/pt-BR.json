@@ -48,6 +48,11 @@
       "documents": "Documentos",
       "content": "Conteúdo dos arquivos"
     },
+    "filter": {
+      "label": "Filtro de arquivos",
+      "placeholder": "*.html, *.css",
+      "hint": "Padrões separados por vírgula; ! na frente exclui (!*.min.js). Vazio busca em tudo."
+    },
     "options": {
       "label": "Opções de texto",
       "isCaseSensitive": "Diferenciar maiúsculas",
@@ -160,6 +165,7 @@
     "no-opener": "Essa forma de abrir não serve para este arquivo.",
     "launch-failed": "O programa não abriu.",
     "invalid-pattern": "Expressão regular inválida.",
+    "invalid-filter": "Filtro de arquivos inválido.",
     "read-failed": "Não foi possível ler o arquivo.",
     "unknown": "Algo deu errado."
   }

@@ -6,6 +6,7 @@ use grep_matcher::Matcher;
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::sinks::Lossy;
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder};
+use ignore::overrides::OverrideBuilder;
 use ignore::{DirEntry, WalkBuilder, WalkState};
 use serde::{Deserialize, Serialize};
 
@@ -40,6 +41,7 @@ pub struct NameQuery {
     pub text: String,
     pub roots: Vec<String>,
     pub kind: FileKind,
+    pub filter: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -47,6 +49,7 @@ pub struct NameQuery {
 pub struct ContentQuery {
     pub pattern: String,
     pub roots: Vec<String>,
+    pub filter: String,
     pub is_case_sensitive: bool,
     pub is_whole_word: bool,
     pub is_regex: bool,
@@ -133,8 +136,10 @@ pub fn search_names(
     query: &NameQuery,
     emit: &(dyn Fn(SearchEvent) + Sync),
     keep_going: &(dyn Fn() -> bool + Sync),
-) -> SearchSummary {
+) -> Result<SearchSummary, String> {
     let started = Instant::now();
+    let builder = walker(&query.roots, &query.filter)?;
+    let is_only_files = has_included_glob(&query.filter);
     let wanted = query.text.trim().to_lowercase();
     let progress = Progress {
         files: AtomicUsize::new(0),
@@ -145,10 +150,10 @@ pub fn search_names(
     };
 
     if wanted.is_empty() {
-        return progress.summary(started);
+        return Ok(progress.summary(started));
     }
 
-    walk(&query.roots, |entry| {
+    walk(builder, |entry| {
         let state = progress.state();
         let is_match = entry
             .file_name()
@@ -159,6 +164,10 @@ pub fn search_names(
         if state == WalkState::Continue
             && is_match
             && query.kind.includes(entry.path())
+            && (!is_only_files
+                || entry
+                    .file_type()
+                    .is_some_and(|file_type| file_type.is_file()))
             && progress.admit(0)
         {
             emit(SearchEvent::Found(found_file(&entry, Vec::new())));
@@ -167,7 +176,7 @@ pub fn search_names(
         state
     });
 
-    progress.summary(started)
+    Ok(progress.summary(started))
 }
 
 pub fn search_content(
@@ -177,6 +186,7 @@ pub fn search_content(
 ) -> Result<SearchSummary, String> {
     let started = Instant::now();
     let matcher = content_matcher(query)?;
+    let builder = walker(&query.roots, &query.filter)?;
     let progress = Progress {
         files: AtomicUsize::new(0),
         hits: AtomicUsize::new(0),
@@ -189,7 +199,7 @@ pub fn search_content(
         return Ok(progress.summary(started));
     }
 
-    walk_with_searcher(&query.roots, |searcher, entry| {
+    walk_with_searcher(builder, |searcher, entry| {
         let state = progress.state();
 
         if state != WalkState::Continue || !is_searchable(&entry) {
@@ -299,8 +309,10 @@ fn found_file(entry: &DirEntry, hits: Vec<LineHit>) -> FoundFile {
     }
 }
 
-fn walker(roots: &[String]) -> Option<WalkBuilder> {
-    let (first, rest) = roots.split_first()?;
+fn walker(roots: &[String], filter: &str) -> Result<Option<WalkBuilder>, String> {
+    let Some((first, rest)) = roots.split_first() else {
+        return Ok(None);
+    };
     let mut builder = WalkBuilder::new(first);
 
     for root in rest {
@@ -309,11 +321,41 @@ fn walker(roots: &[String]) -> Option<WalkBuilder> {
 
     // Without it, `.gitignore` is ignored outside a git repository and `node_modules` gets searched.
     builder.require_git(false);
-    Some(builder)
+    builder.overrides(file_filter(first, filter)?);
+    Ok(Some(builder))
 }
 
-fn walk(roots: &[String], visit: impl Fn(DirEntry) -> WalkState + Sync) {
-    let Some(builder) = walker(roots) else { return };
+/// Globs separated by commas, `!` in front to exclude; an empty filter lets every file through.
+/// shortcut: a glob with a `/` is relative to the first root only, build one walker per root if that matters.
+fn file_filter(root: &str, filter: &str) -> Result<ignore::overrides::Override, String> {
+    let mut builder = OverrideBuilder::new(root);
+
+    // An `OverrideBuilder` glob is case-sensitive by default, but Windows file names are not.
+    builder
+        .case_insensitive(true)
+        .map_err(|_| "invalid-filter".to_owned())?;
+
+    for glob in filter
+        .split(',')
+        .map(str::trim)
+        .filter(|glob| !glob.is_empty())
+    {
+        builder.add(glob).map_err(|_| "invalid-filter".to_owned())?;
+    }
+
+    builder.build().map_err(|_| "invalid-filter".to_owned())
+}
+
+/// The walker lets every folder through an included glob, so the name search drops folders itself.
+fn has_included_glob(filter: &str) -> bool {
+    filter
+        .split(',')
+        .map(str::trim)
+        .any(|glob| !glob.is_empty() && !glob.starts_with('!'))
+}
+
+fn walk(builder: Option<WalkBuilder>, visit: impl Fn(DirEntry) -> WalkState + Sync) {
+    let Some(builder) = builder else { return };
 
     builder.build_parallel().run(|| {
         Box::new(|result| match result {
@@ -324,10 +366,10 @@ fn walk(roots: &[String], visit: impl Fn(DirEntry) -> WalkState + Sync) {
 }
 
 fn walk_with_searcher(
-    roots: &[String],
+    builder: Option<WalkBuilder>,
     visit: impl Fn(&mut Searcher, DirEntry) -> WalkState + Sync,
 ) {
-    let Some(builder) = walker(roots) else { return };
+    let Some(builder) = builder else { return };
 
     builder.build_parallel().run(|| {
         let mut searcher = SearcherBuilder::new()
@@ -378,6 +420,7 @@ mod tests {
         ContentQuery {
             pattern: pattern.to_owned(),
             roots: vec![folder.path().to_string_lossy().into_owned()],
+            filter: String::new(),
             is_case_sensitive: false,
             is_whole_word: false,
             is_regex: false,
@@ -454,6 +497,7 @@ mod tests {
             text: "UNIT".to_owned(),
             roots: vec![folder.path().to_string_lossy().into_owned()],
             kind: FileKind::Code,
+            filter: String::new(),
         };
         let found = Mutex::new(Vec::new());
         let emit = |event: SearchEvent| {
@@ -461,7 +505,7 @@ mod tests {
                 found.lock().unwrap().push(file.name);
             }
         };
-        let summary = search_names(&query, &emit, &|| true);
+        let summary = search_names(&query, &emit, &|| true).unwrap();
 
         assert_eq!(found.into_inner().unwrap(), ["Unit1.pas"]);
         assert_eq!(summary.files, 1);
@@ -479,12 +523,13 @@ mod tests {
             text: "report".to_owned(),
             roots: vec![folder.path().to_string_lossy().into_owned()],
             kind: FileKind::All,
+            filter: String::new(),
         };
         let found = AtomicUsize::new(0);
         let emit = |_: SearchEvent| {
             found.fetch_add(1, Ordering::Relaxed);
         };
-        let summary = search_names(&names, &emit, &|| true);
+        let summary = search_names(&names, &emit, &|| true).unwrap();
 
         assert_eq!(found.load(Ordering::Relaxed), MAX_NAME_RESULTS);
         assert_eq!(summary.files, MAX_NAME_RESULTS);
@@ -493,6 +538,61 @@ mod tests {
             search_content(&content_query(&folder, "report"), &|_| {}, &|| true)
                 .unwrap()
                 .is_truncated
+        );
+    }
+
+    fn content_names(query: &ContentQuery) -> Vec<String> {
+        collect_content(query)
+            .into_iter()
+            .map(|file| file.name)
+            .collect()
+    }
+
+    #[test]
+    fn the_filter_keeps_matching_files_and_drops_excluded_ones() {
+        let folder = project();
+        let mut query = content_query(&folder, "useengine");
+
+        query.filter = "*.PAS".to_owned();
+        assert_eq!(content_names(&query), ["Unit1.pas"]);
+
+        query.filter = " *.ts , *.pas ".to_owned();
+        assert_eq!(content_names(&query), ["Unit1.pas", "useEngine.ts"]);
+
+        query.filter = "!*.pas".to_owned();
+        assert_eq!(content_names(&query), ["useEngine.ts"]);
+    }
+
+    #[test]
+    fn the_filter_applies_to_name_searches() {
+        let folder = project();
+        fs::create_dir(folder.path().join("engine-parts")).unwrap();
+        let query = NameQuery {
+            text: "engine".to_owned(),
+            roots: vec![folder.path().to_string_lossy().into_owned()],
+            kind: FileKind::All,
+            filter: "*.ts".to_owned(),
+        };
+        let found = Mutex::new(Vec::new());
+        let emit = |event: SearchEvent| {
+            if let SearchEvent::Found(file) = event {
+                found.lock().unwrap().push(file.name);
+            }
+        };
+
+        search_names(&query, &emit, &|| true).unwrap();
+        assert_eq!(found.into_inner().unwrap(), ["useEngine.ts"]);
+    }
+
+    #[test]
+    fn reports_a_bad_filter_instead_of_searching() {
+        let folder = project();
+        let mut query = content_query(&folder, "useengine");
+
+        query.filter = "*.[".to_owned();
+        assert_eq!(
+            search_content(&query, &|_| {}, &|| true).unwrap_err(),
+            "invalid-filter"
         );
     }
 

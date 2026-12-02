@@ -40,6 +40,7 @@ export default function SearchPage() {
   const [text, setText] = useState('');
   const [mode, setMode] = useState<SearchMode>('content');
   const [options, setOptions] = useState(NO_OPTIONS);
+  const [filter, setFilter] = useState('');
   const [split, setSplit] = useState(() => storedSplit(readStored(SPLIT_KEY)));
   const [selected, setSelected] = useState(0);
   const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
@@ -53,7 +54,8 @@ export default function SearchPage() {
   const favorites = useStoredList('toolbox.search.favoriteFiles', isFavoriteFile);
   const settledText = useDebouncedValue(text, TYPING_PAUSE_MILLISECONDS);
   const searchText = text === pickedText ? text : settledText;
-  const search = useSearch({ text: searchText, mode, roots: searched, options });
+  const settledFilter = useDebouncedValue(filter, TYPING_PAUSE_MILLISECONDS);
+  const search = useSearch({ text: searchText, mode, roots: searched, filter: settledFilter, options });
   const rows = resultRows(search.files);
   const row = rows[clamp(selected, rows.length)];
   const file = row === undefined ? undefined : search.files[row.fileIndex];
@@ -103,6 +105,11 @@ export default function SearchPage() {
 
   function changeOptions(next: ContentOptions) {
     setOptions(next);
+    setSelected(0);
+  }
+
+  function changeFilter(next: string) {
+    setFilter(next);
     setSelected(0);
   }
 
@@ -260,10 +267,12 @@ export default function SearchPage() {
         text={text}
         mode={mode}
         options={options}
+        filter={filter}
         roots={roots}
         onTextChange={changeText}
         onModeChange={changeMode}
         onOptionsChange={changeOptions}
+        onFilterChange={changeFilter}
         onRootToggle={toggle}
         onRootRemove={remove}
         onRootAdd={add}

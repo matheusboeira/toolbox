@@ -14,7 +14,7 @@ const IDLE: SearchState = { files: [], summary: undefined, error: undefined, isS
 
 export function useSearch(request: SearchRequest): SearchState {
   const [state, setState] = useState<SearchState>(IDLE);
-  const { text, mode, roots, options } = request;
+  const { text, mode, roots, filter, options } = request;
   const rootsKey = roots.join('\n');
   const { isCaseSensitive, isWholeWord, isRegex } = options;
 
@@ -23,6 +23,7 @@ export function useSearch(request: SearchRequest): SearchState {
       text,
       mode,
       roots: rootsKey ? rootsKey.split('\n') : [],
+      filter,
       options: { isCaseSensitive, isWholeWord, isRegex },
     };
     let pending: FoundFile[] = [];
@@ -68,7 +69,7 @@ export function useSearch(request: SearchRequest): SearchState {
       isCurrent = false;
       clearInterval(timer);
     };
-  }, [text, mode, rootsKey, isCaseSensitive, isWholeWord, isRegex]);
+  }, [text, mode, rootsKey, filter, isCaseSensitive, isWholeWord, isRegex]);
 
   return state;
 }

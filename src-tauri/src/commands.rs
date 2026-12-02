@@ -41,7 +41,7 @@ pub async fn search_names(
 
     run_search(on_event, move |emit| {
         let keep_going = || generation.is_current(id);
-        Ok(search::search_names(&query, emit, &keep_going))
+        search::search_names(&query, emit, &keep_going)
     })
     .await
 }

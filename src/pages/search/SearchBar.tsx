@@ -1,4 +1,4 @@
-import { History, Search } from 'lucide-react';
+import { Funnel, History, Search } from 'lucide-react';
 import { Fragment, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { type ContentOptions, SEARCH_MODES, type SearchMode } from '@/api/search.ts';
 import { Input } from '@/components/ui/input.tsx';
@@ -35,10 +35,12 @@ export type SearchBarProps = {
   text: string;
   mode: SearchMode;
   options: ContentOptions;
+  filter: string;
   roots: SearchRoot[];
   onTextChange: (text: string) => void;
   onModeChange: (mode: SearchMode) => void;
   onOptionsChange: (options: ContentOptions) => void;
+  onFilterChange: (filter: string) => void;
   onRootToggle: (path: string) => void;
   onRootRemove: (path: string) => void;
   onRootAdd: () => void;
@@ -58,10 +60,12 @@ export function SearchBar({
   text,
   mode,
   options,
+  filter,
   roots,
   onTextChange,
   onModeChange,
   onOptionsChange,
+  onFilterChange,
   onRootToggle,
   onRootRemove,
   onRootAdd,
@@ -142,6 +146,20 @@ export function SearchBar({
             ))}
           </fieldset>
           {suggestions}
+        </div>
+        <div className="relative w-44 shrink-0 max-lg:w-32">
+          <Funnel aria-hidden className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            type="search"
+            value={filter}
+            onChange={(event) => onFilterChange(event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder={t('search.filter.placeholder')}
+            aria-label={t('search.filter.label')}
+            title={t('search.filter.hint')}
+            className="pl-8 font-mono"
+          />
         </div>
         <Select value={mode} onValueChange={changeMode}>
           <SelectTrigger
