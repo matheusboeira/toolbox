@@ -254,6 +254,8 @@
         "one": "{count} resultado em {files} arquivo",
         "other": "{count} resultados em {files} arquivos"
       },
+      "collapse": "Recolher os resultados deste arquivo",
+      "expand": "Mostrar os resultados deste arquivo",
       "truncated": "Mostrando só os primeiros: refine a pesquisa."
     },
     "lineEdit": {

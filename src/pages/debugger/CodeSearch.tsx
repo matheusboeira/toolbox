@@ -1,8 +1,12 @@
+import { cn } from 'cn';
+import { ChevronRight } from 'lucide-react';
+import { useState } from 'react';
 import { VList } from 'virtua';
 import { useTranslation } from '@/i18n/useTranslation.ts';
+import type { SyntaxToken } from '@/lib/highlight.ts';
 import { HighlightedText } from '../search/HighlightedText.tsx';
 import { pathOf } from './scripts.ts';
-import { hitRows, type SourceSearch } from './search-sources.ts';
+import { type HitRow, hitRows, type SourceHit, type SourceSearch } from './search-sources.ts';
 import { hitKey, useHitColors } from './useHitColors.ts';
 
 export type CodeSearchProps = {
@@ -10,10 +14,27 @@ export type CodeSearchProps = {
   onPick: (url: string, line: number) => void;
 };
 
+/**
+ * Collapsed files stay collapsed until the query changes; new files loading in the meantime keep them so.
+ */
 export function CodeSearch({ search, onPick }: CodeSearchProps) {
   const { t } = useTranslation();
-  const rows = hitRows(search.files);
+  const [collapsedUrls, setCollapsedUrls] = useState<ReadonlySet<string>>(new Set());
+  const [collapsedQuery, setCollapsedQuery] = useState(search.query);
+  const rows = hitRows(search.files, collapsedUrls);
   const colors = useHitColors(search.files);
+
+  if (search.query !== collapsedQuery) {
+    setCollapsedQuery(search.query);
+    setCollapsedUrls(new Set());
+  }
+
+  function toggle(url: string) {
+    const next = new Set(collapsedUrls);
+
+    if (!next.delete(url)) next.add(url);
+    setCollapsedUrls(next);
+  }
 
   return (
     <>
@@ -22,36 +43,86 @@ export function CodeSearch({ search, onPick }: CodeSearchProps) {
         {search.isTruncated && ` ${t('debugger.codeSearch.truncated')}`}
       </p>
       <VList className="min-h-0 flex-1">
-        {rows.map((row) =>
+        {rows.map((row, index) =>
           row.type === 'file' ? (
-            <p
-              key={row.url}
-              title={pathOf(row.url)}
-              className="flex min-w-0 gap-1.5 px-1 pt-2 pb-0.5 font-medium text-xs first:pt-0"
-            >
-              <span className="truncate">{pathOf(row.url).split('/').at(-1)}</span>
-              <span className="shrink-0 text-muted-foreground tabular-nums">{row.count}</span>
-            </p>
+            <FileHeader key={row.url} row={row} isFirst={index === 0} onToggle={toggle} onPick={onPick} />
           ) : (
-            <button
+            <HitLine
               key={`${row.url}:${row.hit.line}`}
-              type="button"
-              title={row.hit.text}
-              onClick={() => onPick(row.url, row.hit.line)}
-              className="flex w-full min-w-0 gap-2 rounded-md px-1 py-0.5 text-left font-mono text-xs hover:bg-accent"
-            >
-              <span className="w-8 shrink-0 text-right text-muted-foreground tabular-nums">{row.hit.line + 1}</span>
-              <span className="truncate whitespace-pre">
-                <HighlightedText
-                  text={row.hit.text}
-                  ranges={row.hit.ranges}
-                  tokens={colors?.get(hitKey(row.url, row.hit.line))}
-                />
-              </span>
-            </button>
+              url={row.url}
+              hit={row.hit}
+              tokens={colors?.get(hitKey(row.url, row.hit.line))}
+              onPick={onPick}
+            />
           ),
         )}
       </VList>
     </>
+  );
+}
+
+type FileHeaderProps = {
+  row: Extract<HitRow, { type: 'file' }>;
+  isFirst: boolean;
+  onToggle: (url: string) => void;
+  onPick: (url: string, line: number) => void;
+};
+
+function FileHeader({ row, isFirst, onToggle, onPick }: FileHeaderProps) {
+  const { t } = useTranslation();
+  const path = pathOf(row.url).replace(/^\//, '');
+  const cut = path.lastIndexOf('/') + 1;
+  const toggleLabel = t(row.isOpen ? 'debugger.codeSearch.collapse' : 'debugger.codeSearch.expand');
+
+  return (
+    <div className={cn(!isFirst && 'pt-2')}>
+      <div className={cn('flex min-w-0 items-center gap-1 pb-1', !isFirst && 'border-t pt-2')}>
+        <button
+          type="button"
+          aria-expanded={row.isOpen}
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          onClick={() => onToggle(row.url)}
+          className="grid size-5 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <ChevronRight aria-hidden className={cn('size-3.5 transition-transform', row.isOpen && 'rotate-90')} />
+        </button>
+        <button
+          type="button"
+          title={path}
+          onClick={() => onPick(row.url, row.firstLine)}
+          className="flex min-w-0 flex-1 items-baseline gap-1.5 rounded-sm text-left text-xs hover:underline"
+        >
+          <span className="shrink-0 font-semibold">{path.slice(cut)}</span>
+          <span className="truncate text-muted-foreground">{path.slice(0, cut)}</span>
+        </button>
+        <span className="shrink-0 rounded-full bg-muted px-1.5 text-muted-foreground text-xs tabular-nums">
+          {row.count}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+type HitLineProps = {
+  url: string;
+  hit: SourceHit;
+  tokens: SyntaxToken[] | undefined;
+  onPick: (url: string, line: number) => void;
+};
+
+function HitLine({ url, hit, tokens, onPick }: HitLineProps) {
+  return (
+    <button
+      type="button"
+      title={hit.text}
+      onClick={() => onPick(url, hit.line)}
+      className="flex w-full min-w-0 gap-2 rounded-md py-0.5 pr-1 pl-4 text-left font-mono text-xs hover:bg-accent"
+    >
+      <span className="w-8 shrink-0 text-right text-muted-foreground tabular-nums">{hit.line + 1}</span>
+      <span className="truncate whitespace-pre">
+        <HighlightedText text={hit.text} ranges={hit.ranges} tokens={tokens} />
+      </span>
+    </button>
   );
 }

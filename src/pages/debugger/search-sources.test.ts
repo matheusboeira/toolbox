@@ -55,9 +55,16 @@ describe('searchSources', () => {
 
 describe('hitRows', () => {
   it('puts a header before the lines of each file', () => {
-    const rows = hitRows(searchSources([LOGIN, AUTH], 'setToken').files);
+    const rows = hitRows(searchSources([LOGIN, AUTH], 'setToken').files, new Set());
 
     expect(rows.map((row) => row.type)).toEqual(['file', 'hit', 'file', 'hit', 'hit']);
-    expect(rows[2]).toMatchObject({ type: 'file', url: LOGIN.url, count: 2 });
+    expect(rows[2]).toMatchObject({ type: 'file', url: LOGIN.url, count: 2, firstLine: 1, isOpen: true });
+  });
+
+  it('hides the lines of a collapsed file and keeps its header', () => {
+    const rows = hitRows(searchSources([LOGIN, AUTH], 'setToken').files, new Set([LOGIN.url]));
+
+    expect(rows.map((row) => row.type)).toEqual(['file', 'hit', 'file']);
+    expect(rows[2]).toMatchObject({ type: 'file', url: LOGIN.url, count: 2, isOpen: false });
   });
 });

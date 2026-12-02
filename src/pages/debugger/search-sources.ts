@@ -10,9 +10,11 @@ export type SourceHit = { line: number; text: string; ranges: [number, number][]
 
 export type SourceHits = { url: string; hits: SourceHit[] };
 
-export type SourceSearch = { files: SourceHits[]; hitCount: number; isTruncated: boolean };
+export type SourceSearch = { query: string; files: SourceHits[]; hitCount: number; isTruncated: boolean };
 
-export type HitRow = { type: 'file'; url: string; count: number } | { type: 'hit'; url: string; hit: SourceHit };
+export type HitRow =
+  | { type: 'file'; url: string; count: number; firstLine: number; isOpen: boolean }
+  | { type: 'hit'; url: string; hit: SourceHit };
 
 function unindented(text: string, ranges: readonly [number, number][]): Pick<SourceHit, 'text' | 'ranges'> {
   const trimmed = text.trimStart();
@@ -32,7 +34,7 @@ export function searchSources(sources: Iterable<Source>, query: string): SourceS
   const files: SourceHits[] = [];
   let hitCount = 0;
 
-  if (wanted === '') return { files, hitCount, isTruncated: false };
+  if (wanted === '') return { query: wanted, files, hitCount, isTruncated: false };
 
   const searched = [...sources]
     .filter((source) => !isLibrarySource(source.url))
@@ -43,15 +45,20 @@ export function searchSources(sources: Iterable<Source>, query: string): SourceS
 
     if (hits.length > 0) files.push({ url: source.url, hits });
     hitCount += hits.length;
-    if (hitCount >= MAX_SOURCE_HITS) return { files, hitCount, isTruncated: true };
+    if (hitCount >= MAX_SOURCE_HITS) return { query: wanted, files, hitCount, isTruncated: true };
   }
 
-  return { files, hitCount, isTruncated: false };
+  return { query: wanted, files, hitCount, isTruncated: false };
 }
 
-export function hitRows(files: readonly SourceHits[]): HitRow[] {
-  return files.flatMap(({ url, hits }) => [
-    { type: 'file' as const, url, count: hits.length },
-    ...hits.map((hit) => ({ type: 'hit' as const, url, hit })),
-  ]);
+/**
+ * A collapsed file keeps its header, with the count, and hides its lines.
+ */
+export function hitRows(files: readonly SourceHits[], collapsedUrls: ReadonlySet<string>): HitRow[] {
+  return files.flatMap(({ url, hits }) => {
+    const isOpen = !collapsedUrls.has(url);
+    const header: HitRow = { type: 'file', url, count: hits.length, firstLine: hits[0]?.line ?? 0, isOpen };
+
+    return [header, ...(isOpen ? hits.map((hit) => ({ type: 'hit' as const, url, hit })) : [])];
+  });
 }
