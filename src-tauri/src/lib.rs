@@ -4,6 +4,7 @@ mod file_kind;
 mod open;
 mod preview;
 mod search;
+mod source_file;
 
 use std::sync::Arc;
 
@@ -28,6 +29,7 @@ pub fn run() {
             commands::debugger_connect,
             commands::debugger_send,
             commands::debugger_disconnect,
+            commands::save_source_lines,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Toolbox window");

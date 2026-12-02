@@ -1,3 +1,5 @@
+import type { LineChange } from '@/api/debugger.ts';
+import type { Source } from './scripts.ts';
 import type { Mapping } from './source-map.ts';
 
 /**
@@ -6,9 +8,17 @@ import type { Mapping } from './source-map.ts';
 export type GeneratedSpan = { line: number; start: number; end: number };
 
 /**
- * `span` is where the line's code sits now in the generated script; `originalText` restores it.
+ * `span` is where the line's code sits now in the generated script. `compiledText` is the line the script was
+ * built from, `savedText` the line on disk, which a save moves forward.
  */
-export type LineEdit = { scriptId: string; span: GeneratedSpan; originalText: string };
+export type LineEdit = {
+  sourceUrl: string;
+  line: number;
+  scriptId: string;
+  span: GeneratedSpan;
+  compiledText: string;
+  savedText: string;
+};
 
 /**
  * The generated code of one original line, when it compiled to a single stretch of one generated line.
@@ -65,4 +75,13 @@ export function replaceSpan(generated: string, span: GeneratedSpan, text: string
   lines[span.line] = `${line.slice(0, span.start)}${inserted}${line.slice(span.end)}`;
 
   return { generated: lines.join('\n'), span: { ...span, end: span.start + inserted.length } };
+}
+
+export function unsavedChanges(lineEdits: Iterable<LineEdit>, source: Source): LineChange[] {
+  return [...lineEdits].flatMap((lineEdit) => {
+    const text = source.lines[lineEdit.line];
+    const isUnsaved = lineEdit.sourceUrl === source.url && text !== undefined && text !== lineEdit.savedText;
+
+    return isUnsaved ? [{ line: lineEdit.line, expected: lineEdit.savedText, text }] : [];
+  });
 }

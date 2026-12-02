@@ -30,9 +30,11 @@ export type RemoteValue = {
 };
 
 /**
- * `line` counts from 0, in the original source.
+ * `line` counts from 0, in the original source. A breakpoint saved before it could be turned off has no `isOn`.
  */
-export type Breakpoint = { sourceUrl: string; line: number };
+export type Breakpoint = { sourceUrl: string; line: number; isOn?: boolean };
+
+export const isBreakpointOn = (breakpoint: Breakpoint): boolean => breakpoint.isOn !== false;
 
 export const breakpointKey = ({ sourceUrl, line }: Breakpoint): string => `${line}@${sourceUrl}`;
 

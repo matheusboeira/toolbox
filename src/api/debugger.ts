@@ -15,4 +15,15 @@ export const sendToBrowser = (text: string): Promise<void> => invoke('debugger_s
 
 export const disconnectBrowser = (): Promise<void> => invoke('debugger_disconnect');
 
+/**
+ * `line` counts from 0; `expected` is what the line must still say on disk, or nothing is written.
+ */
+export type LineChange = { line: number; expected: string; text: string };
+
+/**
+ * Resolves to the path written.
+ */
+export const saveSourceLines = (root: string, relative: string, changes: readonly LineChange[]): Promise<string> =>
+  invoke('save_source_lines', { root, relative, changes });
+
 export type Browser = (typeof BROWSERS)[number];

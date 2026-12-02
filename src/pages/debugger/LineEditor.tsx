@@ -1,30 +1,47 @@
-import type { KeyboardEvent } from 'react';
+import { type KeyboardEvent, useState } from 'react';
 import { TAB_SIZE } from '@/lib/code-width.ts';
+import { HighlightedText } from '../search/HighlightedText.tsx';
+import { useSyntaxColors } from '../search/useSyntaxColors.ts';
 
 export type LineEditorProps = {
+  path: string;
   initialText: string;
   label: string;
   onSubmit: (text: string) => void;
   onCancel: () => void;
 };
 
-export function LineEditor({ initialText, label, onSubmit, onCancel }: LineEditorProps) {
+/**
+ * The input's own text is transparent over a colored copy, so only its caret and selection show.
+ */
+export function LineEditor({ path, initialText, label, onSubmit, onCancel }: LineEditorProps) {
+  const [text, setText] = useState(initialText);
+  const lines = [text];
+  const colored = useSyntaxColors(path, lines)?.[0];
+  const isCurrent = colored?.map((token) => token.content).join('') === text;
+
   function handleKey(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === 'Enter') onSubmit(event.currentTarget.value);
+    if (event.key === 'Enter') onSubmit(text);
     if (event.key === 'Escape') onCancel();
   }
 
   return (
-    <input
-      // biome-ignore lint/a11y/noAutofocus: the field appears because the user just asked to edit this line.
-      autoFocus
-      defaultValue={initialText}
-      aria-label={label}
-      spellCheck={false}
-      onKeyDown={handleKey}
-      onBlur={onCancel}
-      style={{ tabSize: TAB_SIZE }}
-      className="min-w-0 flex-1 rounded-sm bg-background font-mono outline outline-ring"
-    />
+    <span className="relative min-w-0 flex-1 rounded-sm bg-background outline outline-ring">
+      <span aria-hidden className="pointer-events-none whitespace-pre" style={{ tabSize: TAB_SIZE }}>
+        <HighlightedText text={text} ranges={[]} tokens={isCurrent ? colored : undefined} />
+      </span>
+      <input
+        // biome-ignore lint/a11y/noAutofocus: the field appears because the user just asked to edit this line.
+        autoFocus
+        value={text}
+        aria-label={label}
+        spellCheck={false}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={handleKey}
+        onBlur={onCancel}
+        style={{ tabSize: TAB_SIZE }}
+        className="absolute inset-0 w-full bg-transparent p-0 text-transparent caret-foreground outline-none selection:bg-primary/30 selection:text-transparent"
+      />
+    </span>
   );
 }

@@ -25,3 +25,20 @@ export function shouldStepAgain(start: StepStart, pausedAt: PausedAt): boolean {
     pausedAt.depth === start.depth
   );
 }
+
+export const PAUSE_REASONS = ['breakpoint', 'exception', 'step', 'pause'] as const;
+
+export type PauseReason = (typeof PAUSE_REASONS)[number];
+
+const EXCEPTION_REASONS = ['exception', 'promiseRejection', 'assert'];
+
+/**
+ * `lastCommand` is what the user last asked the browser to do; the browser itself only says `other` for most pauses.
+ */
+export function pauseReasonOf(reason: string, hasHitBreakpoint: boolean, lastCommand: string | undefined): PauseReason {
+  if (hasHitBreakpoint) return 'breakpoint';
+  if (EXCEPTION_REASONS.includes(reason)) return 'exception';
+  if (lastCommand !== undefined && lastCommand !== 'resume' && lastCommand !== 'pause') return 'step';
+
+  return 'pause';
+}

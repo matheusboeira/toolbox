@@ -9,6 +9,7 @@ use crate::debugger::{self, Browser, DebugConnection, DebugEvent};
 use crate::open::{OpenerInfo, Openers};
 use crate::preview::{self, Preview};
 use crate::search::{self, ContentQuery, NameQuery, SearchEvent, SearchGeneration, SearchSummary};
+use crate::source_file::{self, LineChange};
 
 #[tauri::command]
 pub fn default_roots() -> Vec<String> {
@@ -133,6 +134,22 @@ pub fn debugger_send(text: String, connection: State<'_, DebugConnection>) -> Re
 #[tauri::command]
 pub fn debugger_disconnect(connection: State<'_, DebugConnection>) {
     connection.replace(None);
+}
+
+/// Returns the path written, for the confirmation.
+#[tauri::command]
+pub async fn save_source_lines(
+    root: String,
+    relative: String,
+    changes: Vec<LineChange>,
+) -> Result<String, String> {
+    let root = checked_path(&root)?;
+    let path = spawn_blocking(move || source_file::save_lines(&root, &relative, &changes))
+        .await
+        .map_err(|_| "unknown".to_owned())??;
+
+    // canonicalize() adds the verbatim prefix, which no one wants to read.
+    Ok(path.to_string_lossy().trim_start_matches(r"\\?\").to_owned())
 }
 
 fn checked_path(path: &str) -> Result<PathBuf, String> {

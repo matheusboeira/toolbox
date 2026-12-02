@@ -17,7 +17,7 @@ export type CallFrame = {
   scopeChain: Scope[];
 };
 
-export type Paused = { callFrames: CallFrame[]; hitBreakpoints?: string[] };
+export type Paused = { callFrames: CallFrame[]; reason: string; hitBreakpoints?: string[] };
 
 export type PropertyDescriptor = { name: string; value?: RemoteValue };
 

@@ -23,6 +23,7 @@ import {
   breakpointTarget,
   describeValue,
   isBreakpoint,
+  isBreakpointOn,
   isExpandable,
   type LoadedScript,
   mappingsOf,
@@ -32,7 +33,7 @@ import {
   sourceLines,
 } from './scripts.ts';
 import { inlineSourceMap, parseSourceMap, resolveSource } from './source-map.ts';
-import { type StepStart, shouldStepAgain } from './stepping.ts';
+import { type PauseReason, pauseReasonOf, type StepStart, shouldStepAgain } from './stepping.ts';
 
 const SOURCES_FLUSH_MILLISECONDS = 150;
 
@@ -73,6 +74,7 @@ export function useDebugger() {
   const [placedIds, setPlacedIds] = useState<ReadonlyMap<string, string>>(new Map());
   const [frames, setFrames] = useState<Frame[]>();
   const [frameIndex, setFrameIndex] = useState(0);
+  const [pauseReason, setPauseReason] = useState<PauseReason>('pause');
   const [scopes, setScopes] = useState<ScopeVariables[]>([]);
   const [lineEdits, setLineEdits] = useState<ReadonlyMap<string, LineEdit>>(new Map());
   const session = useRef<Session>(undefined);
@@ -82,6 +84,7 @@ export function useDebugger() {
   const placing = useRef(new Set<string>());
   const stepStart = useRef<StepStart>(undefined);
   const generatedTexts = useRef(new Map<string, string>());
+  const lastCommand = useRef<string>(undefined);
   const frame = frames?.[frameIndex];
 
   useEffect(() => () => void disconnectBrowser().catch(showFailure), []);
@@ -108,6 +111,7 @@ export function useDebugger() {
   useEffect(() => {
     const waiting = breakpoints.filter(
       (breakpoint) =>
+        isBreakpointOn(breakpoint) &&
         sources.has(breakpoint.sourceUrl) &&
         !placedIds.has(breakpointKey(breakpoint)) &&
         !placing.current.has(breakpointKey(breakpoint)),
@@ -267,10 +271,11 @@ export function useDebugger() {
       flushTimer.current = undefined;
       pendingSources.current = new Map();
       setSources((current) => new Map([...current, ...batch]));
+      setLineEdits((current) => new Map([...current].filter(([, lineEdit]) => !batch.has(lineEdit.sourceUrl))));
     }, SOURCES_FLUSH_MILLISECONDS);
   }
 
-  function paused({ callFrames, hitBreakpoints = [] }: Paused) {
+  function paused({ callFrames, reason, hitBreakpoints = [] }: Paused) {
     const mapped = callFrames.map(frameOf);
     const start = stepStart.current;
     const top = mapped[0];
@@ -286,6 +291,8 @@ export function useDebugger() {
     }
 
     stepStart.current = undefined;
+    setPauseReason(pauseReasonOf(reason, hitBreakpoints.length > 0, lastCommand.current));
+    lastCommand.current = undefined;
     setFrames(mapped);
     setFrameIndex(0);
     void ensureGeneratedSource(callFrames[0]).catch(showFailure);
@@ -317,7 +324,6 @@ export function useDebugger() {
 
   async function toggleBreakpoint(sourceUrl: string, line: number) {
     const key = breakpointKey({ sourceUrl, line });
-    const placedId = placedIds.get(key);
 
     if (!breakpoints.some((breakpoint) => breakpointKey(breakpoint) === key)) {
       updateBreakpoints((current) => [...current, { sourceUrl, line }]);
@@ -325,10 +331,38 @@ export function useDebugger() {
     }
 
     updateBreakpoints((current) => current.filter((breakpoint) => breakpointKey(breakpoint) !== key));
-    if (placedId === undefined) return;
+    await unplace([key]);
+  }
 
-    setPlacedIds((current) => new Map([...current].filter(([placedKey]) => placedKey !== key)));
-    await call('Debugger.removeBreakpoint', { breakpointId: placedId });
+  async function unplace(keys: readonly string[]) {
+    const placed = keys.flatMap((key) => {
+      const placedId = placedIds.get(key);
+      return placedId === undefined ? [] : [placedId];
+    });
+
+    setPlacedIds((current) => new Map([...current].filter(([placedKey]) => !keys.includes(placedKey))));
+    await Promise.all(placed.map((breakpointId) => call('Debugger.removeBreakpoint', { breakpointId })));
+  }
+
+  /**
+   * A breakpoint turned off stays in the list but leaves the browser; turned on, the placement effect puts it back.
+   */
+  async function switchBreakpoint(breakpoint: Breakpoint, isOn: boolean) {
+    const key = breakpointKey(breakpoint);
+
+    updateBreakpoints((current) =>
+      current.map((kept) =>
+        breakpointKey(kept) === key ? { sourceUrl: kept.sourceUrl, line: kept.line, isOn } : kept,
+      ),
+    );
+    if (!isOn) await unplace([key]);
+  }
+
+  async function removeAllBreakpoints() {
+    const keys = breakpoints.map(breakpointKey);
+
+    updateBreakpoints(() => []);
+    await unplace(keys);
   }
 
   /**
@@ -426,17 +460,47 @@ export function useDebugger() {
     const replaced = replaceSpan(generated, span, text);
     await replaceScript(script.scriptId, replaced.generated);
 
-    const originalText = previous?.originalText ?? source.lines[line] ?? '';
-    setLineEdits((current) =>
-      withLineEdit(current, sourceUrl, line, { scriptId: script.scriptId, span: replaced.span, originalText }, text),
-    );
+    const compiledText = previous?.compiledText ?? source.lines[line] ?? '';
+    const lineEdit = {
+      sourceUrl,
+      line,
+      scriptId: script.scriptId,
+      span: replaced.span,
+      compiledText,
+      savedText: previous?.savedText ?? compiledText,
+    };
+    setLineEdits((current) => withLineEdit(current, lineEdit, text));
     setSources((current) => withLine(current, sourceUrl, line, text));
+  }
+
+  /**
+   * One line at a time: each edit starts from the script the previous one left.
+   */
+  async function restoreFile(sourceUrl: string) {
+    for (const lineEdit of lineEdits.values()) {
+      if (lineEdit.sourceUrl === sourceUrl) await editLine(sourceUrl, lineEdit.line, lineEdit.compiledText);
+    }
+  }
+
+  function markSaved(sourceUrl: string) {
+    setLineEdits(
+      (current) =>
+        new Map(
+          [...current].map(([key, lineEdit]) => [
+            key,
+            lineEdit.sourceUrl === sourceUrl
+              ? { ...lineEdit, savedText: sources.get(sourceUrl)?.lines[lineEdit.line] ?? lineEdit.savedText }
+              : lineEdit,
+          ]),
+        ),
+    );
   }
 
   function step(kind: (typeof STEPS)[number]) {
     const top = frames?.[0];
     if (top === undefined) return;
 
+    lastCommand.current = kind;
     stepStart.current =
       kind === 'stepOver' || kind === 'stepInto'
         ? { kind, sourceUrl: top.sourceUrl, line: top.line, depth: frames?.length ?? 0, repeats: 0 }
@@ -468,8 +532,18 @@ export function useDebugger() {
     loadChildren: (objectId: string) => properties(session.current, objectId),
     lineEdits,
     editLine,
+    markSaved,
+    restoreFile,
+    tabOrigin: originOf(tabs.find((tab) => tab.targetId === tabId)?.url ?? ''),
     evaluate,
-    pause: () => void call('Debugger.pause').catch(showFailure),
+    pause: () => {
+      lastCommand.current = 'pause';
+      call('Debugger.pause').catch(showFailure);
+    },
+    pauseReason,
+    switchBreakpoint: (breakpoint: Breakpoint, isOn: boolean) =>
+      void switchBreakpoint(breakpoint, isOn).catch(showFailure),
+    removeAllBreakpoints: () => void removeAllBreakpoints().catch(showFailure),
     step,
   };
 }
@@ -536,19 +610,13 @@ function editableSpan(
 }
 
 /**
- * Typing the original text back removes the edit, since the code is as it was.
+ * Typing the compiled text back drops the edit: the script is as it was built, so its mappings hold again.
  */
-function withLineEdit(
-  current: ReadonlyMap<string, LineEdit>,
-  sourceUrl: string,
-  line: number,
-  lineEdit: LineEdit,
-  text: string,
-): ReadonlyMap<string, LineEdit> {
-  const key = breakpointKey({ sourceUrl, line });
+function withLineEdit(current: ReadonlyMap<string, LineEdit>, lineEdit: LineEdit, text: string) {
+  const key = breakpointKey(lineEdit);
   const next = new Map(current);
 
-  if (text === lineEdit.originalText) next.delete(key);
+  if (text === lineEdit.compiledText && text === lineEdit.savedText) next.delete(key);
   else next.set(key, lineEdit);
   return next;
 }

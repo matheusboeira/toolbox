@@ -1,0 +1,148 @@
+import { Copy, Lock, LockOpen, Pencil, RotateCcw, Save } from 'lucide-react';
+import { toast } from 'sonner';
+import { saveSourceLines } from '@/api/debugger.ts';
+import { Button } from '@/components/ui/button.tsx';
+import { Toggle } from '@/components/ui/toggle.tsx';
+import { useTranslation } from '@/i18n/useTranslation.ts';
+import { unsavedChanges } from './line-edit.ts';
+import { folderName, projectPath } from './project-folder.ts';
+import type { LineEditing } from './SourceView.tsx';
+import type { Source } from './scripts.ts';
+import { useProjectFolder } from './useProjectFolder.ts';
+
+/**
+ * Saving into the project folder works but stays hidden until it has been tried on real projects;
+ * until then the edited file is copied and pasted by hand.
+ */
+const IS_SAVING_SHOWN = false;
+
+export type SourceActionsProps = {
+  source: Source;
+  lineEditing: LineEditing;
+  isEditing: boolean;
+  onToggleEditing: () => void;
+};
+
+export function SourceActions({ source, lineEditing, isEditing, onToggleEditing }: SourceActionsProps) {
+  const { t, errorText } = useTranslation();
+  const editCount = [...lineEditing.lineEdits.values()].filter(
+    (lineEdit) => lineEdit.sourceUrl === source.url && source.lines[lineEdit.line] !== lineEdit.compiledText,
+  ).length;
+
+  function copy() {
+    navigator.clipboard
+      .writeText(source.lines.join('\n'))
+      .then(() => toast.success(t('debugger.lineEdit.copied')))
+      .catch((error: unknown) => toast.error(t('debugger.lineEdit.copyFailed'), { description: errorText(error) }));
+  }
+
+  function restoreAll() {
+    lineEditing
+      .restoreFile(source.url)
+      .then(() => toast.success(t('debugger.lineEdit.restoredAll')))
+      .catch((error: unknown) =>
+        toast.error(t('debugger.lineEdit.failed'), {
+          description: error instanceof Error ? error.message : String(error),
+        }),
+      );
+  }
+
+  return (
+    <div className="ml-auto flex shrink-0 items-center gap-1">
+      {IS_SAVING_SHOWN && <SaveToProject source={source} lineEditing={lineEditing} />}
+      <Toggle
+        size="sm"
+        variant="outline"
+        pressed={isEditing}
+        onPressedChange={onToggleEditing}
+        title={t(isEditing ? 'debugger.lineEdit.disable' : 'debugger.lineEdit.enable')}
+      >
+        <Pencil aria-hidden />
+        {t(isEditing ? 'debugger.lineEdit.editing' : 'debugger.lineEdit.editMode')}
+      </Toggle>
+      {editCount > 0 && (
+        <span className="flex h-7 items-center gap-1 rounded-md border pl-2 text-[0.8rem]">
+          <span aria-hidden className="size-2 rounded-sm bg-match" />
+          {t('debugger.lineEdit.count', { count: editCount })}
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            title={t('debugger.lineEdit.restoreAll')}
+            onClick={restoreAll}
+            className="text-muted-foreground"
+          >
+            <RotateCcw aria-hidden />
+            {t('debugger.lineEdit.undo')}
+          </Button>
+        </span>
+      )}
+      <Button type="button" variant="outline" size="sm" title={t('debugger.lineEdit.copyTitle')} onClick={copy}>
+        <Copy aria-hidden />
+        {t('debugger.lineEdit.copy')}
+      </Button>
+    </div>
+  );
+}
+
+function SaveToProject({ source, lineEditing }: Pick<SourceActionsProps, 'source' | 'lineEditing'>) {
+  const { t, errorText } = useTranslation();
+  const { project, choose, toggleEditable } = useProjectFolder(lineEditing.origin);
+  const changes = unsavedChanges(lineEditing.lineEdits.values(), source);
+  const relative = projectPath(source.url);
+  const isEditable = project?.isEditable === true;
+  const lockLabel = t(isEditable ? 'debugger.project.lock' : 'debugger.project.unlock');
+  const blocker = saveBlocker(changes.length > 0, isEditable, relative !== undefined);
+
+  function save() {
+    if (project === undefined || relative === undefined) return;
+
+    saveSourceLines(project.folder, relative, changes)
+      .then((path) => {
+        lineEditing.markSaved(source.url);
+        toast.success(t('debugger.project.saved', { path }));
+      })
+      .catch((error: unknown) => toast.error(t('debugger.project.saveFailed'), { description: errorText(error) }));
+  }
+
+  return (
+    <>
+      {project !== undefined && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          title={t('debugger.project.change', { folder: project.folder })}
+          onClick={choose}
+          className="max-w-40 text-muted-foreground"
+        >
+          <span className="truncate">{folderName(project.folder)}</span>
+        </Button>
+      )}
+      <Toggle
+        size="sm"
+        pressed={isEditable}
+        onPressedChange={toggleEditable}
+        aria-label={lockLabel}
+        title={lockLabel}
+        className="text-muted-foreground"
+      >
+        {isEditable ? <LockOpen aria-hidden /> : <Lock aria-hidden />}
+      </Toggle>
+      <span title={t(blocker ?? 'debugger.project.saveTitle')}>
+        <Button type="button" size="sm" disabled={blocker !== undefined} onClick={save}>
+          <Save aria-hidden />
+          {t('debugger.project.save')}
+        </Button>
+      </span>
+    </>
+  );
+}
+
+function saveBlocker(hasChanges: boolean, isEditable: boolean, hasPath: boolean) {
+  if (!hasChanges) return 'debugger.project.nothingToSave';
+  if (!isEditable) return 'debugger.project.readOnly';
+  if (!hasPath) return 'debugger.project.noPath';
+
+  return undefined;
+}

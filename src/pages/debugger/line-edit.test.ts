@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generatedSpan, isVerbatim, replaceSpan, spanText } from './line-edit.ts';
+import { generatedSpan, isVerbatim, replaceSpan, spanText, unsavedChanges } from './line-edit.ts';
 import type { Mapping } from './source-map.ts';
 
 const at = (generatedLine: number, generatedColumn: number, originalLine: number): Mapping => ({
@@ -57,5 +57,23 @@ describe('replaceSpan', () => {
     const code = 'a();\nthis.save();';
 
     expect(replaceSpan(code, { line: 1, start: 0, end: 12 }, 'this.load()').generated).toBe('a();\nthis.load();');
+  });
+});
+
+describe('unsavedChanges', () => {
+  const source = { url: 'app.ts', scriptId: '1', sourceIndex: 0, lines: ['if (!a) {', 'b()', 'c()'] };
+  const edit = (line: number, savedText: string, sourceUrl = 'app.ts') => ({
+    sourceUrl,
+    line,
+    scriptId: '1',
+    span: { line: 0, start: 0, end: 1 },
+    compiledText: savedText,
+    savedText,
+  });
+
+  it('lists the lines of this file that differ from the disk', () => {
+    expect(unsavedChanges([edit(0, 'if (a) {'), edit(1, 'b()'), edit(2, 'd()', 'other.ts')], source)).toEqual([
+      { line: 0, expected: 'if (a) {', text: 'if (!a) {' },
+    ]);
   });
 });

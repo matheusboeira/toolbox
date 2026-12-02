@@ -194,7 +194,27 @@
     },
     "breakpoints": {
       "add": "Pôr breakpoint na linha {line}",
-      "remove": "Tirar o breakpoint da linha {line}"
+      "remove": "Tirar o breakpoint da linha {line}",
+      "title": "Breakpoints",
+      "removeAll": "Remover todos",
+      "empty": "Nenhum breakpoint. Clique na margem de uma linha para pôr um.",
+      "switch": "Ligar ou desligar o breakpoint em {file}, linha {line}"
+    },
+    "status": {
+      "running": "Rodando",
+      "reveal": "Ir para a linha pausada",
+      "breakpoint": "Pausado no breakpoint · {place}",
+      "exception": "Pausado numa exceção · {place}",
+      "step": "Pausado após o passo · {place}",
+      "pause": "Pausado · {place}"
+    },
+    "libraryFrames": {
+      "show": {
+        "zero": "Nenhum frame de biblioteca",
+        "one": "Mostrar 1 frame de biblioteca",
+        "other": "Mostrar {count} frames de bibliotecas"
+      },
+      "hide": "Esconder os frames de bibliotecas"
     },
     "sources": {
       "empty": "Nenhum arquivo com source map ainda. Escolha a aba ou recarregue a página."
@@ -203,7 +223,12 @@
       "label": "Arquivos",
       "filter": "Filtrar pelo nome…",
       "hide": "Esconder os arquivos",
-      "show": "Mostrar os arquivos"
+      "show": "Mostrar os arquivos",
+      "internal": {
+        "zero": "Nenhum arquivo interno do servidor",
+        "one": "1 arquivo interno do servidor",
+        "other": "{count} arquivos internos do servidor"
+      }
     },
     "sidebar": {
       "hide": "Esconder a pilha e as variáveis",
@@ -227,8 +252,38 @@
       "label": "Novo código da linha {line}",
       "edited": "Linha editada só no navegador: recarregar a página desfaz.",
       "restored": "A linha voltou ao código original.",
+      "enable": "Ligar a edição: duplo clique ou botão direito numa linha para editá-la no navegador",
+      "disable": "Desligar a edição",
+      "editMode": "Editar",
+      "editing": "Editando",
+      "undo": "Desfazer",
+      "count": {
+        "zero": "Nenhuma linha editada",
+        "one": "1 linha editada",
+        "other": "{count} linhas editadas"
+      },
+      "restoreAll": "Desfazer todas as edições deste arquivo",
+      "restoredAll": "O arquivo voltou ao código original.",
+      "copy": "Copiar",
+      "copyTitle": "Copiar o arquivo inteiro, com as edições, para colar no projeto",
+      "copied": "Arquivo copiado: cole no arquivo do projeto.",
+      "copyFailed": "Não foi possível copiar o arquivo.",
       "failed": "Não foi possível editar a linha.",
       "notVerbatim": "O compilador mudou esta linha (imports renomeados, sintaxe convertida ou tipos), então ela não pode ser editada como TypeScript."
+    },
+    "project": {
+      "pick": "Escolher a pasta do projeto",
+      "change": "Trocar a pasta do projeto ({folder})",
+      "unlock": "Pasta somente leitura: clique para permitir salvar",
+      "lock": "Pasta editável: clique para deixar somente leitura",
+      "save": "Salvar",
+      "saveTitle": "Salvar as linhas editadas no arquivo",
+      "nothingToSave": "Nenhuma linha editada para salvar",
+      "readOnly": "Libere a pasta do projeto no cadeado para salvar",
+      "noPath": "Este arquivo não tem um caminho no projeto",
+      "saved": "Salvo em {path}",
+      "saveFailed": "Não foi possível salvar.",
+      "pickFailed": "Não foi possível escolher a pasta."
     },
     "resize": {
       "files": "Largura da coluna de arquivos",
@@ -266,6 +321,9 @@
     "connection-refused": "O navegador recusou a conexão.",
     "not-connected": "Não há navegador conectado.",
     "read-failed": "Não foi possível ler o arquivo.",
+    "write-failed": "Não foi possível gravar o arquivo.",
+    "line-changed": "O arquivo mudou no disco desde que a página carregou: recarregue antes de salvar.",
+    "source-not-in-project": "O arquivo não foi encontrado dentro da pasta do projeto.",
     "unknown": "Algo deu errado."
   }
 }

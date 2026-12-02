@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type PausedAt, type StepStart, shouldStepAgain } from './stepping.ts';
+import { type PausedAt, pauseReasonOf, type StepStart, shouldStepAgain } from './stepping.ts';
 
 const START: StepStart = { kind: 'stepOver', sourceUrl: 'Login.tsx', line: 10, depth: 3, repeats: 0 };
 
@@ -19,5 +19,15 @@ describe('shouldStepAgain', () => {
 
   it('gives up after many repeats', () => {
     expect(shouldStepAgain({ ...START, repeats: 50 }, sameLine)).toBe(false);
+  });
+});
+
+describe('pauseReasonOf', () => {
+  it('names the pause after what caused it', () => {
+    expect(pauseReasonOf('other', true, 'stepOver')).toBe('breakpoint');
+    expect(pauseReasonOf('promiseRejection', false, undefined)).toBe('exception');
+    expect(pauseReasonOf('other', false, 'stepOut')).toBe('step');
+    expect(pauseReasonOf('other', false, 'pause')).toBe('pause');
+    expect(pauseReasonOf('debugCommand', false, undefined)).toBe('pause');
   });
 });
