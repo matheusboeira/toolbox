@@ -1,0 +1,508 @@
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::time::{Instant, UNIX_EPOCH};
+
+use grep_matcher::Matcher;
+use grep_regex::{RegexMatcher, RegexMatcherBuilder};
+use grep_searcher::sinks::Lossy;
+use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder};
+use ignore::{DirEntry, WalkBuilder, WalkState};
+use serde::{Deserialize, Serialize};
+
+use crate::file_kind::FileKind;
+
+const MAX_NAME_RESULTS: usize = 150;
+
+const MAX_CONTENT_FILES: usize = 150;
+
+const MAX_HITS_PER_FILE: usize = 50;
+
+const MAX_CONTENT_FILE_BYTES: u64 = 4 * 1024 * 1024;
+
+const MAX_LINE_BYTES: usize = 400;
+
+#[derive(Default)]
+pub struct SearchGeneration(AtomicU64);
+
+impl SearchGeneration {
+    pub fn start(&self) -> u64 {
+        self.0.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    pub fn is_current(&self, generation: u64) -> bool {
+        self.0.load(Ordering::SeqCst) == generation
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NameQuery {
+    pub text: String,
+    pub roots: Vec<String>,
+    pub kind: FileKind,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ContentQuery {
+    pub pattern: String,
+    pub roots: Vec<String>,
+    pub is_case_sensitive: bool,
+    pub is_whole_word: bool,
+    pub is_regex: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LineHit {
+    pub line: u64,
+    pub text: String,
+    /// UTF-16 offsets, the unit JavaScript strings index by, not byte offsets.
+    pub ranges: Vec<[u32; 2]>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundFile {
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+    pub modified_ms: u64,
+    pub hits: Vec<LineHit>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase", tag = "type")]
+pub enum SearchEvent {
+    Found(FoundFile),
+    Done(SearchSummary),
+    Failed { message: String },
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchSummary {
+    pub files: usize,
+    pub hits: usize,
+    pub elapsed_ms: u64,
+    pub is_truncated: bool,
+    pub is_cancelled: bool,
+}
+
+struct Progress<'a> {
+    files: AtomicUsize,
+    hits: AtomicUsize,
+    is_truncated: AtomicBool,
+    max_files: usize,
+    keep_going: &'a (dyn Fn() -> bool + Sync),
+}
+
+impl Progress<'_> {
+    fn state(&self) -> WalkState {
+        if self.is_truncated.load(Ordering::Relaxed) || !(self.keep_going)() {
+            return WalkState::Quit;
+        }
+
+        WalkState::Continue
+    }
+
+    fn admit(&self, hits: usize) -> bool {
+        if self.files.fetch_add(1, Ordering::Relaxed) >= self.max_files {
+            self.is_truncated.store(true, Ordering::Relaxed);
+            return false;
+        }
+
+        self.hits.fetch_add(hits, Ordering::Relaxed);
+        true
+    }
+
+    fn summary(&self, started: Instant) -> SearchSummary {
+        SearchSummary {
+            files: self.files.load(Ordering::Relaxed).min(self.max_files),
+            hits: self.hits.load(Ordering::Relaxed),
+            elapsed_ms: started.elapsed().as_millis() as u64,
+            is_truncated: self.is_truncated.load(Ordering::Relaxed),
+            is_cancelled: !(self.keep_going)(),
+        }
+    }
+}
+
+/// shortcut: walks the roots again on every search (~0.5 s over Program Files); keep an index fed by the NTFS change
+/// journal once roots grow past a few hundred thousand files.
+pub fn search_names(
+    query: &NameQuery,
+    emit: &(dyn Fn(SearchEvent) + Sync),
+    keep_going: &(dyn Fn() -> bool + Sync),
+) -> SearchSummary {
+    let started = Instant::now();
+    let wanted = query.text.trim().to_lowercase();
+    let progress = Progress {
+        files: AtomicUsize::new(0),
+        hits: AtomicUsize::new(0),
+        is_truncated: AtomicBool::new(false),
+        max_files: MAX_NAME_RESULTS,
+        keep_going,
+    };
+
+    if wanted.is_empty() {
+        return progress.summary(started);
+    }
+
+    walk(&query.roots, |entry| {
+        let state = progress.state();
+        let is_match = entry
+            .file_name()
+            .to_string_lossy()
+            .to_lowercase()
+            .contains(&wanted);
+
+        if state == WalkState::Continue
+            && is_match
+            && query.kind.includes(entry.path())
+            && progress.admit(0)
+        {
+            emit(SearchEvent::Found(found_file(&entry, Vec::new())));
+        }
+
+        state
+    });
+
+    progress.summary(started)
+}
+
+pub fn search_content(
+    query: &ContentQuery,
+    emit: &(dyn Fn(SearchEvent) + Sync),
+    keep_going: &(dyn Fn() -> bool + Sync),
+) -> Result<SearchSummary, String> {
+    let started = Instant::now();
+    let matcher = content_matcher(query)?;
+    let progress = Progress {
+        files: AtomicUsize::new(0),
+        hits: AtomicUsize::new(0),
+        is_truncated: AtomicBool::new(false),
+        max_files: MAX_CONTENT_FILES,
+        keep_going,
+    };
+
+    if query.pattern.is_empty() {
+        return Ok(progress.summary(started));
+    }
+
+    walk_with_searcher(&query.roots, |searcher, entry| {
+        let state = progress.state();
+
+        if state != WalkState::Continue || !is_searchable(&entry) {
+            return state;
+        }
+
+        let hits = search_file(searcher, &matcher, entry.path());
+
+        if !hits.is_empty() && progress.admit(hits.len()) {
+            emit(SearchEvent::Found(found_file(&entry, hits)));
+        }
+
+        state
+    });
+
+    Ok(progress.summary(started))
+}
+
+fn content_matcher(query: &ContentQuery) -> Result<RegexMatcher, String> {
+    RegexMatcherBuilder::new()
+        .case_insensitive(!query.is_case_sensitive)
+        .word(query.is_whole_word)
+        .fixed_strings(!query.is_regex)
+        .line_terminator(Some(b'\n'))
+        .build(&query.pattern)
+        .map_err(|error| error.to_string())
+}
+
+fn is_searchable(entry: &DirEntry) -> bool {
+    let is_file = entry
+        .file_type()
+        .is_some_and(|file_type| file_type.is_file());
+    let size = entry
+        .metadata()
+        .map(|metadata| metadata.len())
+        .unwrap_or(u64::MAX);
+
+    is_file && size <= MAX_CONTENT_FILE_BYTES
+}
+
+fn search_file(searcher: &mut Searcher, matcher: &RegexMatcher, path: &Path) -> Vec<LineHit> {
+    let mut hits = Vec::new();
+    let sink = Lossy(|line_number, line| {
+        hits.push(line_hit(matcher, line_number, line));
+        Ok(hits.len() < MAX_HITS_PER_FILE)
+    });
+
+    if searcher.search_path(matcher, path, sink).is_err() {
+        return Vec::new();
+    }
+
+    hits
+}
+
+fn line_hit(matcher: &RegexMatcher, line_number: u64, line: &str) -> LineHit {
+    let text = cut_at_char_boundary(line.trim_end_matches(['\r', '\n']), MAX_LINE_BYTES);
+    let mut ranges = Vec::new();
+
+    let _ = matcher.find_iter(text.as_bytes(), |found| {
+        ranges.push([
+            utf16_offset(text, found.start()),
+            utf16_offset(text, found.end()),
+        ]);
+        true
+    });
+
+    LineHit {
+        line: line_number,
+        text: text.to_owned(),
+        ranges,
+    }
+}
+
+fn cut_at_char_boundary(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+
+    let mut end = max_bytes;
+
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+
+    &text[..end]
+}
+
+fn utf16_offset(text: &str, byte: usize) -> u32 {
+    text[..byte].encode_utf16().count() as u32
+}
+
+fn found_file(entry: &DirEntry, hits: Vec<LineHit>) -> FoundFile {
+    let metadata = entry.metadata().ok();
+    let modified = metadata
+        .as_ref()
+        .and_then(|metadata| metadata.modified().ok());
+
+    FoundFile {
+        path: entry.path().to_string_lossy().into_owned(),
+        name: entry.file_name().to_string_lossy().into_owned(),
+        size: metadata.map(|metadata| metadata.len()).unwrap_or(0),
+        modified_ms: modified
+            .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+            .map(|duration| duration.as_millis() as u64)
+            .unwrap_or(0),
+        hits,
+    }
+}
+
+fn walker(roots: &[String]) -> Option<WalkBuilder> {
+    let (first, rest) = roots.split_first()?;
+    let mut builder = WalkBuilder::new(first);
+
+    for root in rest {
+        builder.add(root);
+    }
+
+    // Without it, `.gitignore` is ignored outside a git repository and `node_modules` gets searched.
+    builder.require_git(false);
+    Some(builder)
+}
+
+fn walk(roots: &[String], visit: impl Fn(DirEntry) -> WalkState + Sync) {
+    let Some(builder) = walker(roots) else { return };
+
+    builder.build_parallel().run(|| {
+        Box::new(|result| match result {
+            Ok(entry) => visit(entry),
+            Err(_) => WalkState::Continue,
+        })
+    });
+}
+
+fn walk_with_searcher(
+    roots: &[String],
+    visit: impl Fn(&mut Searcher, DirEntry) -> WalkState + Sync,
+) {
+    let Some(builder) = walker(roots) else { return };
+
+    builder.build_parallel().run(|| {
+        let mut searcher = SearcherBuilder::new()
+            .binary_detection(BinaryDetection::quit(b'\x00'))
+            .line_number(true)
+            .build();
+        let visit = &visit;
+
+        Box::new(move |result| match result {
+            Ok(entry) => visit(&mut searcher, entry),
+            Err(_) => WalkState::Continue,
+        })
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::sync::Mutex;
+
+    use super::*;
+
+    fn project() -> tempfile::TempDir {
+        let folder = tempfile::tempdir().unwrap();
+
+        fs::write(folder.path().join(".gitignore"), "node_modules/\n").unwrap();
+        fs::write(
+            folder.path().join("useEngine.ts"),
+            "import x from 'y';\n\nexport function useEngine() {\n  return useEngine;\n}\n",
+        )
+        .unwrap();
+        fs::write(
+            folder.path().join("Unit1.pas"),
+            "unit Unit1;\r\nprocedure UseEngineNow;\r\n",
+        )
+        .unwrap();
+        fs::write(folder.path().join("image.bin"), b"useEngine\x00\x01\x02").unwrap();
+        fs::create_dir(folder.path().join("node_modules")).unwrap();
+        fs::write(
+            folder.path().join("node_modules").join("lib.ts"),
+            "useEngine",
+        )
+        .unwrap();
+        folder
+    }
+
+    fn content_query(folder: &tempfile::TempDir, pattern: &str) -> ContentQuery {
+        ContentQuery {
+            pattern: pattern.to_owned(),
+            roots: vec![folder.path().to_string_lossy().into_owned()],
+            is_case_sensitive: false,
+            is_whole_word: false,
+            is_regex: false,
+        }
+    }
+
+    fn collect_content(query: &ContentQuery) -> Vec<FoundFile> {
+        let found = Mutex::new(Vec::new());
+        let emit = |event: SearchEvent| {
+            if let SearchEvent::Found(file) = event {
+                found.lock().unwrap().push(file);
+            }
+        };
+
+        search_content(query, &emit, &|| true).unwrap();
+
+        let mut found = found.into_inner().unwrap();
+        found.sort_by(|left, right| left.name.cmp(&right.name));
+        found
+    }
+
+    #[test]
+    fn finds_lines_in_text_files_and_skips_binaries_and_ignored_folders() {
+        let folder = project();
+        let found = collect_content(&content_query(&folder, "useengine"));
+        let names: Vec<_> = found.iter().map(|file| file.name.as_str()).collect();
+
+        assert_eq!(names, ["Unit1.pas", "useEngine.ts"]);
+        assert_eq!(
+            found[1].hits.iter().map(|hit| hit.line).collect::<Vec<_>>(),
+            [3, 4]
+        );
+        assert_eq!(found[0].hits[0].text, "procedure UseEngineNow;");
+    }
+
+    #[test]
+    fn honors_case_and_whole_word() {
+        let folder = project();
+        let mut query = content_query(&folder, "useEngine");
+
+        query.is_case_sensitive = true;
+        assert_eq!(collect_content(&query).len(), 1);
+
+        query.is_case_sensitive = false;
+        query.is_whole_word = true;
+        assert_eq!(collect_content(&query).len(), 1);
+    }
+
+    #[test]
+    fn reports_a_bad_regex_instead_of_searching() {
+        let folder = project();
+        let mut query = content_query(&folder, "use(");
+
+        query.is_regex = true;
+        assert!(search_content(&query, &|_| {}, &|| true).is_err());
+
+        query.is_regex = false;
+        assert!(search_content(&query, &|_| {}, &|| true).is_ok());
+    }
+
+    #[test]
+    fn ranges_are_utf16_offsets() {
+        let matcher = RegexMatcherBuilder::new().build("x").unwrap();
+        let hit = line_hit(&matcher, 1, "ação x\n");
+
+        assert_eq!(hit.text, "ação x");
+        assert_eq!(hit.ranges, [[5, 6]]);
+    }
+
+    #[test]
+    fn finds_names_of_the_wanted_kind() {
+        let folder = project();
+        let query = NameQuery {
+            text: "UNIT".to_owned(),
+            roots: vec![folder.path().to_string_lossy().into_owned()],
+            kind: FileKind::Code,
+        };
+        let found = Mutex::new(Vec::new());
+        let emit = |event: SearchEvent| {
+            if let SearchEvent::Found(file) = event {
+                found.lock().unwrap().push(file.name);
+            }
+        };
+        let summary = search_names(&query, &emit, &|| true);
+
+        assert_eq!(found.into_inner().unwrap(), ["Unit1.pas"]);
+        assert_eq!(summary.files, 1);
+    }
+
+    #[test]
+    fn stops_at_the_result_limit_and_says_so() {
+        let folder = tempfile::tempdir().unwrap();
+
+        for index in 0..=MAX_NAME_RESULTS {
+            fs::write(folder.path().join(format!("report-{index}.txt")), "report").unwrap();
+        }
+
+        let names = NameQuery {
+            text: "report".to_owned(),
+            roots: vec![folder.path().to_string_lossy().into_owned()],
+            kind: FileKind::All,
+        };
+        let found = AtomicUsize::new(0);
+        let emit = |_: SearchEvent| {
+            found.fetch_add(1, Ordering::Relaxed);
+        };
+        let summary = search_names(&names, &emit, &|| true);
+
+        assert_eq!(found.load(Ordering::Relaxed), MAX_NAME_RESULTS);
+        assert_eq!(summary.files, MAX_NAME_RESULTS);
+        assert!(summary.is_truncated);
+        assert!(
+            search_content(&content_query(&folder, "report"), &|_| {}, &|| true)
+                .unwrap()
+                .is_truncated
+        );
+    }
+
+    #[test]
+    fn a_newer_search_stops_the_older_one() {
+        let generation = SearchGeneration::default();
+        let first = generation.start();
+        let second = generation.start();
+
+        assert!(!generation.is_current(first));
+        assert!(generation.is_current(second));
+    }
+}

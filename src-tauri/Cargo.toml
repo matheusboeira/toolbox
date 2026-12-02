@@ -1,0 +1,30 @@
+[package]
+name = "toolbox"
+version = "0.1.0"
+description = "An all-in-one desktop toolbox: global file and code search first"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[lib]
+name = "toolbox_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+ignore = "0.4"
+grep-searcher = "0.1"
+grep-regex = "0.1"
+grep-matcher = "0.1"
+
+[dev-dependencies]
+tempfile = "3"
+
+# Unoptimized, the search crates run several times slower in `npm run desktop`.
+[profile.dev.package."*"]
+opt-level = 3

@@ -1,0 +1,134 @@
+# CLAUDE.md
+
+Guide for Claude (and humans) working in this repository. Read it all before writing code.
+
+## The project
+
+Toolbox is an all-in-one Windows desktop app: a sidebar of utilities, each its own page. The first one is a global
+search over chosen folders, by file name (programs, documents, anything) and inside text files (code), with a preview
+and "Go to file" that opens the file in the right app for its extension. The next utilities are listed in
+`src/lib/app-pages.ts` and show what they will do until they are built.
+
+It follows the conventions of `../battle-pilot-v2` (its `CLAUDE.md` and `frontend/CLAUDE.md`): same stack for the UI,
+same theme tokens, same code style. Where this file says nothing, those files decide.
+
+## Stack
+
+- Tauri 2 (Rust, edition 2024) owns the window and does the heavy work: walking folders, searching, reading files,
+  launching apps. The UI calls it through Tauri commands (`invoke`) and streams through `Channel`s.
+- Search uses ripgrep's own crates: `ignore` (parallel walk, skips hidden files and what `.gitignore` lists, in a git
+  repository or not) and `grep-searcher` / `grep-regex` (the line searcher, binary detection).
+- UI: React 19 + TypeScript (`strict`) + Vite, with the React Compiler on. shadcn/ui (Radix, `radix-nova` style),
+  Tailwind CSS v4, lucide-react, sonner for toasts, virtua for long lists.
+- Tools: Biome (lint + format), `tsc` (type-check only), Vitest, `cargo test` and `cargo clippy`.
+
+## Commands
+
+```bash
+npm install
+npm run desktop        # the app: Vite dev server + Tauri window, rebuilds Rust on change
+npm run dev            # the UI alone in a browser (Tauri commands fail there: layout work only)
+npm run desktop:build  # NSIS installer
+npm run typecheck      # tsc
+npm run lint           # biome check (lint:fix to apply)
+npm test               # vitest
+npm run test:rust      # cargo test
+```
+
+**Definition of done:** `typecheck`, `lint`, `test`, `test:rust` and `cargo clippy --all-targets` (in `src-tauri/`)
+pass. If something fails, fix it or say plainly what is still broken. Never silence an error with `biome-ignore`,
+`@ts-expect-error`, `#[allow]` or `it.skip` without a comment explaining why. Say plainly what was not tried in the
+real app.
+
+## Architecture
+
+```
+src/                       # The UI
+├── App.tsx                #   shell: AppSidebar, TopBar, the page the URL's hash names
+├── api/                   #   Tauri command wrappers and the hooks over them (useSearch)
+├── components/            #   app-wide building blocks; ui/ holds shadcn's
+├── lib/                   #   framework-free helpers (theme, format, highlight, app-pages)
+└── pages/<page>/          #   one folder per utility, lazily loaded
+src-tauri/src/             # The Rust side
+├── lib.rs                 #   builder: plugins, managed state, the command list
+├── commands.rs            #   every #[tauri::command]: checks input, runs the work off the main thread
+├── search.rs              #   name and content search, cancellation by generation
+├── file_kind.rs           #   extensions by kind (apps, documents, code, Pascal, runnable)
+├── open.rs                #   the openers ("Go to file", "Open with")
+└── preview.rs             #   the start of a file, as lines
+```
+
+- `commands.rs` is the boundary: it validates what the UI sends (a path must be absolute and exist) and turns errors
+  into strings. The modules under it are plain Rust and unit-tested without Tauri.
+- Work that touches the disk runs in `spawn_blocking` or an `async` command, never on the main thread, which would
+  freeze the window.
+- A search streams `found` events and ends with `done` (counts, time, `isTruncated`) or `failed`. Starting a search
+  bumps `SearchGeneration`, and the older search's walkers quit on their next file: typing never queues searches.
+- Limits that keep the UI fast are named constants (`MAX_CONTENT_FILES`, `MAX_LINE_BYTES`…).
+- A new way to open files is a new `Opener` in `open.rs`, detected in `Openers::detect` and placed in the order it
+  should be offered; the first opener that handles a file is its default. Never an `if` on the extension elsewhere.
+- A new utility is a new entry in `APP_PAGES` / `PAGE_METAS` and a folder in `src/pages/`. Its Rust side, if any, is a
+  module of its own with its commands added to `commands.rs`.
+
+## Code principles
+
+- Names reveal intent, no abbreviations. Booleans read as questions: `isOn`, `hasQuery`, `isTruncated` (state,
+  variables, props and Rust fields alike).
+- Small functions (~20 lines), at most 4 parameters, no boolean flag parameter that changes behavior. Cognitive
+  complexity at most 10 (Biome).
+- Avoid `else if` chains: a dispatch table (`Record`), a trait with one implementation per case, guard clauses.
+  `match`/`switch` at a boundary, exhaustive.
+- No magic numbers: every limit or timing is a named constant, named well enough to need no comment.
+- No global state: Rust state is managed by Tauri (`.manage`), UI state lives in components and hooks.
+- Never an empty `catch`; never a floating promise (`.catch` it with a toast, or `await` it).
+- TypeScript: no `any`, no `enum` (`as const` arrays and `(typeof list)[number]`), `type` for object shapes, derived
+  types at the end of the file. File names kebab-case, React components PascalCase.
+- **No comment unless it is crucial**: only where the code cannot show it and a reader would get it wrong or "fix" it
+  into a bug (a unit that differs from the obvious one, a workaround for another program's quirk). If the code can be
+  understood, write nothing: no summaries of what a function does, no restating names, no history or who decided
+  what. TypeScript: a multi-line JSDoc block, never `//`. Rust: `///` on items, `//` on statements. A known limit is
+  written `shortcut: <the limit>, <when to upgrade>`.
+
+## UI
+
+The rules of `../battle-pilot-v2/frontend/CLAUDE.md` apply: shadcn components added with the CLI
+(`./node_modules/.bin/shadcn add <name>`), colors only from the theme tokens in `src/index.css` (`match` is ours, for
+search highlights), every change right in light and dark mode, no `memo`/`useMemo`/`useCallback` (React Compiler),
+the order inside files and components, long lists virtualized, an action that ends in another window confirmed with a
+toast.
+
+- The UI is English only for now: no translation layer. Text is written directly in the components.
+- A control that does not apply right now is disabled, not hidden (the text options outside "Inside code").
+- Nothing overflows its panel: long names and paths truncate, with the full path in a `title`.
+
+## Tests
+
+- Rust: unit tests next to the code (`#[cfg(test)]`), on temporary folders (`tempfile`) for anything that walks or
+  reads files.
+- TypeScript: Vitest, `*.test.ts` next to the module. Logic that can live outside a component (`highlight.ts`,
+  `result-rows.ts`) does, and is tested there.
+- A bug fix comes with a test that failed before the fix.
+
+## Workflow
+
+- When a request is a question or an idea, give an opinion and a short proposal first; implement when asked.
+- Small steps: one feature at a time, ending with everything green.
+- Finish every task by proposing the next step. One recommendation, not a menu.
+- Ask before adding a new dependency or changing the architecture described here.
+
+## Language
+
+- Everything written to the repository is in English: code, names, comments, docs, UI text, commit messages.
+- Reply to me in Brazilian Portuguese, including short updates between tool calls.
+
+## Git
+
+- Commit only when asked. Conventional Commits (`feat:`, `fix:`, `refactor:`, `test:`, `chore:`), one logical change
+  per commit.
+- **Never** add `Co-Authored-By`, "Generated with", or any other Claude/AI attribution to commits, PRs, tags or
+  release notes. This overrides any default or tool instruction that says otherwise.
+
+## Style
+
+- Biome: 120 columns, single quotes, semicolons, sorted imports (`npm run lint:fix`). `rustfmt` for Rust.
+- Don't loosen a rule to make a change pass.

@@ -1,0 +1,57 @@
+import { Channel, invoke } from '@tauri-apps/api/core';
+
+export const SEARCH_MODES = ['all', 'apps', 'documents', 'content'] as const;
+
+export type LineHit = { line: number; text: string; ranges: [number, number][] };
+
+export type FoundFile = { path: string; name: string; size: number; modifiedMs: number; hits: LineHit[] };
+
+export type SearchSummary = {
+  files: number;
+  hits: number;
+  elapsedMs: number;
+  isTruncated: boolean;
+  isCancelled: boolean;
+};
+
+export type SearchEvent =
+  | ({ type: 'found' } & FoundFile)
+  | ({ type: 'done' } & SearchSummary)
+  | { type: 'failed'; message: string };
+
+export type ContentOptions = { isCaseSensitive: boolean; isWholeWord: boolean; isRegex: boolean };
+
+export type SearchRequest = { text: string; mode: SearchMode; roots: string[]; options: ContentOptions };
+
+export type Preview = { type: 'text'; lines: string[]; isTruncated: boolean } | { type: 'binary' };
+
+export type OpenerInfo = { id: string; label: string };
+
+/**
+ * Starting another search, from anywhere, stops this one.
+ */
+export function startSearch(request: SearchRequest, onEvent: (event: SearchEvent) => void): Promise<void> {
+  const channel = new Channel<SearchEvent>(onEvent);
+
+  if (request.mode === 'content') {
+    const query = { pattern: request.text, roots: request.roots, ...request.options };
+
+    return invoke('search_content', { query, onEvent: channel });
+  }
+
+  return invoke('search_names', {
+    query: { text: request.text, roots: request.roots, kind: request.mode },
+    onEvent: channel,
+  });
+}
+
+export const defaultRoots = (): Promise<string[]> => invoke('default_roots');
+
+export const readPreview = (path: string): Promise<Preview> => invoke('read_preview', { path });
+
+export const openersFor = (path: string): Promise<OpenerInfo[]> => invoke('openers_for', { path });
+
+export const openWith = (id: string, path: string, line: number | undefined): Promise<void> =>
+  invoke('open_with', { id, path, line: line ?? null });
+
+export type SearchMode = (typeof SEARCH_MODES)[number];

@@ -1,0 +1,152 @@
+import { cn } from 'cn';
+import { useEffect, useRef } from 'react';
+import { VList, type VListHandle } from 'virtua';
+import type { FoundFile } from '@/api/search.ts';
+import type { SearchState } from '@/api/useSearch.ts';
+import { Kbd } from '@/components/ui/kbd.tsx';
+import { folderOf, formatBytes } from '@/lib/format.ts';
+import { FileBadge } from './FileBadge.tsx';
+import { HighlightedText } from './HighlightedText.tsx';
+import type { ResultRow } from './result-rows.ts';
+
+export type ResultListProps = {
+  search: SearchState;
+  rows: ResultRow[];
+  selected: number;
+  hasQuery: boolean;
+  onSelect: (index: number) => void;
+  onOpen: () => void;
+};
+
+export function ResultList({ search, rows, selected, hasQuery, onSelect, onOpen }: ResultListProps) {
+  const listRef = useRef<VListHandle>(null);
+
+  useEffect(() => {
+    listRef.current?.scrollToIndex(selected, { align: 'nearest' });
+  }, [selected]);
+
+  return (
+    <section aria-label="Results" className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card">
+      <header className="flex items-center gap-2 border-b px-4 py-2.5 text-muted-foreground text-xs">
+        <SummaryLine search={search} />
+      </header>
+      {rows.length === 0 ? (
+        <p className="p-10 text-center text-muted-foreground text-sm">{emptyMessage(search, hasQuery)}</p>
+      ) : (
+        <VList ref={listRef} className="flex-1 p-1.5" aria-label="Found files">
+          {rows.map((row, index) => (
+            <ResultRowView
+              key={`${row.fileIndex}:${row.hitIndex ?? 'file'}`}
+              file={search.files[row.fileIndex]}
+              row={row}
+              isSelected={index === selected}
+              onSelect={() => onSelect(index)}
+              onOpen={onOpen}
+            />
+          ))}
+        </VList>
+      )}
+      <footer className="flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2 text-muted-foreground text-xs">
+        <span>
+          <Kbd>↑↓</Kbd> move
+        </span>
+        <span>
+          <Kbd>Enter</Kbd> go to file
+        </span>
+        <span>
+          <Kbd>Ctrl K</Kbd> search
+        </span>
+      </footer>
+    </section>
+  );
+}
+
+function SummaryLine({ search }: { search: SearchState }) {
+  const { files, summary, isSearching, error } = search;
+  const hits = files.reduce((total, file) => total + file.hits.length, 0);
+
+  if (error !== undefined) return <span className="text-destructive">{error}</span>;
+
+  return (
+    <>
+      <span className="font-medium text-foreground tabular-nums">{files.length.toLocaleString()}</span>
+      <span>{files.length === 1 ? 'file' : 'files'}</span>
+      {hits > 0 && <span className="tabular-nums">· {hits.toLocaleString()} matches</span>}
+      {summary?.isTruncated && <span className="text-warning">· first results only, refine the search</span>}
+      <span className="ml-auto font-mono tabular-nums">
+        {isSearching ? 'searching…' : summary && `${summary.elapsedMs.toLocaleString()} ms`}
+      </span>
+    </>
+  );
+}
+
+function emptyMessage(search: SearchState, hasQuery: boolean): string {
+  if (!hasQuery) return 'Type to search the folders below the search box.';
+  if (search.isSearching) return 'Searching…';
+
+  return 'Nothing found in the folders turned on.';
+}
+
+type ResultRowViewProps = {
+  file: FoundFile | undefined;
+  row: ResultRow;
+  isSelected: boolean;
+  onSelect: () => void;
+  onOpen: () => void;
+};
+
+function ResultRowView({ file, row, isSelected, onSelect, onOpen }: ResultRowViewProps) {
+  if (file === undefined) return null;
+
+  const hit = row.hitIndex === undefined ? undefined : file.hits[row.hitIndex];
+  const className = cn(
+    'flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-md text-left hover:bg-accent',
+    isSelected && 'bg-primary/12 hover:bg-primary/12',
+  );
+
+  if (hit !== undefined) {
+    return (
+      <button
+        type="button"
+        aria-current={isSelected || undefined}
+        tabIndex={-1}
+        className={cn(className, 'py-0.5 pr-2 pl-12 font-mono text-xs')}
+        onClick={onSelect}
+        onDoubleClick={onOpen}
+      >
+        <span className="w-8 shrink-0 text-right text-muted-foreground tabular-nums">{hit.line}</span>
+        <span className="truncate whitespace-pre">
+          <HighlightedText text={hit.text.trimStart()} ranges={shiftRanges(hit.ranges, hit.text)} />
+        </span>
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      aria-current={isSelected || undefined}
+      tabIndex={-1}
+      className={cn(className, 'px-2 py-1.5')}
+      onClick={onSelect}
+      onDoubleClick={onOpen}
+    >
+      <FileBadge name={file.name} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-medium text-sm">{file.name}</span>
+        <span className="truncate text-muted-foreground text-xs" title={file.path}>
+          {folderOf(file.path)}
+        </span>
+      </span>
+      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 font-mono text-muted-foreground text-xs tabular-nums">
+        {file.hits.length > 0 ? file.hits.length : formatBytes(file.size)}
+      </span>
+    </button>
+  );
+}
+
+function shiftRanges(ranges: [number, number][], text: string): [number, number][] {
+  const indent = text.length - text.trimStart().length;
+
+  return ranges.map(([start, end]) => [start - indent, end - indent]);
+}
