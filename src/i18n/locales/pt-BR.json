@@ -5,6 +5,10 @@
     "utilities": "Utilitários",
     "utility": "Utilitário",
     "soon": "Em breve",
+    "sidebar": {
+      "collapse": "Recolher a barra lateral (Ctrl+B)",
+      "expand": "Expandir a barra lateral (Ctrl+B)"
+    },
     "theme": {
       "dark": "Usar tema escuro",
       "light": "Usar tema claro"

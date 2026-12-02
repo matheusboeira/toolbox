@@ -29,7 +29,7 @@ export function App() {
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar page={page} />
           <div className="relative min-h-0 flex-1 overflow-y-auto">
-            <main className="mx-auto flex h-full max-w-7xl flex-col gap-6 p-4 md:p-6">
+            <main className="flex h-full flex-col gap-6 p-4 md:p-6">
               {PAGE_METAS[page].isBuilt ? (
                 <Suspense>
                   <SearchPage />
