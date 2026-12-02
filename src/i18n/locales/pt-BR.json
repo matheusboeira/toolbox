@@ -108,6 +108,15 @@
       "missing": "Não encontrado"
     },
     "split": "Ajustar a largura da lista e da pré-visualização",
+    "find": {
+      "label": "Buscar no arquivo",
+      "placeholder": "Buscar no arquivo…",
+      "count": "{current} de {total}",
+      "none": "Nenhum resultado",
+      "previous": "Anterior (Shift+Enter)",
+      "next": "Próximo (Enter)",
+      "close": "Fechar (Esc)"
+    },
     "preview": {
       "label": "Pré-visualização",
       "pick": "Escolha um resultado para vê-lo aqui.",

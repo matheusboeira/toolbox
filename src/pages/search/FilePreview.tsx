@@ -8,8 +8,10 @@ import { useTranslation } from '@/i18n/useTranslation.ts';
 import { TAB_SIZE, widestLine } from '@/lib/code-width.ts';
 import { folderOf, formatBytes, formatDate } from '@/lib/format.ts';
 import { FileBadge } from './FileBadge.tsx';
+import { FindBar } from './FindBar.tsx';
 import { GoToFileMenu } from './GoToFileMenu.tsx';
 import { HighlightedText } from './HighlightedText.tsx';
+import { useFileFind } from './useFileFind.ts';
 import { useSyntaxColors } from './useSyntaxColors.ts';
 
 export type FilePreviewProps = {
@@ -37,7 +39,7 @@ export function FilePreview({ file, line, isFavorite, onToggleFavorite }: FilePr
   const lines = preview?.type === 'text' ? preview.lines : undefined;
   const lineCount = lines?.length ?? 0;
   const syntaxLines = useSyntaxColors(path, lines);
-  const rangesByLine = new Map(file?.hits.map((hit) => [hit.line, hit.ranges]));
+  const find = useFileFind(lines, file?.hits ?? [], line);
 
   useEffect(() => {
     let isCurrent = true;
@@ -57,8 +59,10 @@ export function FilePreview({ file, line, isFavorite, onToggleFavorite }: FilePr
   }, [path]);
 
   useEffect(() => {
-    if (line !== undefined && lineCount >= line) listRef.current?.scrollToIndex(line - 1, { align: 'center' });
-  }, [line, lineCount]);
+    if (find.activeLine !== undefined && lineCount >= find.activeLine) {
+      listRef.current?.scrollToIndex(find.activeLine - 1, { align: 'center' });
+    }
+  }, [find.activeLine, lineCount]);
 
   if (file === undefined) {
     return (
@@ -102,7 +106,7 @@ export function FilePreview({ file, line, isFavorite, onToggleFavorite }: FilePr
                     key={number}
                     className={cn(
                       'flex pr-4',
-                      number === line && 'bg-primary/10 shadow-[inset_2px_0_0_var(--primary)]',
+                      number === find.activeLine && 'bg-primary/10 shadow-[inset_2px_0_0_var(--primary)]',
                     )}
                   >
                     <span className="w-14 shrink-0 select-none pr-3 text-right text-muted-foreground tabular-nums">
@@ -111,7 +115,7 @@ export function FilePreview({ file, line, isFavorite, onToggleFavorite }: FilePr
                     <span className="whitespace-pre" style={{ tabSize: TAB_SIZE }}>
                       <HighlightedText
                         text={text}
-                        ranges={rangesByLine.get(number) ?? []}
+                        ranges={find.highlights.get(number) ?? []}
                         tokens={syntaxLines?.[index]}
                       />
                     </span>
@@ -123,6 +127,18 @@ export function FilePreview({ file, line, isFavorite, onToggleFavorite }: FilePr
         </div>
       ) : (
         <FileFacts file={file} error={current?.error} isLoading={preview === undefined} />
+      )}
+      {find.isOpen && lines !== undefined && (
+        <FindBar
+          focusKey={find.openings}
+          query={find.query}
+          total={find.matches.length}
+          current={find.current}
+          onQueryChange={find.changeQuery}
+          onNext={find.next}
+          onPrevious={find.previous}
+          onClose={find.close}
+        />
       )}
       {preview?.type === 'text' && preview.isTruncated && (
         <p className="border-t px-4 py-2 text-muted-foreground text-xs">{t('search.preview.truncated')}</p>
