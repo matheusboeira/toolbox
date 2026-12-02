@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/PageHeader.tsx';
 import { TopBar } from '@/components/TopBar.tsx';
 import { Toaster } from '@/components/ui/sonner.tsx';
 import { TooltipProvider } from '@/components/ui/tooltip.tsx';
+import { useTranslation } from '@/i18n/useTranslation.ts';
 import { PAGE_METAS, pageFromHash } from '@/lib/app-pages.ts';
 
 const SearchPage = lazy(() => import('./pages/search/SearchPage.tsx'));
@@ -18,8 +19,8 @@ function subscribeToHash(onChange: () => void): () => void {
 const currentHash = (): string => window.location.hash;
 
 export function App() {
+  const { t } = useTranslation();
   const page = pageFromHash(useSyncExternalStore(subscribeToHash, currentHash));
-  const { title, plan } = PAGE_METAS[page];
 
   return (
     <TooltipProvider>
@@ -29,14 +30,18 @@ export function App() {
           <TopBar page={page} />
           <div className="relative min-h-0 flex-1 overflow-y-auto">
             <main className="mx-auto flex h-full max-w-7xl flex-col gap-6 p-4 md:p-6">
-              {plan === undefined ? (
+              {PAGE_METAS[page].isBuilt ? (
                 <Suspense>
                   <SearchPage />
                 </Suspense>
               ) : (
                 <>
-                  <PageHeader eyebrow="Utility" title={title} description={plan} />
-                  <ComingSoon plan={plan} />
+                  <PageHeader
+                    eyebrow={t('app.utility')}
+                    title={t(`pages.${page}.title`)}
+                    description={t(`pages.${page}.description`)}
+                  />
+                  <ComingSoon plan={t(`pages.${page}.description`)} />
                 </>
               )}
             </main>

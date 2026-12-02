@@ -1,23 +1,26 @@
 import { cn } from 'cn';
-import { AppWindow, Code, FileText, Folder, Plus, Search, SearchCode, X } from 'lucide-react';
+import { AppWindow, Code, FileText, Folder, Plus, Search, X } from 'lucide-react';
 import type { KeyboardEvent, RefObject } from 'react';
 import { type ContentOptions, SEARCH_MODES, type SearchMode } from '@/api/search.ts';
 import { Button } from '@/components/ui/button.tsx';
+import { Input } from '@/components/ui/input.tsx';
 import { Kbd } from '@/components/ui/kbd.tsx';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select.tsx';
 import { Toggle } from '@/components/ui/toggle.tsx';
+import { useTranslation } from '@/i18n/useTranslation.ts';
 import type { SearchRoot } from './useSearchRoots.ts';
 
-const MODE_LABELS: Readonly<Record<SearchMode, { readonly label: string; readonly icon: typeof Search }>> = {
-  all: { label: 'All files', icon: Search },
-  apps: { label: 'Programs', icon: AppWindow },
-  documents: { label: 'Documents', icon: FileText },
-  content: { label: 'Inside code', icon: Code },
+const MODE_ICONS: Readonly<Record<SearchMode, typeof Search>> = {
+  all: Search,
+  apps: AppWindow,
+  documents: FileText,
+  content: Code,
 };
 
 const OPTION_TOGGLES = [
-  { option: 'isCaseSensitive', label: 'Aa', title: 'Match case' },
-  { option: 'isWholeWord', label: 'ab', title: 'Match whole word' },
-  { option: 'isRegex', label: '.*', title: 'Use regular expression' },
+  { option: 'isCaseSensitive', label: 'Aa' },
+  { option: 'isWholeWord', label: 'ab' },
+  { option: 'isRegex', label: '.*' },
 ] as const;
 
 export type SearchBarProps = {
@@ -49,38 +52,58 @@ export function SearchBar({
   onRootAdd,
   onKeyDown,
 }: SearchBarProps) {
+  const { t } = useTranslation();
   const isContent = mode === 'content';
 
+  function changeMode(value: string) {
+    const picked = SEARCH_MODES.find((option) => option === value);
+
+    if (picked !== undefined) onModeChange(picked);
+  }
+
   return (
-    <section aria-label="Search" className="flex flex-col gap-3 rounded-xl border bg-card p-3">
+    <section aria-label={t('search.region')} className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
-        <label className="flex h-11 min-w-0 flex-1 items-center gap-3 rounded-lg border border-transparent bg-muted px-3 focus-within:border-ring focus-within:bg-card focus-within:ring-3 focus-within:ring-ring/30">
-          {isContent ? (
-            <SearchCode aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          ) : (
-            <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-          )}
-          <input
+        <div className="relative min-w-0 flex-1">
+          <Search aria-hidden className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
             ref={inputRef}
+            type="search"
             value={text}
             onChange={(event) => onTextChange(event.target.value)}
             onKeyDown={onKeyDown}
             autoComplete="off"
             spellCheck={false}
-            placeholder={isContent ? 'Search text inside your code…' : 'Search file names…'}
-            aria-label="Search"
-            className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
+            placeholder={t(isContent ? 'search.placeholder.content' : 'search.placeholder.names')}
+            aria-label={t('search.input')}
+            className="pr-16 pl-8"
           />
-          <Kbd>Ctrl K</Kbd>
-        </label>
-        <fieldset aria-label="Text options" className="flex gap-1">
-          {OPTION_TOGGLES.map(({ option, label, title }) => (
+          <Kbd className="absolute top-1/2 right-2 -translate-y-1/2">Ctrl K</Kbd>
+        </div>
+        <Select value={mode} onValueChange={changeMode}>
+          <SelectTrigger aria-label={t('search.modes.label')} className="w-48 shrink-0">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {SEARCH_MODES.map((option) => {
+              const Icon = MODE_ICONS[option];
+
+              return (
+                <SelectItem key={option} value={option}>
+                  <Icon aria-hidden />
+                  {t(`search.modes.${option}`)}
+                </SelectItem>
+              );
+            })}
+          </SelectContent>
+        </Select>
+        <fieldset aria-label={t('search.options.label')} className="flex gap-1">
+          {OPTION_TOGGLES.map(({ option, label }) => (
             <Toggle
               key={option}
               variant="outline"
-              size="lg"
-              title={title}
-              aria-label={title}
+              title={t(`search.options.${option}`)}
+              aria-label={t(`search.options.${option}`)}
               disabled={!isContent}
               pressed={options[option]}
               onPressedChange={(isPressed) => onOptionsChange({ ...options, [option]: isPressed })}
@@ -92,29 +115,7 @@ export function SearchBar({
         </fieldset>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <fieldset aria-label="What to search" className="inline-flex gap-0.5 rounded-lg bg-muted p-0.5">
-          {SEARCH_MODES.map((option) => {
-            const { label, icon: Icon } = MODE_LABELS[option];
-
-            return (
-              <button
-                key={option}
-                type="button"
-                aria-pressed={option === mode}
-                onClick={() => onModeChange(option)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-muted-foreground text-sm transition-colors hover:text-foreground',
-                  option === mode && 'bg-card font-medium text-foreground shadow-xs',
-                )}
-              >
-                <Icon aria-hidden className="size-3.5" />
-                {label}
-              </button>
-            );
-          })}
-        </fieldset>
-        <span aria-hidden className="mx-1 h-5 w-px bg-border" />
-        <fieldset aria-label="Folders to search" className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <fieldset aria-label={t('search.roots.label')} className="flex min-w-0 flex-wrap items-center gap-1.5">
           {roots.map((root) => (
             <span
               key={root.path}
@@ -135,7 +136,7 @@ export function SearchBar({
               </button>
               <button
                 type="button"
-                aria-label={`Remove ${root.path}`}
+                aria-label={t('search.roots.remove', { path: root.path })}
                 onClick={() => onRootRemove(root.path)}
                 className="rounded-full p-1 pr-1.5 opacity-60 hover:opacity-100"
               >
@@ -145,7 +146,7 @@ export function SearchBar({
           ))}
           <Button type="button" variant="ghost" size="xs" onClick={onRootAdd}>
             <Plus aria-hidden />
-            Folder
+            {t('search.roots.add')}
           </Button>
         </fieldset>
       </div>

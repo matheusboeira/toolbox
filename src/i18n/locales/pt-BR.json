@@ -1,0 +1,126 @@
+{
+  "app": {
+    "title": "Toolbox",
+    "subtitle": "Tudo em um",
+    "utilities": "Utilitários",
+    "utility": "Utilitário",
+    "soon": "Em breve",
+    "theme": {
+      "dark": "Usar tema escuro",
+      "light": "Usar tema claro"
+    }
+  },
+  "pages": {
+    "search": {
+      "title": "Busca",
+      "description": "Encontre arquivos pelo nome, ou texto dentro do seu código."
+    },
+    "clipboard": {
+      "title": "Histórico da área de transferência",
+      "description": "Tudo o que você copiou, com busca e trechos fixados."
+    },
+    "ports": {
+      "title": "Portas e processos",
+      "description": "Qual processo usa qual porta, e encerrá-lo com um clique."
+    },
+    "json": {
+      "title": "JSON e Base64",
+      "description": "Formatar, validar e converter JSON, Base64 e JWTs."
+    }
+  },
+  "search": {
+    "region": "Busca",
+    "input": "Buscar",
+    "placeholder": {
+      "content": "Buscar texto dentro do código…",
+      "names": "Buscar pelo nome do arquivo…"
+    },
+    "modes": {
+      "label": "O que buscar",
+      "all": "Todos os arquivos",
+      "apps": "Programas",
+      "documents": "Documentos",
+      "content": "Dentro do código"
+    },
+    "options": {
+      "label": "Opções de texto",
+      "isCaseSensitive": "Diferenciar maiúsculas",
+      "isWholeWord": "Palavra inteira",
+      "isRegex": "Expressão regular"
+    },
+    "roots": {
+      "label": "Pastas da busca",
+      "add": "Pasta",
+      "remove": "Remover {path}",
+      "pickerTitle": "Adicionar uma pasta à busca",
+      "defaultsFailed": "Não foi possível listar as pastas padrão",
+      "pickerFailed": "Não foi possível abrir o seletor de pastas"
+    },
+    "results": {
+      "label": "Resultados",
+      "list": "Arquivos encontrados",
+      "files": {
+        "zero": "arquivos",
+        "one": "arquivo",
+        "other": "arquivos"
+      },
+      "matches": {
+        "zero": "· 0 ocorrências",
+        "one": "· {count} ocorrência",
+        "other": "· {count} ocorrências"
+      },
+      "truncated": "· só os primeiros resultados, refine a busca",
+      "searching": "buscando…",
+      "elapsed": "{milliseconds} ms",
+      "empty": {
+        "noQuery": "Digite para buscar nas pastas marcadas abaixo.",
+        "searching": "Buscando…",
+        "nothingFound": "Nada encontrado nas pastas marcadas."
+      },
+      "keys": {
+        "move": "navegar",
+        "open": "ir para o arquivo",
+        "search": "buscar"
+      }
+    },
+    "preview": {
+      "label": "Pré-visualização",
+      "pick": "Escolha um resultado para vê-lo aqui.",
+      "noText": "Sem pré-visualização de texto para este arquivo.",
+      "loading": "Carregando…",
+      "truncated": "Mostrando os primeiros 512 KB. Abra o arquivo para ver o resto.",
+      "folder": "Pasta",
+      "size": "Tamanho",
+      "modified": "Modificado"
+    },
+    "goToFile": {
+      "button": "Ir para o arquivo",
+      "more": "Outras formas de abrir",
+      "openWith": "Abrir com",
+      "copyPath": "Copiar caminho",
+      "pathCopied": "Caminho copiado",
+      "copyFailed": "Não foi possível copiar o caminho",
+      "listFailed": "Não foi possível listar as formas de abrir este arquivo",
+      "openFailed": "Não foi possível abrir o arquivo"
+    }
+  },
+  "openers": {
+    "rad-studio": "Abrir no RAD Studio (Delphi)",
+    "vs-code": "Abrir no VS Code",
+    "notepad-plus-plus": "Abrir no Notepad++",
+    "default": "Abrir com o app padrão",
+    "run": "Executar",
+    "run-as-administrator": "Executar como administrador",
+    "notepad": "Abrir no Bloco de Notas",
+    "terminal": "Abrir terminal aqui",
+    "reveal": "Mostrar na pasta"
+  },
+  "errors": {
+    "path-not-found": "O arquivo não existe mais.",
+    "no-opener": "Essa forma de abrir não serve para este arquivo.",
+    "launch-failed": "O programa não abriu.",
+    "invalid-pattern": "Expressão regular inválida.",
+    "read-failed": "Não foi possível ler o arquivo.",
+    "unknown": "Algo deu errado."
+  }
+}

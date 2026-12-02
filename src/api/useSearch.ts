@@ -58,7 +58,7 @@ export function useSearch(request: SearchRequest): SearchState {
         ...current,
         isSearching: false,
         summary: event.type === 'done' ? event : undefined,
-        error: event.type === 'failed' ? event.message : undefined,
+        error: event.type === 'failed' ? event.code : undefined,
       }));
     }).catch((error: unknown) => {
       if (isCurrent) setState({ ...IDLE, error: String(error) });

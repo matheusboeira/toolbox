@@ -1,4 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
+import type messages from '@/i18n/locales/pt-BR.json';
 
 export const SEARCH_MODES = ['all', 'apps', 'documents', 'content'] as const;
 
@@ -17,7 +18,7 @@ export type SearchSummary = {
 export type SearchEvent =
   | ({ type: 'found' } & FoundFile)
   | ({ type: 'done' } & SearchSummary)
-  | { type: 'failed'; message: string };
+  | { type: 'failed'; code: string };
 
 export type ContentOptions = { isCaseSensitive: boolean; isWholeWord: boolean; isRegex: boolean };
 
@@ -25,7 +26,7 @@ export type SearchRequest = { text: string; mode: SearchMode; roots: string[]; o
 
 export type Preview = { type: 'text'; lines: string[]; isTruncated: boolean } | { type: 'binary' };
 
-export type OpenerInfo = { id: string; label: string };
+export type OpenerInfo = { id: string; labelKey: keyof typeof messages.openers };
 
 /**
  * Starting another search, from anywhere, stops this one.

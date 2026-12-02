@@ -68,8 +68,8 @@ pub async fn read_preview(path: String) -> Result<Preview, String> {
 
     spawn_blocking(move || preview::read_preview(&path))
         .await
-        .map_err(|error| error.to_string())?
-        .map_err(|error| error.to_string())
+        .map_err(|_| "unknown".to_owned())?
+        .map_err(|_| "read-failed".to_owned())
 }
 
 #[tauri::command]
@@ -91,7 +91,7 @@ fn checked_path(path: &str) -> Result<PathBuf, String> {
     let path = PathBuf::from(path);
 
     if !path.is_absolute() || !path.exists() {
-        return Err(format!("{} does not exist", path.display()));
+        return Err("path-not-found".to_owned());
     }
 
     Ok(path)
@@ -107,11 +107,11 @@ async fn run_search(
         };
         let event = match search(&emit) {
             Ok(summary) => SearchEvent::Done(summary),
-            Err(message) => SearchEvent::Failed { message },
+            Err(code) => SearchEvent::Failed { code },
         };
 
         emit(event);
     });
 
-    finished.await.map_err(|error| error.to_string())
+    finished.await.map_err(|_| "unknown".to_owned())
 }

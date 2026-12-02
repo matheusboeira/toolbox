@@ -11,7 +11,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 pub trait Opener: Send + Sync {
     fn id(&self) -> &'static str;
-    fn label(&self, path: &Path) -> String;
+    fn label_key(&self, path: &Path) -> &'static str;
     fn handles(&self, path: &Path) -> bool;
     fn command(&self, path: &Path, line: Option<u64>) -> Command;
 }
@@ -20,7 +20,7 @@ pub trait Opener: Send + Sync {
 #[serde(rename_all = "camelCase")]
 pub struct OpenerInfo {
     pub id: &'static str,
-    pub label: String,
+    pub label_key: &'static str,
 }
 
 pub struct Openers(Vec<Box<dyn Opener>>);
@@ -59,7 +59,7 @@ impl Openers {
             .filter(|opener| opener.handles(path))
             .map(|opener| OpenerInfo {
                 id: opener.id(),
-                label: opener.label(path),
+                label_key: opener.label_key(path),
             })
             .collect()
     }
@@ -69,13 +69,16 @@ impl Openers {
             .0
             .iter()
             .find(|opener| opener.id() == id && opener.handles(path))
-            .ok_or_else(|| format!("No opener \"{id}\" for {}", path.display()))?;
+            .ok_or_else(|| "no-opener".to_owned())?;
 
         opener
             .command(path, line)
             .spawn()
             .map(|_| ())
-            .map_err(|error| error.to_string())
+            .map_err(|error| {
+                eprintln!("{id} {}: {error}", path.display());
+                "launch-failed".to_owned()
+            })
     }
 }
 
@@ -86,8 +89,8 @@ impl Opener for RadStudio {
         "rad-studio"
     }
 
-    fn label(&self, _path: &Path) -> String {
-        "Open in RAD Studio (Delphi)".to_owned()
+    fn label_key(&self, _path: &Path) -> &'static str {
+        "rad-studio"
     }
 
     fn handles(&self, path: &Path) -> bool {
@@ -108,8 +111,8 @@ impl Opener for VsCode {
         "vs-code"
     }
 
-    fn label(&self, _path: &Path) -> String {
-        "Open in VS Code".to_owned()
+    fn label_key(&self, _path: &Path) -> &'static str {
+        "vs-code"
     }
 
     fn handles(&self, path: &Path) -> bool {
@@ -132,8 +135,8 @@ impl Opener for NotepadPlusPlus {
         "notepad-plus-plus"
     }
 
-    fn label(&self, _path: &Path) -> String {
-        "Open in Notepad++".to_owned()
+    fn label_key(&self, _path: &Path) -> &'static str {
+        "notepad-plus-plus"
     }
 
     fn handles(&self, path: &Path) -> bool {
@@ -154,12 +157,12 @@ impl Opener for SystemDefault {
         "default"
     }
 
-    fn label(&self, path: &Path) -> String {
+    fn label_key(&self, path: &Path) -> &'static str {
         if has_extension(path, RUNNABLE_EXTENSIONS) || has_extension(path, &["lnk"]) {
-            return "Run".to_owned();
+            return "run";
         }
 
-        "Open with default app".to_owned()
+        "default"
     }
 
     fn handles(&self, _path: &Path) -> bool {
@@ -180,8 +183,8 @@ impl Opener for RunAsAdministrator {
         "run-as-administrator"
     }
 
-    fn label(&self, _path: &Path) -> String {
-        "Run as administrator".to_owned()
+    fn label_key(&self, _path: &Path) -> &'static str {
+        "run-as-administrator"
     }
 
     fn handles(&self, path: &Path) -> bool {
@@ -207,8 +210,8 @@ impl Opener for Notepad {
         "notepad"
     }
 
-    fn label(&self, _path: &Path) -> String {
-        "Open in Notepad".to_owned()
+    fn label_key(&self, _path: &Path) -> &'static str {
+        "notepad"
     }
 
     fn handles(&self, path: &Path) -> bool {
@@ -229,8 +232,8 @@ impl Opener for TerminalHere {
         "terminal"
     }
 
-    fn label(&self, _path: &Path) -> String {
-        "Open terminal here".to_owned()
+    fn label_key(&self, _path: &Path) -> &'static str {
+        "terminal"
     }
 
     fn handles(&self, path: &Path) -> bool {
@@ -251,8 +254,8 @@ impl Opener for RevealInExplorer {
         "reveal"
     }
 
-    fn label(&self, _path: &Path) -> String {
-        "Show in folder".to_owned()
+    fn label_key(&self, _path: &Path) -> &'static str {
+        "reveal"
     }
 
     fn handles(&self, _path: &Path) -> bool {
@@ -356,11 +359,8 @@ mod tests {
     fn names_running_a_program_as_running() {
         let openers = openers();
 
-        assert_eq!(openers.for_path(Path::new("setup.exe"))[0].label, "Run");
-        assert_eq!(
-            openers.for_path(Path::new("a.pdf"))[0].label,
-            "Open with default app"
-        );
+        assert_eq!(openers.for_path(Path::new("setup.exe"))[0].label_key, "run");
+        assert_eq!(openers.for_path(Path::new("a.pdf"))[0].label_key, "default");
     }
 
     #[test]

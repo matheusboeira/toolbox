@@ -3,6 +3,7 @@ import type { ContentOptions, SearchMode } from '@/api/search.ts';
 import { useSearch } from '@/api/useSearch.ts';
 import { PageHeader } from '@/components/PageHeader.tsx';
 import { useDebouncedValue } from '@/components/useDebouncedValue.ts';
+import { useTranslation } from '@/i18n/useTranslation.ts';
 import { FilePreview } from './FilePreview.tsx';
 import { goToFile } from './go-to-file.ts';
 import { ResultList } from './ResultList.tsx';
@@ -17,6 +18,7 @@ const NO_OPTIONS: ContentOptions = { isCaseSensitive: false, isWholeWord: false,
 const SELECTION_MOVES: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 };
 
 export default function SearchPage() {
+  const { t } = useTranslation();
   const [text, setText] = useState('');
   const [mode, setMode] = useState<SearchMode>('content');
   const [options, setOptions] = useState(NO_OPTIONS);
@@ -84,7 +86,11 @@ export default function SearchPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <PageHeader eyebrow="Utility" title="Search" description="Find files by name, or text inside your code." />
+      <PageHeader
+        eyebrow={t('app.utility')}
+        title={t('pages.search.title')}
+        description={t('pages.search.description')}
+      />
       <SearchBar
         inputRef={inputRef}
         text={text}

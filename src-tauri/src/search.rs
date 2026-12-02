@@ -76,7 +76,7 @@ pub struct FoundFile {
 pub enum SearchEvent {
     Found(FoundFile),
     Done(SearchSummary),
-    Failed { message: String },
+    Failed { code: String },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -215,7 +215,7 @@ fn content_matcher(query: &ContentQuery) -> Result<RegexMatcher, String> {
         .fixed_strings(!query.is_regex)
         .line_terminator(Some(b'\n'))
         .build(&query.pattern)
-        .map_err(|error| error.to_string())
+        .map_err(|_| "invalid-pattern".to_owned())
 }
 
 fn is_searchable(entry: &DirEntry) -> bool {

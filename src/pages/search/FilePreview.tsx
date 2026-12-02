@@ -2,6 +2,7 @@ import { cn } from 'cn';
 import { useEffect, useRef, useState } from 'react';
 import { VList, type VListHandle } from 'virtua';
 import { type FoundFile, type Preview, readPreview } from '@/api/search.ts';
+import { useTranslation } from '@/i18n/useTranslation.ts';
 import { folderOf, formatBytes, formatDate } from '@/lib/format.ts';
 import { FileBadge } from './FileBadge.tsx';
 import { GoToFileMenu } from './GoToFileMenu.tsx';
@@ -15,6 +16,7 @@ export type FilePreviewProps = {
 type Loaded = { path: string; preview: Preview | undefined; error: string | undefined };
 
 export function FilePreview({ file, line }: FilePreviewProps) {
+  const { t } = useTranslation();
   const [loaded, setLoaded] = useState<Loaded | undefined>();
   const listRef = useRef<VListHandle>(null);
   const path = file?.path;
@@ -46,14 +48,20 @@ export function FilePreview({ file, line }: FilePreviewProps) {
 
   if (file === undefined) {
     return (
-      <section aria-label="Preview" className="grid place-items-center rounded-xl border border-dashed p-10">
-        <p className="text-muted-foreground text-sm">Pick a result to preview it here.</p>
+      <section
+        aria-label={t('search.preview.label')}
+        className="grid place-items-center rounded-xl border border-dashed p-10"
+      >
+        <p className="text-muted-foreground text-sm">{t('search.preview.pick')}</p>
       </section>
     );
   }
 
   return (
-    <section aria-label="Preview" className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card">
+    <section
+      aria-label={t('search.preview.label')}
+      className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card"
+    >
       <header className="flex items-center gap-3 border-b px-4 py-2.5">
         <FileBadge name={file.name} />
         <div className="flex min-w-0 flex-1 flex-col">
@@ -88,28 +96,30 @@ export function FilePreview({ file, line }: FilePreviewProps) {
           })}
         </VList>
       ) : (
-        <FileFacts file={file} note={current?.error ?? (preview ? 'No text preview for this file.' : 'Loading…')} />
+        <FileFacts file={file} error={current?.error} isLoading={preview === undefined} />
       )}
       {preview?.type === 'text' && preview.isTruncated && (
-        <p className="border-t px-4 py-2 text-muted-foreground text-xs">
-          Showing the first 512 KB. Go to file for the rest.
-        </p>
+        <p className="border-t px-4 py-2 text-muted-foreground text-xs">{t('search.preview.truncated')}</p>
       )}
     </section>
   );
 }
 
-type FileFactsProps = { file: FoundFile; note: string };
+type FileFactsProps = { file: FoundFile; error: string | undefined; isLoading: boolean };
 
-function FileFacts({ file, note }: FileFactsProps) {
+function FileFacts({ file, error, isLoading }: FileFactsProps) {
+  const { t, errorText } = useTranslation();
+  const note =
+    error !== undefined ? errorText(error) : t(isLoading ? 'search.preview.loading' : 'search.preview.noText');
+
   return (
     <div className="flex flex-col gap-4 p-5 text-sm">
       <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2">
-        <dt className="text-muted-foreground">Folder</dt>
+        <dt className="text-muted-foreground">{t('search.preview.folder')}</dt>
         <dd className="break-all">{folderOf(file.path)}</dd>
-        <dt className="text-muted-foreground">Size</dt>
+        <dt className="text-muted-foreground">{t('search.preview.size')}</dt>
         <dd className="tabular-nums">{formatBytes(file.size)}</dd>
-        <dt className="text-muted-foreground">Modified</dt>
+        <dt className="text-muted-foreground">{t('search.preview.modified')}</dt>
         <dd className="tabular-nums">{file.modifiedMs > 0 ? formatDate(file.modifiedMs) : '—'}</dd>
       </dl>
       <p className="text-muted-foreground text-xs">{note}</p>

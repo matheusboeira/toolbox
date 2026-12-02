@@ -47,6 +47,7 @@ src/                       # The UI
 ├── App.tsx                #   shell: AppSidebar, TopBar, the page the URL's hash names
 ├── api/                   #   Tauri command wrappers and the hooks over them (useSearch)
 ├── components/            #   app-wide building blocks; ui/ holds shadcn's
+├── i18n/                  #   pt-BR.json and the typed t()
 ├── lib/                   #   framework-free helpers (theme, format, highlight, app-pages)
 └── pages/<page>/          #   one folder per utility, lazily loaded
 src-tauri/src/             # The Rust side
@@ -97,7 +98,17 @@ search highlights), every change right in light and dark mode, no `memo`/`useMem
 the order inside files and components, long lists virtualized, an action that ends in another window confirmed with a
 toast.
 
-- The UI is English only for now: no translation layer. Text is written directly in the components.
+- The UI is in Brazilian Portuguese. Every text the user reads goes through `t()` (labels, placeholders,
+  `aria-label`s, titles, toasts); never a sentence written in a component.
+- `src/i18n/locales/pt-BR.json` is the source of truth: its shape defines `MessageKey`, so `t()` only accepts keys
+  that exist. Keys are grouped by page or feature (`search.preview.folder`) and named by meaning, not by text.
+- `{name}` placeholders (numbers are formatted for the locale); plurals are an object of `Intl.PluralRules`
+  categories chosen by `count`, with a `zero` form that wins for 0.
+- Components read `t` and `errorText` from `useTranslation()`; plain modules import them from `translate.ts`.
+- The Rust side never sends text for the UI: openers send a `labelKey` (`openers.<key>`) and failures an error code
+  (`errors.<code>`), which `errorText` translates.
+- Adding a language later: another `locales/<locale>.json` with the same keys, and `useTranslation` reading the
+  picked locale (its `shortcut:`).
 - A control that does not apply right now is disabled, not hidden (the text options outside "Inside code").
 - Nothing overflows its panel: long names and paths truncate, with the full path in a `title`.
 
@@ -118,7 +129,8 @@ toast.
 
 ## Language
 
-- Everything written to the repository is in English: code, names, comments, docs, UI text, commit messages.
+- Everything written to the repository is in English (code, names, comments, docs, commit messages), except the
+  text the user reads in the app, which is Brazilian Portuguese.
 - Reply to me in Brazilian Portuguese, including short updates between tool calls.
 
 ## Git

@@ -4,6 +4,8 @@ import { VList, type VListHandle } from 'virtua';
 import type { FoundFile } from '@/api/search.ts';
 import type { SearchState } from '@/api/useSearch.ts';
 import { Kbd } from '@/components/ui/kbd.tsx';
+import type { MessageKey } from '@/i18n/translate.ts';
+import { useTranslation } from '@/i18n/useTranslation.ts';
 import { folderOf, formatBytes } from '@/lib/format.ts';
 import { FileBadge } from './FileBadge.tsx';
 import { HighlightedText } from './HighlightedText.tsx';
@@ -19,6 +21,7 @@ export type ResultListProps = {
 };
 
 export function ResultList({ search, rows, selected, hasQuery, onSelect, onOpen }: ResultListProps) {
+  const { t } = useTranslation();
   const listRef = useRef<VListHandle>(null);
 
   useEffect(() => {
@@ -26,14 +29,17 @@ export function ResultList({ search, rows, selected, hasQuery, onSelect, onOpen 
   }, [selected]);
 
   return (
-    <section aria-label="Results" className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card">
+    <section
+      aria-label={t('search.results.label')}
+      className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card"
+    >
       <header className="flex items-center gap-2 border-b px-4 py-2.5 text-muted-foreground text-xs">
         <SummaryLine search={search} />
       </header>
       {rows.length === 0 ? (
-        <p className="p-10 text-center text-muted-foreground text-sm">{emptyMessage(search, hasQuery)}</p>
+        <p className="p-10 text-center text-muted-foreground text-sm">{t(emptyMessage(search, hasQuery))}</p>
       ) : (
-        <VList ref={listRef} className="flex-1 p-1.5" aria-label="Found files">
+        <VList ref={listRef} className="flex-1 p-1.5" aria-label={t('search.results.list')}>
           {rows.map((row, index) => (
             <ResultRowView
               key={`${row.fileIndex}:${row.hitIndex ?? 'file'}`}
@@ -48,13 +54,13 @@ export function ResultList({ search, rows, selected, hasQuery, onSelect, onOpen 
       )}
       <footer className="flex flex-wrap gap-x-4 gap-y-1 border-t px-4 py-2 text-muted-foreground text-xs">
         <span>
-          <Kbd>↑↓</Kbd> move
+          <Kbd>↑↓</Kbd> {t('search.results.keys.move')}
         </span>
         <span>
-          <Kbd>Enter</Kbd> go to file
+          <Kbd>Enter</Kbd> {t('search.results.keys.open')}
         </span>
         <span>
-          <Kbd>Ctrl K</Kbd> search
+          <Kbd>Ctrl K</Kbd> {t('search.results.keys.search')}
         </span>
       </footer>
     </section>
@@ -62,29 +68,32 @@ export function ResultList({ search, rows, selected, hasQuery, onSelect, onOpen 
 }
 
 function SummaryLine({ search }: { search: SearchState }) {
+  const { t, errorText } = useTranslation();
   const { files, summary, isSearching, error } = search;
   const hits = files.reduce((total, file) => total + file.hits.length, 0);
 
-  if (error !== undefined) return <span className="text-destructive">{error}</span>;
+  if (error !== undefined) return <span className="text-destructive">{errorText(error)}</span>;
 
   return (
     <>
-      <span className="font-medium text-foreground tabular-nums">{files.length.toLocaleString()}</span>
-      <span>{files.length === 1 ? 'file' : 'files'}</span>
-      {hits > 0 && <span className="tabular-nums">· {hits.toLocaleString()} matches</span>}
-      {summary?.isTruncated && <span className="text-warning">· first results only, refine the search</span>}
+      <span className="font-medium text-foreground tabular-nums">{files.length}</span>
+      <span>{t('search.results.files', { count: files.length })}</span>
+      {hits > 0 && <span className="tabular-nums">{t('search.results.matches', { count: hits })}</span>}
+      {summary?.isTruncated && <span className="text-warning">{t('search.results.truncated')}</span>}
       <span className="ml-auto font-mono tabular-nums">
-        {isSearching ? 'searching…' : summary && `${summary.elapsedMs.toLocaleString()} ms`}
+        {isSearching
+          ? t('search.results.searching')
+          : summary && t('search.results.elapsed', { milliseconds: summary.elapsedMs })}
       </span>
     </>
   );
 }
 
-function emptyMessage(search: SearchState, hasQuery: boolean): string {
-  if (!hasQuery) return 'Type to search the folders below the search box.';
-  if (search.isSearching) return 'Searching…';
+function emptyMessage(search: SearchState, hasQuery: boolean): MessageKey {
+  if (!hasQuery) return 'search.results.empty.noQuery';
+  if (search.isSearching) return 'search.results.empty.searching';
 
-  return 'Nothing found in the folders turned on.';
+  return 'search.results.empty.nothingFound';
 }
 
 type ResultRowViewProps = {
