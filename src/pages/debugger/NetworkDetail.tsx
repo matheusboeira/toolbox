@@ -1,5 +1,5 @@
-import { ChevronLeft, Copy, RotateCw } from 'lucide-react';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { ChevronDown, ChevronLeft, ChevronUp, Copy, RotateCw } from 'lucide-react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
@@ -28,11 +28,12 @@ export type NetworkDetailProps = {
   request: NetworkRequest;
   network: NetworkState;
   isPaused: boolean;
+  neighbors: Neighbors;
   onOpen: (requestId: string) => void;
   onBack: () => void;
 };
 
-export function NetworkDetail({ request, network, isPaused, onOpen, onBack }: NetworkDetailProps) {
+export function NetworkDetail({ request, network, isPaused, neighbors, onOpen, onBack }: NetworkDetailProps) {
   const { t } = useTranslation();
   const posted = useBody(request.hasPostData ? request.requestId : undefined, () => network.postData(request));
   const isFinished = request.finishedAt !== undefined && request.failure === undefined;
@@ -44,14 +45,11 @@ export function NetworkDetail({ request, network, isPaused, onOpen, onBack }: Ne
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-      <Button type="button" variant="ghost" size="xs" onClick={onBack} className="self-start text-muted-foreground">
-        <ChevronLeft aria-hidden />
-        {t('debugger.network.back')}
-      </Button>
+      <DetailNavigation neighbors={neighbors} onOpen={onOpen} onBack={onBack} />
       <p className="break-all font-mono">
         {request.method} {request.url}
       </p>
-      <RequestFacts request={request} />
+      <RequestFacts request={request} isReplayed={network.replayedIds.has(request.requestId)} />
       <div className="flex flex-wrap gap-1.5">
         <ReplayButton
           isDisabled={isBlocked || (request.hasPostData && postedText === undefined)}
@@ -97,6 +95,71 @@ function PostedBody({ hasPostData, posted, isEditing, isSending, onSend, onCance
   if (!isEditing || posted.kind !== 'text') return <BodySection title={t('debugger.network.posted')} body={posted} />;
 
   return <BodyEditor initialText={posted.text} isSending={isSending} onSend={onSend} onCancel={onCancel} />;
+}
+
+export type Neighbors = { previousId: string | undefined; nextId: string | undefined };
+
+const NEIGHBOR_KEYS: Readonly<Record<string, keyof Neighbors>> = { ArrowUp: 'previousId', ArrowDown: 'nextId' };
+
+const isTyping = (target: EventTarget | null): boolean =>
+  target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA'].includes(target.tagName));
+
+type DetailNavigationProps = { neighbors: Neighbors; onOpen: (requestId: string) => void; onBack: () => void };
+
+/**
+ * ↑ and ↓ walk the list while focus is in the detail, or nowhere after the clicked row went away.
+ */
+function DetailNavigation({ neighbors, onOpen, onBack }: DetailNavigationProps) {
+  const { t } = useTranslation();
+  const navigationRef = useRef<HTMLDivElement>(null);
+  const openNeighbor = useEffectEvent((event: KeyboardEvent) => {
+    const side = NEIGHBOR_KEYS[event.key];
+    const neighbor = side === undefined ? undefined : neighbors[side];
+    const isFocusHere =
+      document.activeElement === document.body ||
+      navigationRef.current?.parentElement?.contains(document.activeElement) === true;
+
+    if (neighbor === undefined || !isFocusHere || isTyping(event.target)) return;
+    event.preventDefault();
+    onOpen(neighbor);
+  });
+
+  useEffect(() => {
+    window.addEventListener('keydown', openNeighbor);
+    return () => window.removeEventListener('keydown', openNeighbor);
+  }, []);
+
+  return (
+    <div ref={navigationRef} className="flex items-center gap-1">
+      <Button type="button" variant="ghost" size="xs" onClick={onBack} className="text-muted-foreground">
+        <ChevronLeft aria-hidden />
+        {t('debugger.network.back')}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        disabled={neighbors.previousId === undefined}
+        onClick={() => neighbors.previousId !== undefined && onOpen(neighbors.previousId)}
+        aria-label={t('debugger.network.previous')}
+        title={t('debugger.network.previous')}
+        className="ml-auto"
+      >
+        <ChevronUp aria-hidden />
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        disabled={neighbors.nextId === undefined}
+        onClick={() => neighbors.nextId !== undefined && onOpen(neighbors.nextId)}
+        aria-label={t('debugger.network.next')}
+        title={t('debugger.network.next')}
+      >
+        <ChevronDown aria-hidden />
+      </Button>
+    </div>
+  );
 }
 
 /**
@@ -163,7 +226,7 @@ function useBody(key: string | undefined, load: () => Promise<string | undefined
   return loaded?.key === key && loaded !== undefined ? loaded.body : { kind: 'loading' };
 }
 
-function RequestFacts({ request }: { request: NetworkRequest }) {
+function RequestFacts({ request, isReplayed }: { request: NetworkRequest; isReplayed: boolean }) {
   const { t } = useTranslation();
   const milliseconds = durationMilliseconds(request);
   const variant = isFailed(request) ? 'destructive' : 'secondary';
@@ -182,6 +245,7 @@ function RequestFacts({ request }: { request: NetworkRequest }) {
       )}
       {request.encodedBytes !== undefined && <Badge variant="secondary">{formatBytes(request.encodedBytes)}</Badge>}
       <Badge variant="secondary">{request.resourceType}</Badge>
+      {isReplayed && <Badge>{t('debugger.network.replayed')}</Badge>}
     </div>
   );
 }

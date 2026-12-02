@@ -2,7 +2,9 @@ import { Plug } from 'lucide-react';
 import { BROWSERS, type Browser } from '@/api/debugger.ts';
 import { Button } from '@/components/ui/button.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select.tsx';
+import { Separator } from '@/components/ui/separator.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
+import { PanelToggles, type PanelTogglesProps } from './PanelToggles.tsx';
 import { RunControls } from './RunControls.tsx';
 import { TargetMenu } from './TargetMenu.tsx';
 import type { DebuggerState } from './useDebugger.ts';
@@ -12,9 +14,10 @@ export type DebugToolbarProps = {
   onBrowserChange: (browser: Browser) => void;
   debug: DebuggerState;
   onRevealPaused: () => void;
+  panels: PanelTogglesProps;
 };
 
-export function DebugToolbar({ browser, onBrowserChange, debug, onRevealPaused }: DebugToolbarProps) {
+export function DebugToolbar({ browser, onBrowserChange, debug, onRevealPaused, panels }: DebugToolbarProps) {
   const { t } = useTranslation();
 
   return (
@@ -25,11 +28,17 @@ export function DebugToolbar({ browser, onBrowserChange, debug, onRevealPaused }
         <ConnectControls browser={browser} onBrowserChange={onBrowserChange} debug={debug} />
       )}
       <RunControls debug={debug} onRevealPaused={onRevealPaused} />
+      {debug.status === 'connected' && (
+        <>
+          <Separator orientation="vertical" className="mx-1 h-5 self-center" />
+          <PanelToggles {...panels} />
+        </>
+      )}
     </section>
   );
 }
 
-function ConnectControls({ browser, onBrowserChange, debug }: Omit<DebugToolbarProps, 'onRevealPaused'>) {
+function ConnectControls({ browser, onBrowserChange, debug }: Omit<DebugToolbarProps, 'onRevealPaused' | 'panels'>) {
   const { t } = useTranslation();
 
   function changeBrowser(value: string) {

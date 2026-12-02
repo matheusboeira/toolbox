@@ -236,9 +236,10 @@
     },
     "codeSearch": {
       "label": "Buscar no código de todos os arquivos",
-      "placeholder": "Buscar no código de todos os arquivos (Ctrl+Shift+F)…",
-      "results": "Resultados da busca no código",
-      "tab": "Resultados",
+      "placeholder": "Buscar no código…",
+      "tabTitle": "Buscar no código de todos os arquivos (Ctrl+Shift+F)",
+      "hint": "Busque um texto em todos os arquivos carregados. Enter abre o primeiro resultado.",
+      "tab": "Busca",
       "summary": {
         "zero": "Nenhum resultado",
         "one": "{count} resultado em {files} arquivo",
@@ -264,7 +265,7 @@
       },
       "restoreAll": "Desfazer todas as edições deste arquivo",
       "restoredAll": "O arquivo voltou ao código original.",
-      "copy": "Copiar",
+      "copy": "Copiar arquivo",
       "copyTitle": "Copiar o arquivo inteiro, com as edições, para colar no projeto",
       "copied": "Arquivo copiado: cole no arquivo do projeto.",
       "copyFailed": "Não foi possível copiar o arquivo.",
@@ -302,10 +303,18 @@
       "clear": "Limpar",
       "pending": "pendente",
       "failed": "falhou",
+      "failedCount": {
+        "zero": "Nenhuma chamada falhou",
+        "one": "1 chamada falhou",
+        "other": "{count} chamadas falharam"
+      },
       "timing": "{milliseconds} ms · {size}",
       "duration": "{milliseconds} ms",
       "failure": "Falhou: {reason}",
       "back": "Voltar à lista",
+      "previous": "Chamada anterior (↑)",
+      "next": "Próxima chamada (↓)",
+      "replayed": "refeita",
       "copy": "Copiar",
       "copyFormats": {
         "curlBash": "Copiar como cURL (bash)",

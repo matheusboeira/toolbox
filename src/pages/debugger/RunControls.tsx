@@ -1,4 +1,4 @@
-import { ArrowDownToDot, ArrowUpFromDot, Pause, Play, RedoDot } from 'lucide-react';
+import { ArrowDownToDot, ArrowUpFromDot, LocateFixed, Pause, Play, RedoDot } from 'lucide-react';
 import { Button } from '@/components/ui/button.tsx';
 import { Kbd } from '@/components/ui/kbd.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
@@ -74,10 +74,11 @@ function RunStatus({ debug, onRevealPaused }: RunControlsProps) {
       type="button"
       title={t('debugger.status.reveal')}
       onClick={onRevealPaused}
-      className="mr-2 flex h-8 max-w-80 items-center gap-2 rounded-full bg-primary/15 px-3 text-sm hover:bg-primary/25"
+      className="mr-2 flex h-8 max-w-80 items-center gap-2 cursor-pointer rounded-full bg-primary/15 px-3 text-sm hover:bg-primary/25"
     >
       <Pause aria-hidden className="size-3.5 shrink-0" />
       <span className="truncate">{t(`debugger.status.${debug.pauseReason}`, { place })}</span>
+      <LocateFixed aria-hidden className="size-3.5 shrink-0 opacity-70" />
     </button>
   );
 }

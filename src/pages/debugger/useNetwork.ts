@@ -27,6 +27,7 @@ const isNetworkMethod = (method: string): method is (typeof NETWORK_METHODS)[num
  */
 export function useNetwork(call: Call) {
   const [requests, setRequests] = useState<ReadonlyMap<string, NetworkRequest>>(new Map());
+  const [replayedIds, setReplayedIds] = useState<ReadonlySet<string>>(new Set());
   const [isKeptOnLoad, setIsKeptOnLoad] = useState(() => readStored(IS_KEPT_ON_LOAD_KEY) === 'true');
   const isKept = useRef(isKeptOnLoad);
   const targetId = useRef<string>(undefined);
@@ -72,11 +73,12 @@ export function useNetwork(call: Call) {
   }
 
   function resolveReplay() {
-    const wait = replayWait.current;
-    if (wait?.requestId === undefined) return;
+    const requestId = replayWait.current?.requestId;
+    if (requestId === undefined) return;
 
+    replayWait.current?.resolve(requestId);
     replayWait.current = undefined;
-    wait.resolve(wait.requestId);
+    setReplayedIds((current) => new Set(current).add(requestId));
   }
 
   /**
@@ -127,6 +129,7 @@ export function useNetwork(call: Call) {
 
   return {
     requests,
+    replayedIds,
     receive,
     watch,
     clear: () => queue({ method: 'cleared' }),

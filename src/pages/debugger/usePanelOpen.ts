@@ -4,10 +4,10 @@ import { readStored, writeStored } from '@/lib/browser-storage.ts';
 export function usePanelOpen(key: string) {
   const [isOpen, setIsOpen] = useState(() => readStored(key) !== 'false');
 
-  function toggle() {
-    writeStored(key, String(!isOpen));
-    setIsOpen(!isOpen);
+  function setOpen(isOn: boolean) {
+    writeStored(key, String(isOn));
+    setIsOpen(isOn);
   }
 
-  return [isOpen, toggle] as const;
+  return [isOpen, () => setOpen(!isOpen), () => setOpen(true)] as const;
 }

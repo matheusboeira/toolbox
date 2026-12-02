@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { formatBytes } from '@/lib/format.ts';
 import { CopyContextMenu } from './CopyMenu.tsx';
-import { NetworkDetail } from './NetworkDetail.tsx';
+import { type Neighbors, NetworkDetail } from './NetworkDetail.tsx';
 import {
   durationMilliseconds,
   isFailed,
@@ -30,6 +30,7 @@ export function NetworkPanel({ network, isPaused }: NetworkPanelProps) {
   const [openId, setOpenId] = useState<string>();
   const keepId = useId();
   const opened = openId === undefined ? undefined : network.requests.get(openId);
+  const shown = shownRequests(network.requests, filter, isEveryTypeShown);
 
   if (opened !== undefined) {
     return (
@@ -38,13 +39,13 @@ export function NetworkPanel({ network, isPaused }: NetworkPanelProps) {
         request={opened}
         network={network}
         isPaused={isPaused}
+        neighbors={neighborsOf(shown, opened.requestId)}
         onOpen={setOpenId}
         onBack={() => setOpenId(undefined)}
       />
     );
   }
 
-  const shown = shownRequests(network.requests, filter, isEveryTypeShown);
   const bytes = shown.reduce((sum, request) => sum + (request.encodedBytes ?? 0), 0);
 
   return (
@@ -150,6 +151,13 @@ function RequestList({ network, requests, hasAny, onOpen }: RequestListProps) {
   );
 }
 
+function neighborsOf(shown: readonly NetworkRequest[], requestId: string): Neighbors {
+  const index = shown.findIndex((request) => request.requestId === requestId);
+  if (index < 0) return { previousId: undefined, nextId: undefined };
+
+  return { previousId: shown[index - 1]?.requestId, nextId: shown[index + 1]?.requestId };
+}
+
 type RequestRowProps = { network: NetworkState; request: NetworkRequest; onOpen: (requestId: string) => void };
 
 function RequestRow({ network, request, onOpen }: RequestRowProps) {
@@ -166,7 +174,12 @@ function RequestRow({ network, request, onOpen }: RequestRowProps) {
         className="grid w-full grid-cols-[2.75rem_minmax(0,1fr)_auto] gap-x-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
       >
         <span className="pt-px font-mono text-[0.7rem] text-muted-foreground">{request.method}</span>
-        <span className={cn('truncate font-medium', isError && 'text-destructive')}>{requestName(request.url)}</span>
+        <span className={cn('truncate font-medium', isError && 'text-destructive')}>
+          {requestName(request.url)}
+          {network.replayedIds.has(request.requestId) && (
+            <span className="ml-1.5 font-normal text-[0.7rem] text-primary">{t('debugger.network.replayed')}</span>
+          )}
+        </span>
         <span className={cn('font-mono tabular-nums', isError && 'text-destructive')}>
           {request.failure === undefined ? request.status : t('debugger.network.failed')}
         </span>

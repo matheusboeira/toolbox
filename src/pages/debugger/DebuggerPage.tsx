@@ -5,10 +5,8 @@ import { useTranslation } from '@/i18n/useTranslation.ts';
 import { ColumnHandle } from './ColumnHandle.tsx';
 import { FILES_COLUMN, SIDEBAR_COLUMN } from './column-widths.ts';
 import { DebugToolbar } from './DebugToolbar.tsx';
-import { PanelToggles } from './PanelToggles.tsx';
 import { SidePanel } from './SidePanel.tsx';
-import { SourceList } from './SourceList.tsx';
-import { SourceSearchBar } from './SourceSearchBar.tsx';
+import { SourceList, type SourceTab } from './SourceList.tsx';
 import { SourceView } from './SourceView.tsx';
 import { type SourceSearch, searchSources } from './search-sources.ts';
 import { type DebuggerState, useDebugger } from './useDebugger.ts';
@@ -27,7 +25,8 @@ export default function DebuggerPage() {
   const [picked, setPicked] = useState<Picked>();
   const [query, setQuery] = useState('');
   const [searchFocusKey, setSearchFocusKey] = useState(-1);
-  const [isFilesOpen, toggleFiles] = usePanelOpen('toolbox.debugger.isFilesOpen');
+  const [sourceTab, setSourceTab] = useState<SourceTab>('files');
+  const [isFilesOpen, toggleFiles, showFiles] = usePanelOpen('toolbox.debugger.isFilesOpen');
   const [isSidebarOpen, toggleSidebar] = usePanelOpen('toolbox.debugger.isSidebarOpen');
   const settledQuery = useDebouncedValue(query, SEARCH_PAUSE_MILLISECONDS);
   const debug = useDebugger();
@@ -35,14 +34,17 @@ export default function DebuggerPage() {
   const shownUrl = picked?.url ?? frame?.sourceUrl;
   const valueSource = valueSourceOf(debug, shownUrl);
   const search = settledSearch(debug.sources, settledQuery);
-  const hasSourceColumn = isFilesOpen || settledQuery.trim() !== '';
-  const layout = usePanelLayout({ isFilesOpen: hasSourceColumn, isSidebarOpen });
+  const layout = usePanelLayout({ isFilesOpen, isSidebarOpen });
 
   useEffect(() => {
     if (frame !== undefined) setPicked({ url: frame.sourceUrl, line: frame.line });
   }, [frame]);
 
-  useDebuggerKeys(debug.step, () => setSearchFocusKey((current) => current + 1));
+  useDebuggerKeys(debug.step, () => {
+    showFiles();
+    setSourceTab('search');
+    setSearchFocusKey((current) => current + 1);
+  });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -51,26 +53,10 @@ export default function DebuggerPage() {
         onBrowserChange={setBrowser}
         debug={debug}
         onRevealPaused={() => revealPaused(debug, setPicked)}
+        panels={{ isFilesOpen, onToggleFiles: toggleFiles, isSidebarOpen, onToggleSidebar: toggleSidebar }}
       />
       {debug.status === 'connected' ? (
-        <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] gap-y-4" style={layout.style}>
-          <div className="flex gap-2 [grid-area:search]">
-            <div className="min-w-0 flex-1">
-              <SourceSearchBar
-                query={query}
-                onQueryChange={setQuery}
-                focusKey={searchFocusKey}
-                search={search}
-                onSubmit={() => pickFirstHit(search, setPicked)}
-              />
-            </div>
-            <PanelToggles
-              isFilesOpen={isFilesOpen}
-              onToggleFiles={toggleFiles}
-              isSidebarOpen={isSidebarOpen}
-              onToggleSidebar={toggleSidebar}
-            />
-          </div>
+        <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]" style={layout.style}>
           {isSidebarOpen && (
             <>
               <div className="grid [grid-area:sidebar-handle]">
@@ -87,7 +73,7 @@ export default function DebuggerPage() {
               </div>
             </>
           )}
-          {hasSourceColumn && (
+          {isFilesOpen && (
             <>
               <div className="grid [grid-area:files-handle]">
                 <ColumnHandle
@@ -102,8 +88,14 @@ export default function DebuggerPage() {
                 <SourceList
                   sources={debug.sources}
                   shownUrl={shownUrl}
-                  isFilesOpen={isFilesOpen}
-                  query={settledQuery}
+                  tab={sourceTab}
+                  onTabChange={setSourceTab}
+                  searchBar={{
+                    query,
+                    onQueryChange: setQuery,
+                    focusKey: searchFocusKey,
+                    onSubmit: () => pickFirstHit(search, setPicked),
+                  }}
                   search={search}
                   onPick={(url, line) => setPicked({ url, line })}
                 />

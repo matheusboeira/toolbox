@@ -3,6 +3,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.t
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { DebugSidebar } from './DebugSidebar.tsx';
 import { NetworkPanel } from './NetworkPanel.tsx';
+import { isFailed } from './network-requests.ts';
 import type { DebuggerState } from './useDebugger.ts';
 
 const SIDE_TABS = ['debug', 'network'] as const;
@@ -17,6 +18,7 @@ export function SidePanel({ debug, onOpen }: SidePanelProps) {
   const [tab, setTab] = useState<SideTab>('debug');
   const isPaused = debug.frames !== undefined;
   const [wasPaused, setWasPaused] = useState(isPaused);
+  const failedCount = [...debug.network.requests.values()].filter(isFailed).length;
 
   if (isPaused !== wasPaused) {
     setWasPaused(isPaused);
@@ -33,7 +35,14 @@ export function SidePanel({ debug, onOpen }: SidePanelProps) {
         <TabsTrigger value="debug">{t('debugger.panel.debug')}</TabsTrigger>
         <TabsTrigger value="network">
           {t('debugger.panel.network')}
-          <span className="text-muted-foreground text-xs tabular-nums">{debug.network.requests.size}</span>
+          {failedCount > 0 && (
+            <span
+              className="text-destructive text-xs tabular-nums"
+              title={t('debugger.network.failedCount', { count: failedCount })}
+            >
+              {failedCount}
+            </span>
+          )}
         </TabsTrigger>
       </TabsList>
       <TabsContent value="debug" className="flex min-h-0 flex-col">
