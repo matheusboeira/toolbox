@@ -18,10 +18,8 @@ export function CodeSearch({ sources, query, onPick }: CodeSearchProps) {
   return (
     <>
       <p className="px-1 text-muted-foreground text-xs">
-        {query.trim() === ''
-          ? t('debugger.sourceSearch.code.hint')
-          : t('debugger.sourceSearch.code.summary', { count: search.hitCount, files: search.files.length })}
-        {search.isTruncated && ` ${t('debugger.sourceSearch.code.truncated')}`}
+        {t('debugger.codeSearch.summary', { count: search.hitCount, files: search.files.length })}
+        {search.isTruncated && ` ${t('debugger.codeSearch.truncated')}`}
       </p>
       <VList className="min-h-0 flex-1">
         {rows.map((row) =>

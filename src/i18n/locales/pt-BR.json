@@ -199,25 +199,31 @@
     "sources": {
       "empty": "Nenhum arquivo com source map ainda. Escolha a aba ou recarregue a página."
     },
-    "sourceSearch": {
-      "modes": "O que buscar",
-      "files": {
-        "mode": "Arquivos",
-        "placeholder": "Filtrar arquivos pelo nome…",
-        "results": "Arquivos da página"
+    "files": {
+      "label": "Arquivos",
+      "filter": "Filtrar pelo nome…",
+      "hide": "Esconder os arquivos",
+      "show": "Mostrar os arquivos"
+    },
+    "codeSearch": {
+      "label": "Buscar no código de todos os arquivos",
+      "placeholder": "Buscar no código de todos os arquivos (Ctrl+Shift+F)…",
+      "results": "Resultados da busca no código",
+      "summary": {
+        "zero": "Nenhum resultado",
+        "one": "{count} resultado em {files} arquivo",
+        "other": "{count} resultados em {files} arquivos"
       },
-      "code": {
-        "mode": "No código",
-        "placeholder": "Buscar no código de todos os arquivos (Ctrl+Shift+F)…",
-        "results": "Resultados da busca no código",
-        "hint": "Busca no código de todos os arquivos que a página carregou.",
-        "summary": {
-          "zero": "Nenhum resultado",
-          "one": "{count} resultado em {files} arquivo",
-          "other": "{count} resultados em {files} arquivos"
-        },
-        "truncated": "Mostrando só os primeiros: refine a busca."
-      }
+      "truncated": "Mostrando só os primeiros: refine a busca."
+    },
+    "resize": {
+      "files": "Largura da coluna de arquivos",
+      "sidebar": "Largura da coluna de pilha e variáveis"
+    },
+    "variables": {
+      "edit": "Alterar {name}",
+      "editPlaceholder": "Expressão: \"ana\", 42, { id: 1 }…",
+      "editFailed": "Não foi possível alterar o valor."
     },
     "scopes": {
       "local": "Locais",

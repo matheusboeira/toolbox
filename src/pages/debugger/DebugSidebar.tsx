@@ -1,5 +1,6 @@
 import { cn } from 'cn';
 import { useTranslation } from '@/i18n/useTranslation.ts';
+import { isEditableScope } from './edit-value.ts';
 import type { DebuggerState } from './useDebugger.ts';
 import { VariableTree } from './VariableTree.tsx';
 
@@ -12,6 +13,7 @@ export type DebugSidebarProps = { debug: DebuggerState };
 export function DebugSidebar({ debug }: DebugSidebarProps) {
   const { t } = useTranslation();
   const { frames, frameIndex, scopes } = debug;
+  const actions = { loadChildren: debug.loadChildren, editValue: debug.editValue };
 
   if (frames === undefined) {
     return (
@@ -55,7 +57,11 @@ export function DebugSidebar({ debug }: DebugSidebarProps) {
           <h2 className="font-medium text-muted-foreground">
             {isScopeType(scope.type) ? t(`debugger.scopes.${scope.type}`) : scope.type}
           </h2>
-          <VariableTree variables={scope.variables} loadChildren={debug.loadChildren} />
+          <VariableTree
+            variables={scope.variables}
+            owner={isEditableScope(scope.type) ? { type: 'scope', scopeNumber: scope.scopeNumber } : undefined}
+            actions={actions}
+          />
         </section>
       ))}
     </aside>

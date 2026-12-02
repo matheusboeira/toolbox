@@ -20,7 +20,14 @@ export type SourceLine = { sourceUrl: string; line: number };
 
 export type BreakpointTarget = { urlRegex: string; lineNumber: number; columnNumber: number; line: number };
 
-export type RemoteValue = { type: string; subtype?: string; value?: unknown; description?: string; objectId?: string };
+export type RemoteValue = {
+  type: string;
+  subtype?: string;
+  value?: unknown;
+  description?: string;
+  objectId?: string;
+  unserializableValue?: string;
+};
 
 /**
  * `line` counts from 0, in the original source.

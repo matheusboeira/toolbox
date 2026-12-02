@@ -5,6 +5,14 @@ import { type Browser, connectBrowser, disconnectBrowser, sendToBrowser } from '
 import { useStoredList } from '@/components/useStoredList.ts';
 import { errorText, t } from '@/i18n/translate.ts';
 import { type CdpClient, type CdpEvent, createCdpClient } from './cdp.ts';
+import {
+  asExpression,
+  callArgument,
+  type ExceptionDetails,
+  exceptionMessage,
+  SET_PROPERTY,
+  type VariableOwner,
+} from './edit-value.ts';
 import type { CallFrame, EvaluateResult, Paused, PropertyDescriptor, ScriptParsed, TargetInfo } from './protocol.ts';
 import {
   type Breakpoint,
@@ -14,6 +22,7 @@ import {
   isBreakpoint,
   isExpandable,
   type LoadedScript,
+  type RemoteValue,
   type Source,
   sourceLine,
   sourceLines,
@@ -38,7 +47,12 @@ export type Frame = { callFrameId: string; name: string; sourceUrl: string; line
  */
 export type Variable = { name: string; value: string; objectId: string | undefined };
 
-export type ScopeVariables = { id: string; type: string; variables: Variable[] };
+/**
+ * `scopeNumber` is the scope's place in the frame's whole scope chain, which the browser asks for when editing.
+ */
+export type ScopeVariables = { id: string; type: string; scopeNumber: number; variables: Variable[] };
+
+type Evaluated = { result: RemoteValue; exceptionDetails?: ExceptionDetails };
 
 type Session = { client: CdpClient; sessionId: string | undefined };
 
@@ -298,6 +312,42 @@ export function useDebugger() {
     await call('Debugger.removeBreakpoint', { breakpointId: placedId });
   }
 
+  /**
+   * The text is evaluated where the code is paused, so it may use the variables in scope there.
+   */
+  async function editValue(owner: VariableOwner, name: string, text: string) {
+    if (frame === undefined) return;
+
+    const evaluated = (await call('Debugger.evaluateOnCallFrame', {
+      callFrameId: frame.callFrameId,
+      expression: asExpression(text),
+      silent: true,
+    })) as Evaluated;
+
+    if (evaluated.exceptionDetails !== undefined) throw new Error(exceptionMessage(evaluated.exceptionDetails));
+
+    const newValue = callArgument(evaluated.result);
+
+    if (owner.type === 'scope') {
+      await call('Debugger.setVariableValue', {
+        callFrameId: frame.callFrameId,
+        scopeNumber: owner.scopeNumber,
+        variableName: name,
+        newValue,
+      });
+      return;
+    }
+
+    const assigned = (await call('Runtime.callFunctionOn', {
+      objectId: owner.objectId,
+      functionDeclaration: SET_PROPERTY,
+      arguments: [{ value: name }, newValue],
+      silent: true,
+    })) as Evaluated;
+
+    if (assigned.exceptionDetails !== undefined) throw new Error(exceptionMessage(assigned.exceptionDetails));
+  }
+
   function step(kind: (typeof STEPS)[number]) {
     const top = frames?.[0];
     if (top === undefined) return;
@@ -326,6 +376,10 @@ export function useDebugger() {
     attach: (targetId: string) => void attach(targetId).catch(showFailure),
     toggleBreakpoint: (sourceUrl: string, line: number) => void toggleBreakpoint(sourceUrl, line).catch(showFailure),
     selectFrame: setFrameIndex,
+    editValue: async (owner: VariableOwner, name: string, text: string) => {
+      await editValue(owner, name, text);
+      setFrames((current) => current?.map((shown) => ({ ...shown })));
+    },
     loadChildren: (objectId: string) => properties(session.current, objectId),
     pause: () => void call('Debugger.pause').catch(showFailure),
     step,
@@ -339,12 +393,15 @@ function callOn(session: Session | undefined, method: string, params: object = {
 }
 
 async function loadScopes(session: Session | undefined, shown: Frame): Promise<ScopeVariables[]> {
-  const inspected = shown.callFrame.scopeChain.filter((scope) => scope.type !== 'global');
+  const inspected = shown.callFrame.scopeChain
+    .map((scope, scopeNumber) => ({ scope, scopeNumber }))
+    .filter(({ scope }) => scope.type !== 'global');
 
   return Promise.all(
-    inspected.map(async (scope) => ({
+    inspected.map(async ({ scope, scopeNumber }) => ({
       id: scope.object.objectId ?? scope.type,
       type: scope.type,
+      scopeNumber,
       variables: await properties(session, scope.object.objectId),
     })),
   );
