@@ -1,7 +1,7 @@
 import { findInLines, rangesByLine } from '../search/find-in-lines.ts';
 import { isLibrarySource, type Source } from './scripts.ts';
 
-export const MAX_SOURCE_HITS = 500;
+export const MAX_SOURCE_HITS = 150;
 
 /**
  * `line` counts from 0; `text` is the line without its indentation, and `ranges` are offsets in that text.

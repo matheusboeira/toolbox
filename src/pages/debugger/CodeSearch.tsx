@@ -3,6 +3,7 @@ import { useTranslation } from '@/i18n/useTranslation.ts';
 import { HighlightedText } from '../search/HighlightedText.tsx';
 import { pathOf } from './scripts.ts';
 import { hitRows, type SourceSearch } from './search-sources.ts';
+import { hitKey, useHitColors } from './useHitColors.ts';
 
 export type CodeSearchProps = {
   search: SourceSearch;
@@ -12,6 +13,7 @@ export type CodeSearchProps = {
 export function CodeSearch({ search, onPick }: CodeSearchProps) {
   const { t } = useTranslation();
   const rows = hitRows(search.files);
+  const colors = useHitColors(search.files);
 
   return (
     <>
@@ -40,7 +42,11 @@ export function CodeSearch({ search, onPick }: CodeSearchProps) {
             >
               <span className="w-8 shrink-0 text-right text-muted-foreground tabular-nums">{row.hit.line + 1}</span>
               <span className="truncate whitespace-pre">
-                <HighlightedText text={row.hit.text} ranges={row.hit.ranges} tokens={undefined} />
+                <HighlightedText
+                  text={row.hit.text}
+                  ranges={row.hit.ranges}
+                  tokens={colors?.get(hitKey(row.url, row.hit.line))}
+                />
               </span>
             </button>
           ),
