@@ -8,6 +8,7 @@
     "build": "vite build",
     "desktop": "tauri dev",
     "desktop:build": "tauri build",
+    "desktop:portable": "tauri build --no-bundle",
     "typecheck": "tsc -p .",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",

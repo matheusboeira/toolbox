@@ -29,6 +29,7 @@ npm install
 npm run desktop        # the app: Vite dev server + Tauri window, rebuilds Rust on change
 npm run dev            # the UI alone in a browser (Tauri commands fail there: layout work only)
 npm run desktop:build  # NSIS installer
+npm run desktop:portable # the bare .exe, no installer (src-tauri/target/release/toolbox.exe)
 npm run typecheck      # tsc
 npm run lint           # biome check (lint:fix to apply)
 npm test               # vitest
