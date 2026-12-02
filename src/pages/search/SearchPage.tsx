@@ -1,9 +1,10 @@
 import { cn } from 'cn';
-import { type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type CSSProperties, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ContentOptions, SearchMode } from '@/api/search.ts';
 import { useSearch } from '@/api/useSearch.ts';
 import { useDebouncedValue } from '@/components/useDebouncedValue.ts';
 import { useStoredList } from '@/components/useStoredList.ts';
+import { readStored, writeStored } from '@/lib/browser-storage.ts';
 import { FilePreview } from './FilePreview.tsx';
 import { goToFile } from './go-to-file.ts';
 import { ResultList } from './ResultList.tsx';
@@ -11,9 +12,13 @@ import { isRecentSearch, matchingSearches, type RecentSearch, rememberSearch } f
 import { resultRows } from './result-rows.ts';
 import { SearchBar } from './SearchBar.tsx';
 import { SearchSuggestions } from './SearchSuggestions.tsx';
+import { SplitHandle } from './SplitHandle.tsx';
+import { storedSplit } from './split.ts';
 import { useSearchRoots } from './useSearchRoots.ts';
 
 const TYPING_PAUSE_MILLISECONDS = 500;
+
+const SPLIT_KEY = 'toolbox.search.split';
 
 const NO_OPTIONS: ContentOptions = { isCaseSensitive: false, isWholeWord: false, isRegex: false };
 
@@ -25,11 +30,13 @@ export default function SearchPage() {
   const [text, setText] = useState('');
   const [mode, setMode] = useState<SearchMode>('content');
   const [options, setOptions] = useState(NO_OPTIONS);
+  const [split, setSplit] = useState(() => storedSplit(readStored(SPLIT_KEY)));
   const [selected, setSelected] = useState(0);
   const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
   const [pickedText, setPickedText] = useState<string>();
   const [highlighted, setHighlighted] = useState<number | undefined>();
   const inputRef = useRef<HTMLInputElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
   const { roots, searched, toggle, remove, add } = useSearchRoots();
   const recentSearches = useStoredList('toolbox.search.recentSearches', isRecentSearch);
   const settledText = useDebouncedValue(text, TYPING_PAUSE_MILLISECONDS);
@@ -89,6 +96,11 @@ export default function SearchPage() {
     setMode(recent.mode);
     setSelected(0);
     closeSuggestions();
+  }
+
+  function changeSplit(ratio: number) {
+    setSplit(ratio);
+    writeStored(SPLIT_KEY, String(ratio));
   }
 
   function openSelected() {
@@ -176,9 +188,11 @@ export default function SearchPage() {
         }
       />
       <div
+        ref={gridRef}
+        style={{ '--split': `${split * 100}%` } as CSSProperties}
         className={cn(
           'grid min-h-0 flex-1 grid-cols-1 gap-4',
-          rows.length > 0 && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]',
+          rows.length > 0 && 'lg:grid-cols-[minmax(0,var(--split))_1rem_minmax(0,1fr)] lg:gap-x-0',
         )}
       >
         <ResultList
@@ -189,6 +203,7 @@ export default function SearchPage() {
           onSelect={setSelected}
           onOpen={openSelected}
         />
+        {rows.length > 0 && <SplitHandle containerRef={gridRef} ratio={split} onChange={changeSplit} />}
         {rows.length > 0 && <FilePreview file={file} line={line} />}
       </div>
     </div>

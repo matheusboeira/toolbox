@@ -45,7 +45,7 @@ export function GoToFileMenu({ path, line }: GoToFileMenuProps) {
     navigator.clipboard
       .writeText(path)
       .then(() => toast.success(t('search.goToFile.pathCopied'), { description: path }))
-      .catch((error: unknown) => toast.error(t('search.goToFile.copyFailed'), { description: String(error) }));
+      .catch(() => toast.error(t('search.goToFile.copyFailed')));
   }
 
   return (

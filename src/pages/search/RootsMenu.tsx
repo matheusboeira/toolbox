@@ -32,7 +32,7 @@ export function RootsMenu({ roots, onToggle, onRemove, onAdd }: RootsMenuProps) 
           </span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-96 gap-0 p-0">
+      <PopoverContent align="end" sideOffset={8} className="w-96 gap-0 p-0">
         <p className="border-b px-3 py-2 text-muted-foreground text-xs">{t('search.roots.label')}</p>
         {roots.length === 0 ? (
           <p className="px-3 py-4 text-muted-foreground text-sm">{t('search.roots.empty')}</p>

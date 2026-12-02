@@ -93,6 +93,7 @@
       "clear": "Limpar",
       "remove": "Remover {name}"
     },
+    "split": "Ajustar a largura da lista e da pré-visualização",
     "preview": {
       "label": "Pré-visualização",
       "pick": "Escolha um resultado para vê-lo aqui.",

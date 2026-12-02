@@ -3,6 +3,11 @@ import { useTranslation } from '@/i18n/useTranslation.ts';
 import { APP_PAGES, type AppPage, PAGE_METAS } from '@/lib/app-pages.ts';
 import { version } from '../../package.json';
 
+const SIDEBAR_GROUPS = [
+  { label: 'app.utilities', isBuilt: true },
+  { label: 'app.soon', isBuilt: false },
+] as const;
+
 export type AppSidebarProps = {
   page: AppPage;
 };
@@ -30,8 +35,7 @@ function SidebarLink({ page, isCurrent }: SidebarLinkProps) {
       <span className="flex size-7 shrink-0 items-center justify-center">
         <Icon aria-hidden className="size-4" />
       </span>
-      <span className="truncate">{t(`pages.${page}.title`)}</span>
-      {!isBuilt && <span className="ml-auto shrink-0 text-muted-foreground text-xs">{t('app.soon')}</span>}
+      <span className={cn('truncate', !isBuilt && !isCurrent && 'opacity-70')}>{t(`pages.${page}.title`)}</span>
     </a>
   );
 }
@@ -48,10 +52,14 @@ export function AppSidebar({ page }: AppSidebarProps) {
           <span className="truncate text-muted-foreground text-xs">{t('app.subtitle')}</span>
         </div>
       </div>
-      <nav aria-label={t('app.utilities')} className="flex flex-1 flex-col gap-0.5">
-        <p className="px-2 pb-1.5 text-muted-foreground text-xs">{t('app.utilities')}</p>
-        {APP_PAGES.map((option) => (
-          <SidebarLink key={option} page={option} isCurrent={option === page} />
+      <nav aria-label={t('app.utilities')} className="flex flex-1 flex-col gap-5">
+        {SIDEBAR_GROUPS.map(({ label, isBuilt }) => (
+          <div key={label} className="flex flex-col gap-0.5">
+            <p className="px-2 pb-1.5 text-muted-foreground text-xs">{t(label)}</p>
+            {APP_PAGES.filter((option) => PAGE_METAS[option].isBuilt === isBuilt).map((option) => (
+              <SidebarLink key={option} page={option} isCurrent={option === page} />
+            ))}
+          </div>
         ))}
       </nav>
       <p className="px-1 font-mono text-muted-foreground text-xs">v{version}</p>

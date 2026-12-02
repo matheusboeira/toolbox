@@ -54,10 +54,15 @@ export function ResultList({ search, rows, selected, hasQuery, onSelect, onOpen 
     <section
       aria-label={t('search.results.label')}
       className={cn(
-        'flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card',
+        'relative flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card',
         rows.length === 0 && 'self-start',
       )}
     >
+      {search.isSearching && (
+        <div aria-hidden className="absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-primary/15">
+          <div className="h-full w-1/3 animate-progress bg-primary motion-reduce:w-full motion-reduce:animate-none" />
+        </div>
+      )}
       <header className="flex items-center gap-2 border-b px-4 py-2.5 text-muted-foreground text-xs">
         <SummaryLine search={search} />
       </header>
@@ -160,9 +165,13 @@ function ResultRowView({ file, row, isSelected, onSelect, onOpen }: ResultRowVie
           {folderOf(file.path)}
         </span>
       </span>
-      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 font-mono text-muted-foreground text-xs tabular-nums">
-        {file.hits.length > 0 ? file.hits.length : formatBytes(file.size)}
-      </span>
+      {file.hits.length > 0 ? (
+        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 font-mono text-muted-foreground text-xs tabular-nums">
+          {file.hits.length}
+        </span>
+      ) : (
+        <span className="shrink-0 text-muted-foreground text-xs tabular-nums">{formatBytes(file.size)}</span>
+      )}
     </button>
   );
 }

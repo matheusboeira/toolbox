@@ -2,7 +2,7 @@ import { open } from '@tauri-apps/plugin-dialog';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { defaultRoots } from '@/api/search.ts';
-import { t } from '@/i18n/translate.ts';
+import { errorText, t } from '@/i18n/translate.ts';
 import { readStored, writeStored } from '@/lib/browser-storage.ts';
 
 const STORAGE_KEY = 'toolbox.search.roots';
@@ -43,7 +43,7 @@ export function useSearchRoots() {
 
     defaultRoots()
       .then((paths) => setRoots(paths.map((path) => ({ path, isOn: true }))))
-      .catch((error: unknown) => toast.error(t('search.roots.defaultsFailed'), { description: String(error) }));
+      .catch((error: unknown) => toast.error(t('search.roots.defaultsFailed'), { description: errorText(error) }));
   }, []);
 
   function save(next: SearchRoot[]) {
@@ -68,7 +68,7 @@ export function useSearchRoots() {
   function add() {
     open({ directory: true, multiple: false, title: t('search.roots.pickerTitle') })
       .then(addPicked)
-      .catch((error: unknown) => toast.error(t('search.roots.pickerFailed'), { description: String(error) }));
+      .catch((error: unknown) => toast.error(t('search.roots.pickerFailed'), { description: errorText(error) }));
   }
 
   return { roots, searched, toggle, remove, add };

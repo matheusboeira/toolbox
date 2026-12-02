@@ -120,7 +120,7 @@ export function SearchBar({
           >
             <SelectValue />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent position="popper" align="end" sideOffset={4}>
             {MODE_GROUPS.map(({ group, modes }, index) => (
               <Fragment key={group}>
                 {index > 0 && <SelectSeparator />}
