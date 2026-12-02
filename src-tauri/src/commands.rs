@@ -1,11 +1,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use tauri::State;
 use tauri::async_runtime::spawn_blocking;
 use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
 
-use crate::debugger::{self, Browser, DebugConnection, DebugEvent};
+use crate::debugger::{self, Browser, DebugConnection, DebugEvent, InstallFolders, Profile};
 use crate::open::{OpenerInfo, Openers};
 use crate::preview::{self, Preview};
 use crate::search::{self, ContentQuery, NameQuery, SearchEvent, SearchGeneration, SearchSummary};
@@ -105,13 +105,12 @@ pub fn open_with(
 #[tauri::command]
 pub async fn debugger_connect(
     browser: Browser,
+    profile: Profile,
     on_event: Channel<DebugEvent>,
     connection: State<'_, DebugConnection>,
+    app: AppHandle,
 ) -> Result<(), String> {
-    let local_app_data = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .ok_or_else(|| "debugging-off".to_owned())?;
-    let (port, path) = debugger::socket_address(browser, &local_app_data)?;
+    let (port, path) = debugger::socket_address(&user_data(&app, browser, profile)?)?;
     let mut socket = spawn_blocking(move || debugger::connect(port, &path))
         .await
         .map_err(|_| "unknown".to_owned())??;
@@ -124,6 +123,41 @@ pub async fn debugger_connect(
         });
     });
     Ok(())
+}
+
+/// `url` is opened when the browser starts; only a web address is passed on, never a command-line switch.
+#[tauri::command]
+pub async fn debugger_launch(
+    browser: Browser,
+    url: Option<String>,
+    app: AppHandle,
+) -> Result<(), String> {
+    let url = url.filter(|url| url.starts_with("http://") || url.starts_with("https://"));
+    let user_data = user_data(&app, browser, Profile::Dedicated)?;
+
+    spawn_blocking(move || {
+        debugger::launch(
+            browser,
+            &user_data,
+            url.as_deref(),
+            &InstallFolders::from_environment(),
+        )
+    })
+    .await
+    .map_err(|_| "unknown".to_owned())?
+}
+
+fn user_data(app: &AppHandle, browser: Browser, profile: Profile) -> Result<PathBuf, String> {
+    match profile {
+        Profile::Main => std::env::var_os("LOCALAPPDATA")
+            .map(|folder| browser.main_user_data(Path::new(&folder)))
+            .ok_or_else(|| "debugging-off".to_owned()),
+        Profile::Dedicated => app
+            .path()
+            .app_local_data_dir()
+            .map(|folder| browser.dedicated_user_data(&folder))
+            .map_err(|_| "unknown".to_owned()),
+    }
 }
 
 #[tauri::command]
@@ -149,7 +183,10 @@ pub async fn save_source_lines(
         .map_err(|_| "unknown".to_owned())??;
 
     // canonicalize() adds the verbatim prefix, which no one wants to read.
-    Ok(path.to_string_lossy().trim_start_matches(r"\\?\").to_owned())
+    Ok(path
+        .to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .to_owned())
 }
 
 fn checked_path(path: &str) -> Result<PathBuf, String> {

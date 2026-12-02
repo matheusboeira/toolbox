@@ -171,8 +171,17 @@
       "edge": "Edge",
       "chrome": "Chrome"
     },
-    "connect": "Conectar",
     "connecting": "Aguardando o navegador…",
+    "profiles": {
+      "dedicated": {
+        "action": "Abrir navegador de depuração",
+        "tip": "Abre um {browser} só do Toolbox, já pronto para depurar: conecta sem pedir permissão e abre no último endereço usado. É um perfil separado do seu: na primeira vez, entre no sistema nele; depois a sessão fica salva."
+      },
+      "main": {
+        "action": "Conectar ao aberto",
+        "tip": "Usa o {browser} que você já tem aberto, com suas abas, logins e extensões. Precisa da depuração remota ligada nele, e o navegador pede permissão a cada conexão."
+      }
+    },
     "disconnect": "Desconectar",
     "connectFailed": "Não foi possível conectar ao navegador.",
     "commandFailed": "O navegador recusou o comando.",
@@ -366,10 +375,11 @@
       "eval": "Eval"
     },
     "setup": {
-      "title": "Ligue o debug remoto no navegador uma vez",
-      "edge": "No Edge, abra edge://inspect/#remote-debugging e permita o debug remoto. Depois clique em Conectar.",
-      "chrome": "No Chrome 144 ou mais novo, abra chrome://inspect/#remote-debugging e permita o debug remoto. Depois clique em Conectar.",
-      "allow": "A cada conexão o navegador pergunta se você permite: aceite lá."
+      "title": "Duas formas de conectar",
+      "dedicated": "Abrir navegador de depuração: o Toolbox abre um {browser} só dele, que conecta sem pedir permissão. Na primeira vez, entre no sistema nele; a sessão fica salva para as próximas.",
+      "edge": "Conectar ao aberto: no seu Edge, abra edge://inspect/#remote-debugging uma vez e permita o debug remoto.",
+      "chrome": "Conectar ao aberto: no seu Chrome 144 ou mais novo, abra chrome://inspect/#remote-debugging uma vez e permita o debug remoto.",
+      "allow": "Nesse modo, a cada conexão o navegador pergunta se você permite: aceite lá."
     }
   },
   "errors": {
@@ -385,6 +395,8 @@
     "write-failed": "Não foi possível gravar o arquivo.",
     "line-changed": "O arquivo mudou no disco desde que a página carregou: recarregue antes de salvar.",
     "source-not-in-project": "O arquivo não foi encontrado dentro da pasta do projeto.",
+    "browser-not-found": "O navegador não foi encontrado nas pastas de instalação padrão.",
+    "launch-timeout": "O navegador abriu, mas não liberou a depuração a tempo. Se a empresa bloqueia o debug remoto, nenhum dos dois modos vai funcionar nesta máquina.",
     "unknown": "Algo deu errado."
   }
 }

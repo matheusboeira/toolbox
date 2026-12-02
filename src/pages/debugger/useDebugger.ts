@@ -1,7 +1,14 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { type Browser, connectBrowser, disconnectBrowser, sendToBrowser } from '@/api/debugger.ts';
+import {
+  type Browser,
+  connectBrowser,
+  disconnectBrowser,
+  launchBrowser,
+  type Profile,
+  sendToBrowser,
+} from '@/api/debugger.ts';
 import { useStoredList } from '@/components/useStoredList.ts';
 import { errorText, t } from '@/i18n/translate.ts';
 import { readStored, writeStored } from '@/lib/browser-storage.ts';
@@ -147,12 +154,13 @@ export function useDebugger() {
   const call = (method: string, params: object = {}): Promise<unknown> => callOn(session.current, method, params);
   const network = useNetwork(call);
 
-  async function connect(browser: Browser) {
+  async function connect(browser: Browser, profile: Profile) {
     const client = createCdpClient(sendToBrowser, handleEvent);
 
     setStatus('connecting');
     try {
-      await connectBrowser(browser, (event) =>
+      if (profile === 'dedicated') await launchBrowser(browser, readStored(LAST_ORIGIN_KEY));
+      await connectBrowser(browser, profile, (event) =>
         event.type === 'message' ? client.receive(event.text) : closed(client),
       );
     } catch (error) {
@@ -526,7 +534,7 @@ export function useDebugger() {
     frameIndex,
     frame,
     scopes,
-    connect: (browser: Browser) => void connect(browser).catch(showFailure),
+    connect: (browser: Browser, profile: Profile) => void connect(browser, profile).catch(showFailure),
     disconnect: () => void disconnectBrowser().catch(showFailure),
     refreshTabs: () => void refreshTabs().catch(showFailure),
     attach: (targetId: string) => void attach(targetId).catch(showFailure),

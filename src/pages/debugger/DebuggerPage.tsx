@@ -165,6 +165,9 @@ function DebugSetup({ browser }: { browser: Browser }) {
   return (
     <section className="flex flex-col gap-2 rounded-xl border border-dashed p-8 text-sm">
       <p className="font-medium">{t('debugger.setup.title')}</p>
+      <p className="text-muted-foreground">
+        {t('debugger.setup.dedicated', { browser: t(`debugger.browsers.${browser}`) })}
+      </p>
       <p className="text-muted-foreground">{t(`debugger.setup.${browser}`)}</p>
       <p className="text-muted-foreground">{t('debugger.setup.allow')}</p>
     </section>

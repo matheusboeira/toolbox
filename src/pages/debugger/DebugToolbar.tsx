@@ -1,8 +1,9 @@
-import { Plug } from 'lucide-react';
-import { BROWSERS, type Browser } from '@/api/debugger.ts';
+import { AppWindow, Plug } from 'lucide-react';
+import { BROWSERS, type Browser, type Profile } from '@/api/debugger.ts';
 import { Button } from '@/components/ui/button.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select.tsx';
 import { Separator } from '@/components/ui/separator.tsx';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { PanelToggles, type PanelTogglesProps } from './PanelToggles.tsx';
 import { RunControls } from './RunControls.tsx';
@@ -61,10 +62,42 @@ function ConnectControls({ browser, onBrowserChange, debug }: Omit<DebugToolbarP
           ))}
         </SelectContent>
       </Select>
-      <Button type="button" disabled={debug.status === 'connecting'} onClick={() => debug.connect(browser)}>
-        <Plug aria-hidden />
-        {t(debug.status === 'connecting' ? 'debugger.connecting' : 'debugger.connect')}
-      </Button>
+      <ConnectButton profile="dedicated" browser={browser} debug={debug} />
+      <ConnectButton profile="main" browser={browser} debug={debug} />
+      {debug.status === 'connecting' && (
+        <span className="text-muted-foreground text-sm">{t('debugger.connecting')}</span>
+      )}
     </>
+  );
+}
+
+const CONNECT_ICONS = { dedicated: AppWindow, main: Plug } as const;
+
+const TOOLTIP_GAP = 8;
+
+type ConnectButtonProps = { profile: Profile; browser: Browser; debug: DebuggerState };
+
+function ConnectButton({ profile, browser, debug }: ConnectButtonProps) {
+  const { t } = useTranslation();
+  const Icon = CONNECT_ICONS[profile];
+  const browserName = t(`debugger.browsers.${browser}`);
+
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant={profile === 'dedicated' ? 'default' : 'outline'}
+          disabled={debug.status === 'connecting'}
+          onClick={() => debug.connect(browser, profile)}
+        >
+          <Icon aria-hidden />
+          {t(`debugger.profiles.${profile}.action`)}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={TOOLTIP_GAP} className="max-w-80 text-left">
+        {t(`debugger.profiles.${profile}.tip`, { browser: browserName })}
+      </TooltipContent>
+    </Tooltip>
   );
 }
