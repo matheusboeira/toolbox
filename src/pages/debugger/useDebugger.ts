@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { type Browser, connectBrowser, disconnectBrowser, sendToBrowser } from '@/api/debugger.ts';
 import { useStoredList } from '@/components/useStoredList.ts';
 import { errorText, t } from '@/i18n/translate.ts';
+import { readStored, writeStored } from '@/lib/browser-storage.ts';
 import { type CdpClient, type CdpEvent, createCdpClient } from './cdp.ts';
 import {
   asExpression,
@@ -13,6 +14,7 @@ import {
   SET_PROPERTY,
   type VariableOwner,
 } from './edit-value.ts';
+import { localTab, originOf } from './local-tab.ts';
 import type { CallFrame, EvaluateResult, Paused, PropertyDescriptor, ScriptParsed, TargetInfo } from './protocol.ts';
 import {
   type Breakpoint,
@@ -33,6 +35,8 @@ import { type StepStart, shouldStepAgain } from './stepping.ts';
 const SOURCES_FLUSH_MILLISECONDS = 150;
 
 const LIBRARY_PATTERNS = ['/node_modules/'];
+
+const LAST_ORIGIN_KEY = 'toolbox.debugger.lastOrigin';
 
 export const STEPS = ['resume', 'stepOver', 'stepInto', 'stepOut'] as const;
 
@@ -147,7 +151,8 @@ export function useDebugger() {
 
     session.current = { client, sessionId: undefined };
     setStatus('connected');
-    await refreshTabs();
+    const local = localTab(await refreshTabs(), readStored(LAST_ORIGIN_KEY));
+    if (local !== undefined) await attach(local.targetId);
   }
 
   function closed(client: CdpClient) {
@@ -169,13 +174,15 @@ export function useDebugger() {
     setFrames(undefined);
   }
 
-  async function refreshTabs() {
+  async function refreshTabs(): Promise<Tab[]> {
     const current = session.current;
-    if (current === undefined) return;
+    if (current === undefined) return [];
 
     const { targetInfos } = (await current.client.call('Target.getTargets')) as { targetInfos: TargetInfo[] };
+    const pages = targetInfos.filter((target) => target.type === 'page' && !target.url.startsWith('devtools://'));
 
-    setTabs(targetInfos.filter((target) => target.type === 'page' && !target.url.startsWith('devtools://')));
+    setTabs(pages);
+    return pages;
   }
 
   async function attach(targetId: string) {
@@ -193,6 +200,10 @@ export function useDebugger() {
     };
 
     session.current = { ...current, sessionId: attached.sessionId };
+    const { targetInfo } = (await current.client.call('Target.getTargetInfo', { targetId })) as {
+      targetInfo: TargetInfo;
+    };
+    writeStored(LAST_ORIGIN_KEY, originOf(targetInfo.url) ?? '');
     await call('Debugger.enable');
     await call('Debugger.setBlackboxPatterns', { patterns: LIBRARY_PATTERNS });
   }
