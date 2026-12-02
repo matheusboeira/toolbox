@@ -31,7 +31,10 @@ export function ResultList({ search, rows, selected, hasQuery, onSelect, onOpen 
   return (
     <section
       aria-label={t('search.results.label')}
-      className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card"
+      className={cn(
+        'flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card',
+        rows.length === 0 && 'self-start',
+      )}
     >
       <header className="flex items-center gap-2 border-b px-4 py-2.5 text-muted-foreground text-xs">
         <SummaryLine search={search} />

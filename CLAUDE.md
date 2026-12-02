@@ -19,7 +19,7 @@ same theme tokens, same code style. Where this file says nothing, those files de
 - Search uses ripgrep's own crates: `ignore` (parallel walk, skips hidden files and what `.gitignore` lists, in a git
   repository or not) and `grep-searcher` / `grep-regex` (the line searcher, binary detection).
 - UI: React 19 + TypeScript (`strict`) + Vite, with the React Compiler on. shadcn/ui (Radix, `radix-nova` style),
-  Tailwind CSS v4, lucide-react, sonner for toasts, virtua for long lists.
+  Tailwind CSS v4, lucide-react, sonner for toasts, virtua for long lists, Shiki for syntax colors.
 - Tools: Biome (lint + format), `tsc` (type-check only), Vitest, `cargo test` and `cargo clippy`.
 
 ## Commands
@@ -111,6 +111,8 @@ toast.
   picked locale (its `shortcut:`).
 - A control that does not apply right now is disabled, not hidden (the text options outside "Inside code").
 - Nothing overflows its panel: long names and paths truncate, with the full path in a `title`.
+- Syntax colors are Shiki's GitHub themes (`--shiki-light` / `--shiki-dark`), the one exception to theme tokens.
+  They are computed in `syntax-worker.ts`, never on the main thread, and only for the first `MAX_COLORED_LINES`.
 
 ## Tests
 

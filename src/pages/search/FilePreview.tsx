@@ -1,28 +1,38 @@
 import { cn } from 'cn';
 import { useEffect, useRef, useState } from 'react';
-import { VList, type VListHandle } from 'virtua';
+import { Virtualizer, type VirtualizerHandle } from 'virtua';
 import { type FoundFile, type Preview, readPreview } from '@/api/search.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
+import { TAB_SIZE, widestLine } from '@/lib/code-width.ts';
 import { folderOf, formatBytes, formatDate } from '@/lib/format.ts';
 import { FileBadge } from './FileBadge.tsx';
 import { GoToFileMenu } from './GoToFileMenu.tsx';
 import { HighlightedText } from './HighlightedText.tsx';
+import { useSyntaxColors } from './useSyntaxColors.ts';
 
 export type FilePreviewProps = {
   file: FoundFile | undefined;
   line: number | undefined;
 };
 
+/**
+ * The line numbers' `w-14` plus the row's `pr-4`, beside the widest line.
+ */
+const LINE_GUTTER = '4.5rem';
+
 type Loaded = { path: string; preview: Preview | undefined; error: string | undefined };
 
 export function FilePreview({ file, line }: FilePreviewProps) {
   const { t } = useTranslation();
   const [loaded, setLoaded] = useState<Loaded | undefined>();
-  const listRef = useRef<VListHandle>(null);
+  const listRef = useRef<VirtualizerHandle>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const path = file?.path;
   const current = loaded?.path === path ? loaded : undefined;
   const preview = current?.preview;
-  const lineCount = preview?.type === 'text' ? preview.lines.length : 0;
+  const lines = preview?.type === 'text' ? preview.lines : undefined;
+  const lineCount = lines?.length ?? 0;
+  const syntaxLines = useSyntaxColors(path, lines);
   const rangesByLine = new Map(file?.hits.map((hit) => [hit.line, hit.ranges]));
 
   useEffect(() => {
@@ -76,25 +86,36 @@ export function FilePreview({ file, line }: FilePreviewProps) {
         <GoToFileMenu path={file.path} line={line} />
       </header>
       {preview?.type === 'text' ? (
-        <VList ref={listRef} className="flex-1 py-2 font-mono text-xs leading-relaxed">
-          {preview.lines.map((text, index) => {
-            const number = index + 1;
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto py-2 font-mono text-xs leading-relaxed">
+          <div style={{ width: `calc(${widestLine(preview.lines)}ch + ${LINE_GUTTER})`, minWidth: '100%' }}>
+            <Virtualizer ref={listRef} scrollRef={scrollRef}>
+              {preview.lines.map((text, index) => {
+                const number = index + 1;
 
-            return (
-              <div
-                key={number}
-                className={cn('flex pr-4', number === line && 'bg-primary/10 shadow-[inset_2px_0_0_var(--primary)]')}
-              >
-                <span className="w-14 shrink-0 select-none pr-3 text-right text-muted-foreground tabular-nums">
-                  {number}
-                </span>
-                <span className="whitespace-pre">
-                  <HighlightedText text={text} ranges={rangesByLine.get(number) ?? []} />
-                </span>
-              </div>
-            );
-          })}
-        </VList>
+                return (
+                  <div
+                    key={number}
+                    className={cn(
+                      'flex pr-4',
+                      number === line && 'bg-primary/10 shadow-[inset_2px_0_0_var(--primary)]',
+                    )}
+                  >
+                    <span className="w-14 shrink-0 select-none pr-3 text-right text-muted-foreground tabular-nums">
+                      {number}
+                    </span>
+                    <span className="whitespace-pre" style={{ tabSize: TAB_SIZE }}>
+                      <HighlightedText
+                        text={text}
+                        ranges={rangesByLine.get(number) ?? []}
+                        tokens={syntaxLines?.[index]}
+                      />
+                    </span>
+                  </div>
+                );
+              })}
+            </Virtualizer>
+          </div>
+        </div>
       ) : (
         <FileFacts file={file} error={current?.error} isLoading={preview === undefined} />
       )}

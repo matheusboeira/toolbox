@@ -1,21 +1,26 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { ContentOptions, SearchMode } from '@/api/search.ts';
 import { useSearch } from '@/api/useSearch.ts';
 import { PageHeader } from '@/components/PageHeader.tsx';
 import { useDebouncedValue } from '@/components/useDebouncedValue.ts';
+import { useStoredList } from '@/components/useStoredList.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { FilePreview } from './FilePreview.tsx';
 import { goToFile } from './go-to-file.ts';
 import { ResultList } from './ResultList.tsx';
+import { isRecentSearch, matchingSearches, type RecentSearch, rememberSearch } from './recent.ts';
 import { resultRows } from './result-rows.ts';
 import { SearchBar } from './SearchBar.tsx';
+import { SearchSuggestions } from './SearchSuggestions.tsx';
 import { useSearchRoots } from './useSearchRoots.ts';
 
-const TYPING_PAUSE_MILLISECONDS = 120;
+const TYPING_PAUSE_MILLISECONDS = 500;
 
 const NO_OPTIONS: ContentOptions = { isCaseSensitive: false, isWholeWord: false, isRegex: false };
 
 const SELECTION_MOVES: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 };
+
+const clamp = (value: number, count: number): number => Math.max(0, Math.min(value, count - 1));
 
 export default function SearchPage() {
   const { t } = useTranslation();
@@ -23,14 +28,21 @@ export default function SearchPage() {
   const [mode, setMode] = useState<SearchMode>('content');
   const [options, setOptions] = useState(NO_OPTIONS);
   const [selected, setSelected] = useState(0);
+  const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
+  const [pickedText, setPickedText] = useState<string>();
+  const [highlighted, setHighlighted] = useState<number | undefined>();
   const inputRef = useRef<HTMLInputElement>(null);
   const { roots, searched, toggle, remove, add } = useSearchRoots();
+  const recentSearches = useStoredList('toolbox.search.recentSearches', isRecentSearch);
   const settledText = useDebouncedValue(text, TYPING_PAUSE_MILLISECONDS);
-  const search = useSearch({ text: settledText, mode, roots: searched, options });
+  const searchText = text === pickedText ? text : settledText;
+  const search = useSearch({ text: searchText, mode, roots: searched, options });
   const rows = resultRows(search.files);
-  const row = rows[Math.min(selected, rows.length - 1)];
+  const row = rows[clamp(selected, rows.length)];
   const file = row === undefined ? undefined : search.files[row.fileIndex];
   const line = row?.hitIndex === undefined ? file?.hits[0]?.line : file?.hits[row.hitIndex]?.line;
+  const suggestions = matchingSearches(recentSearches.list, text);
+  const isSuggesting = isSuggestionsOpen && suggestions.length > 0;
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -42,6 +54,7 @@ export default function SearchPage() {
 
       event.preventDefault();
       inputRef.current?.select();
+      setIsSuggestionsOpen(true);
     }
 
     window.addEventListener('keydown', focusSearch);
@@ -52,6 +65,8 @@ export default function SearchPage() {
   function changeText(next: string) {
     setText(next);
     setSelected(0);
+    setHighlighted(undefined);
+    setIsSuggestionsOpen(true);
   }
 
   function changeMode(next: SearchMode) {
@@ -65,13 +80,44 @@ export default function SearchPage() {
     setSelected(0);
   }
 
+  function closeSuggestions() {
+    setIsSuggestionsOpen(false);
+    setHighlighted(undefined);
+  }
+
+  function pickSuggestion(recent: RecentSearch) {
+    setText(recent.text);
+    setPickedText(recent.text);
+    setMode(recent.mode);
+    setSelected(0);
+    closeSuggestions();
+  }
+
   function openSelected() {
     if (file !== undefined) goToFile(file.path, line);
   }
 
-  function moveSelection(event: KeyboardEvent) {
-    const move = SELECTION_MOVES[event.key];
+  function moveThroughSuggestions(event: KeyboardEvent, move: number | undefined) {
+    const picked = highlighted === undefined ? undefined : suggestions[highlighted];
 
+    if (event.key === 'Escape') {
+      closeSuggestions();
+      return;
+    }
+
+    if (event.key === 'Enter' && picked !== undefined) {
+      event.preventDefault();
+      pickSuggestion(picked);
+      return;
+    }
+
+    if (move === undefined) return;
+
+    event.preventDefault();
+    setHighlighted((current) => clamp(current === undefined ? 0 : current + move, suggestions.length));
+  }
+
+  function moveThroughResults(event: KeyboardEvent, move: number | undefined) {
     if (event.key === 'Enter') {
       event.preventDefault();
       openSelected();
@@ -81,8 +127,27 @@ export default function SearchPage() {
     if (move === undefined || rows.length === 0) return;
 
     event.preventDefault();
-    setSelected((current) => Math.max(0, Math.min(Math.min(current, rows.length - 1) + move, rows.length - 1)));
+    setSelected((current) => clamp(clamp(current, rows.length) + move, rows.length));
   }
+
+  function handleKey(event: KeyboardEvent) {
+    const move = SELECTION_MOVES[event.key];
+    const isInSuggestions = isSuggesting && (highlighted !== undefined || move !== undefined || event.key === 'Escape');
+
+    if (isInSuggestions) moveThroughSuggestions(event, move);
+    else moveThroughResults(event, move);
+  }
+
+  const rememberFinishedSearch = useEffectEvent(() => {
+    const finished = searchText.trim();
+    if (finished === '' || search.files.length === 0) return;
+
+    recentSearches.update((current) => rememberSearch(current, { text: finished, mode }));
+  });
+
+  useEffect(() => {
+    if (search.summary !== undefined) rememberFinishedSearch();
+  }, [search.summary]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -103,14 +168,26 @@ export default function SearchPage() {
         onRootToggle={toggle}
         onRootRemove={remove}
         onRootAdd={add}
-        onKeyDown={moveSelection}
+        onKeyDown={handleKey}
+        onInputClick={() => setIsSuggestionsOpen(true)}
+        onInputBlur={closeSuggestions}
+        suggestions={
+          <SearchSuggestions
+            isOpen={isSuggesting}
+            suggestions={suggestions}
+            highlighted={highlighted}
+            onPick={pickSuggestion}
+            onRemove={(recent) => recentSearches.update((current) => current.filter((kept) => kept !== recent))}
+            onClear={() => recentSearches.update(() => [])}
+          />
+        }
       />
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
         <ResultList
           search={search}
           rows={rows}
-          selected={selected}
-          hasQuery={settledText.trim() !== ''}
+          selected={clamp(selected, rows.length)}
+          hasQuery={searchText.trim() !== ''}
           onSelect={setSelected}
           onOpen={openSelected}
         />

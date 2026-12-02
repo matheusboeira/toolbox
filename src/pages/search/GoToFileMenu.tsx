@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { type OpenerInfo, openersFor } from '@/api/search.ts';
 import { Button } from '@/components/ui/button.tsx';
+import { ButtonGroup } from '@/components/ui/button-group.tsx';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,26 +49,20 @@ export function GoToFileMenu({ path, line }: GoToFileMenuProps) {
   }
 
   return (
-    <div className="flex shrink-0" data-slot="button-group">
+    <ButtonGroup className="shrink-0">
       <Button
         type="button"
+        variant="outline"
         size="sm"
-        className="rounded-r-none"
         disabled={defaultOpener === undefined}
-        title={defaultOpener && t(`openers.${defaultOpener.labelKey}`)}
         onClick={() => defaultOpener && openFileWith(defaultOpener, path, line)}
       >
         <SquareArrowOutUpRight aria-hidden />
-        {t('search.goToFile.button')}
+        {defaultOpener ? t(`openers.${defaultOpener.labelKey}`) : t('search.goToFile.button')}
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
-            type="button"
-            size="icon-sm"
-            className="rounded-l-none border-l-primary-foreground/20"
-            aria-label={t('search.goToFile.more')}
-          >
+          <Button type="button" variant="outline" size="icon-sm" aria-label={t('search.goToFile.more')}>
             <ChevronDown aria-hidden />
           </Button>
         </DropdownMenuTrigger>
@@ -86,6 +81,6 @@ export function GoToFileMenu({ path, line }: GoToFileMenuProps) {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+    </ButtonGroup>
   );
 }

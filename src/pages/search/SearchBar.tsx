@@ -1,21 +1,29 @@
 import { cn } from 'cn';
-import { AppWindow, Code, FileText, Folder, Plus, Search, X } from 'lucide-react';
-import type { KeyboardEvent, RefObject } from 'react';
+import { Folder, Plus, Search, X } from 'lucide-react';
+import { Fragment, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { type ContentOptions, SEARCH_MODES, type SearchMode } from '@/api/search.ts';
 import { Button } from '@/components/ui/button.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { Kbd } from '@/components/ui/kbd.tsx';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select.tsx';
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select.tsx';
 import { Toggle } from '@/components/ui/toggle.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
+import { MODE_ICONS } from './mode-icons.ts';
 import type { SearchRoot } from './useSearchRoots.ts';
 
-const MODE_ICONS: Readonly<Record<SearchMode, typeof Search>> = {
-  all: Search,
-  apps: AppWindow,
-  documents: FileText,
-  content: Code,
-};
+const MODE_GROUPS = [
+  { group: 'byName', modes: ['all', 'apps', 'documents'] },
+  { group: 'byContent', modes: ['content'] },
+] as const satisfies readonly { group: string; modes: readonly SearchMode[] }[];
 
 const OPTION_TOGGLES = [
   { option: 'isCaseSensitive', label: 'Aa' },
@@ -36,6 +44,9 @@ export type SearchBarProps = {
   onRootRemove: (path: string) => void;
   onRootAdd: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+  onInputClick: () => void;
+  onInputBlur: () => void;
+  suggestions: ReactNode;
 };
 
 export function SearchBar({
@@ -51,6 +62,9 @@ export function SearchBar({
   onRootRemove,
   onRootAdd,
   onKeyDown,
+  onInputClick,
+  onInputBlur,
+  suggestions,
 }: SearchBarProps) {
   const { t } = useTranslation();
   const isContent = mode === 'content';
@@ -72,6 +86,8 @@ export function SearchBar({
             value={text}
             onChange={(event) => onTextChange(event.target.value)}
             onKeyDown={onKeyDown}
+            onClick={onInputClick}
+            onBlur={onInputBlur}
             autoComplete="off"
             spellCheck={false}
             placeholder={t(isContent ? 'search.placeholder.content' : 'search.placeholder.names')}
@@ -79,22 +95,31 @@ export function SearchBar({
             className="pr-16 pl-8"
           />
           <Kbd className="absolute top-1/2 right-2 -translate-y-1/2">Ctrl K</Kbd>
+          {suggestions}
         </div>
         <Select value={mode} onValueChange={changeMode}>
-          <SelectTrigger aria-label={t('search.modes.label')} className="w-48 shrink-0">
+          <SelectTrigger aria-label={t('search.modes.label')} className="w-56 shrink-0">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {SEARCH_MODES.map((option) => {
-              const Icon = MODE_ICONS[option];
+            {MODE_GROUPS.map(({ group, modes }, index) => (
+              <Fragment key={group}>
+                {index > 0 && <SelectSeparator />}
+                <SelectGroup>
+                  <SelectLabel>{t(`search.modes.${group}`)}</SelectLabel>
+                  {modes.map((option) => {
+                    const Icon = MODE_ICONS[option];
 
-              return (
-                <SelectItem key={option} value={option}>
-                  <Icon aria-hidden />
-                  {t(`search.modes.${option}`)}
-                </SelectItem>
-              );
-            })}
+                    return (
+                      <SelectItem key={option} value={option}>
+                        <Icon aria-hidden />
+                        {t(`search.modes.${option}`)}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectGroup>
+              </Fragment>
+            ))}
           </SelectContent>
         </Select>
         <fieldset aria-label={t('search.options.label')} className="flex gap-1">

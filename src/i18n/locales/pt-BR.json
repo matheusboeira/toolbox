@@ -32,15 +32,17 @@
     "region": "Busca",
     "input": "Buscar",
     "placeholder": {
-      "content": "Buscar texto dentro do código…",
+      "content": "Buscar texto dentro dos arquivos…",
       "names": "Buscar pelo nome do arquivo…"
     },
     "modes": {
       "label": "O que buscar",
+      "byName": "Pelo nome",
+      "byContent": "Pelo conteúdo",
       "all": "Todos os arquivos",
       "apps": "Programas",
       "documents": "Documentos",
-      "content": "Dentro do código"
+      "content": "Conteúdo dos arquivos"
     },
     "options": {
       "label": "Opções de texto",
@@ -82,6 +84,11 @@
         "open": "ir para o arquivo",
         "search": "buscar"
       }
+    },
+    "recent": {
+      "searches": "Buscas recentes",
+      "clear": "Limpar",
+      "remove": "Remover {name}"
     },
     "preview": {
       "label": "Pré-visualização",
