@@ -63,7 +63,7 @@ export function ResultList({ search, rows, selected, hasQuery, onSelect, onOpen 
           <div className="h-full w-1/3 animate-progress bg-primary motion-reduce:w-full motion-reduce:animate-none" />
         </div>
       )}
-      <header className="flex items-center gap-2 border-b px-4 py-2.5 text-muted-foreground text-xs">
+      <header className="flex min-w-0 items-center gap-2 whitespace-nowrap border-b px-4 py-2.5 text-muted-foreground text-xs">
         <SummaryLine search={search} />
       </header>
       {rows.length === 0 ? (
@@ -95,11 +95,17 @@ function SummaryLine({ search }: { search: SearchState }) {
 
   return (
     <>
-      <span className="font-medium text-foreground tabular-nums">{files.length}</span>
-      <span>{t('search.results.files', { count: files.length })}</span>
-      {hits > 0 && <span className="tabular-nums">{t('search.results.matches', { count: hits })}</span>}
-      {summary?.isTruncated && <span className="text-warning">{t('search.results.truncated')}</span>}
-      <span className="ml-auto font-mono tabular-nums">
+      <span className="shrink-0 font-medium text-foreground tabular-nums">{files.length}</span>
+      <span className="shrink-0">{t('search.results.files', { count: files.length })}</span>
+      {hits > 0 && (
+        <span className="min-w-0 truncate tabular-nums">{t('search.results.matches', { count: hits })}</span>
+      )}
+      {summary?.isTruncated && (
+        <span className="min-w-0 truncate text-warning" title={t('search.results.truncatedHint')}>
+          {t('search.results.truncated', { count: files.length })}
+        </span>
+      )}
+      <span className="ml-auto shrink-0 pl-2 font-mono tabular-nums">
         {isSearching
           ? t('search.results.searching')
           : summary && t('search.results.elapsed', { milliseconds: summary.elapsedMs })}

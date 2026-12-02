@@ -78,7 +78,8 @@
         "one": "· {count} ocorrência",
         "other": "· {count} ocorrências"
       },
-      "truncated": "· só os primeiros resultados, refine a busca",
+      "truncated": "· limite de {count}",
+      "truncatedHint": "Só os primeiros resultados aparecem. Refine a busca para ver os outros.",
       "searching": "buscando…",
       "elapsed": "{milliseconds} ms",
       "empty": {

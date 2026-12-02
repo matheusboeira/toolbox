@@ -1,4 +1,4 @@
-export const DEFAULT_SPLIT = 0.3;
+export const DEFAULT_SPLIT = 0.35;
 
 export const MIN_SPLIT = 0.25;
 
