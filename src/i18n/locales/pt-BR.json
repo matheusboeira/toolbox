@@ -301,6 +301,11 @@
       "includePlaceholder": "ex.: *.tsx, src/components",
       "exclude": "Arquivos a excluir",
       "excludePlaceholder": "ex.: *.test.ts, **/mocks",
+      "scopeChip": {
+        "include": "só {globs}",
+        "exclude": "sem {globs}",
+        "clear": "Pesquisar em todos os arquivos"
+      },
       "summary": {
         "zero": "Nenhum resultado",
         "one": "{count} resultado em {files} arquivo",
