@@ -9,15 +9,16 @@ export type GeneratedSpan = { line: number; start: number; end: number };
 
 /**
  * `span` is where the line's code sits now in the generated script. `compiledText` is the line the script was
- * built from, `savedText` the line on disk, which a save moves forward.
+ * built from, `savedText` the line on disk, which a save moves forward, `text` the line as edited.
  */
 export type LineEdit = {
   sourceUrl: string;
   line: number;
-  scriptId: string;
+  scriptUrl: string;
   span: GeneratedSpan;
   compiledText: string;
   savedText: string;
+  text: string;
 };
 
 /**
@@ -75,6 +76,20 @@ export function replaceSpan(generated: string, span: GeneratedSpan, text: string
   lines[span.line] = `${line.slice(0, span.start)}${inserted}${line.slice(span.end)}`;
 
   return { generated: lines.join('\n'), span: { ...span, end: span.start + inserted.length } };
+}
+
+/**
+ * A reload brings the sources back as built, so the edits its scripts were served with are written over them.
+ */
+export function withEditedLines(sources: ReadonlyMap<string, Source>, lineEdits: Iterable<LineEdit>) {
+  const next = new Map(sources);
+
+  for (const lineEdit of lineEdits) {
+    const source = next.get(lineEdit.sourceUrl);
+    if (source !== undefined)
+      next.set(source.url, { ...source, lines: source.lines.with(lineEdit.line, lineEdit.text) });
+  }
+  return next;
 }
 
 export function unsavedChanges(lineEdits: Iterable<LineEdit>, source: Source): LineChange[] {

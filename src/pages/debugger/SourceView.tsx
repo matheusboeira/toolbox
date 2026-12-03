@@ -14,6 +14,7 @@ import { useSyntaxColors } from '../search/useSyntaxColors.ts';
 import { type Word, wordAt, wordSpan } from './definitions.ts';
 import { LineEditor } from './LineEditor.tsx';
 import type { LineEdit } from './line-edit.ts';
+import { toastWithReload } from './reload-toast.ts';
 import { SourceActions } from './SourceActions.tsx';
 import { type Breakpoint, breakpointKey, isBreakpointOn, pathOf, type Source } from './scripts.ts';
 import { columnAt, useValueHover, type ValueSource } from './useValueHover.ts';
@@ -43,6 +44,7 @@ export type LineEditing = {
   editLine: (sourceUrl: string, line: number, text: string) => Promise<void>;
   markSaved: (sourceUrl: string) => void;
   restoreFile: (sourceUrl: string) => Promise<void>;
+  reloadPage: () => Promise<void>;
   origin: string | undefined;
 };
 
@@ -149,7 +151,10 @@ function CodeLines({
       .editLine(source.url, line, text)
       .then(() => {
         setEditingLine(undefined);
-        toast.success(t(isRestoring ? 'debugger.lineEdit.restored' : 'debugger.lineEdit.edited'));
+        toastWithReload(
+          t(isRestoring ? 'debugger.lineEdit.restored' : 'debugger.lineEdit.edited'),
+          lineEditing.reloadPage,
+        );
       })
       .catch((error: unknown) =>
         toast.error(t('debugger.lineEdit.failed'), {

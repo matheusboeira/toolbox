@@ -136,6 +136,7 @@ export default function DebuggerPage() {
                 markSaved: debug.markSaved,
                 restoreFile: debug.restoreFile,
                 restoreFile: debug.restoreFile,
+                reloadPage: debug.reloadPage,
                 origin: debug.tabOrigin,
               }}
             />

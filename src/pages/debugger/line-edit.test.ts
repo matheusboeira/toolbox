@@ -65,10 +65,11 @@ describe('unsavedChanges', () => {
   const edit = (line: number, savedText: string, sourceUrl = 'app.ts') => ({
     sourceUrl,
     line,
-    scriptId: '1',
+    scriptUrl: 'app.js',
     span: { line: 0, start: 0, end: 1 },
     compiledText: savedText,
     savedText,
+    text: savedText,
   });
 
   it('lists the lines of this file that differ from the disk', () => {

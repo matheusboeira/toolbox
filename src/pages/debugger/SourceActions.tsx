@@ -6,6 +6,7 @@ import { Toggle } from '@/components/ui/toggle.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { unsavedChanges } from './line-edit.ts';
 import { folderName, projectPath } from './project-folder.ts';
+import { toastWithReload } from './reload-toast.ts';
 import type { LineEditing } from './SourceView.tsx';
 import type { Source } from './scripts.ts';
 import { useProjectFolder } from './useProjectFolder.ts';
@@ -39,7 +40,7 @@ export function SourceActions({ source, lineEditing, isEditing, onToggleEditing 
   function restoreAll() {
     lineEditing
       .restoreFile(source.url)
-      .then(() => toast.success(t('debugger.lineEdit.restoredAll')))
+      .then(() => toastWithReload(t('debugger.lineEdit.restoredAll'), lineEditing.reloadPage))
       .catch((error: unknown) =>
         toast.error(t('debugger.lineEdit.failed'), {
           description: error instanceof Error ? error.message : String(error),

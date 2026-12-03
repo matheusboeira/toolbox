@@ -21,7 +21,15 @@ import {
   SET_PROPERTY,
   type VariableOwner,
 } from './edit-value.ts';
-import { type GeneratedSpan, generatedSpan, isVerbatim, type LineEdit, replaceSpan, spanText } from './line-edit.ts';
+import {
+  type GeneratedSpan,
+  generatedSpan,
+  isVerbatim,
+  type LineEdit,
+  replaceSpan,
+  spanText,
+  withEditedLines,
+} from './line-edit.ts';
 import { localTab, originOf } from './local-tab.ts';
 import type { CallFrame, EvaluateResult, Paused, PropertyDescriptor, ScriptParsed, TargetInfo } from './protocol.ts';
 import {
@@ -42,6 +50,7 @@ import {
 import { inlineSourceMap, parseSourceMap, resolveSource } from './source-map.ts';
 import { type PauseReason, pauseReasonOf, type StepStart, shouldStepAgain } from './stepping.ts';
 import { useNetwork } from './useNetwork.ts';
+import { useScriptOverrides } from './useScriptOverrides.ts';
 
 const SOURCES_FLUSH_MILLISECONDS = 150;
 
@@ -71,8 +80,6 @@ type Evaluated = { result: RemoteValue; exceptionDetails?: ExceptionDetails };
 
 type Session = { client: CdpClient; sessionId: string | undefined };
 
-type ScriptEdit = { status?: string; exceptionDetails?: ExceptionDetails };
-
 export function useDebugger() {
   const [status, setStatus] = useState<Status>('disconnected');
   const [tabs, setTabs] = useState<Tab[]>([]);
@@ -85,6 +92,7 @@ export function useDebugger() {
   const [pauseReason, setPauseReason] = useState<PauseReason>('pause');
   const [scopes, setScopes] = useState<ScopeVariables[]>([]);
   const [lineEdits, setLineEdits] = useState<ReadonlyMap<string, LineEdit>>(new Map());
+  const lineEditsRef = useRef(lineEdits);
   const session = useRef<Session>(undefined);
   const scripts = useRef(new Map<string, LoadedScript>());
   const pendingSources = useRef(new Map<string, Source>());
@@ -96,6 +104,10 @@ export function useDebugger() {
   const frame = frames?.[frameIndex];
 
   useEffect(() => () => void disconnectBrowser().catch(showFailure), []);
+
+  useEffect(() => {
+    lineEditsRef.current = lineEdits;
+  }, [lineEdits]);
 
   useEffect(() => {
     let isCurrent = true;
@@ -153,6 +165,7 @@ export function useDebugger() {
 
   const call = (method: string, params: object = {}): Promise<unknown> => callOn(session.current, method, params);
   const network = useNetwork(call);
+  const overrides = useScriptOverrides(call);
 
   async function connect(browser: Browser, profile: Profile) {
     const client = createCdpClient(sendToBrowser, handleEvent);
@@ -194,6 +207,7 @@ export function useDebugger() {
     setPlacedIds(new Map());
     setFrames(undefined);
     generatedTexts.current = new Map();
+    overrides.clear();
     setLineEdits(new Map());
   }
 
@@ -242,6 +256,8 @@ export function useDebugger() {
       'Debugger.scriptParsed': (params: ScriptParsed) => void loadScript(params).catch(showFailure),
       'Debugger.paused': paused,
       'Debugger.resumed': () => setFrames(undefined),
+      'Fetch.requestPaused': (params: Parameters<typeof overrides.serve>[0]) =>
+        void overrides.serve(params).catch(showFailure),
     };
 
     handlers[event.method]?.(event.params as never);
@@ -285,8 +301,13 @@ export function useDebugger() {
 
       flushTimer.current = undefined;
       pendingSources.current = new Map();
-      setSources((current) => new Map([...current, ...batch]));
-      setLineEdits((current) => new Map([...current].filter(([, lineEdit]) => !batch.has(lineEdit.sourceUrl))));
+      const isKept = (lineEdit: LineEdit) => !batch.has(lineEdit.sourceUrl) || overrides.has(lineEdit.scriptUrl);
+      const served = [...lineEditsRef.current.values()].filter(
+        (lineEdit) => batch.has(lineEdit.sourceUrl) && isKept(lineEdit),
+      );
+
+      setSources((current) => withEditedLines(new Map([...current, ...batch]), served));
+      setLineEdits((current) => new Map([...current].filter(([, lineEdit]) => isKept(lineEdit))));
     }, SOURCES_FLUSH_MILLISECONDS);
   }
 
@@ -446,21 +467,10 @@ export function useDebugger() {
     return scriptSource;
   }
 
-  async function replaceScript(scriptId: string, scriptSource: string) {
-    const edited = (await call('Debugger.setScriptSource', {
-      scriptId,
-      scriptSource,
-      allowTopFrameEditing: true,
-    })) as ScriptEdit;
-
-    if (edited.exceptionDetails !== undefined) throw new Error(exceptionMessage(edited.exceptionDetails));
-    if (edited.status !== undefined && edited.status !== 'Ok') throw new Error(edited.status);
-    generatedTexts.current.set(scriptId, scriptSource);
-  }
-
   /**
    * shortcut: other code on the same generated line keeps its old columns, so its breakpoints may land off;
-   * shift the mappings after an edit if that turns up.
+   * shift the mappings after an edit if that turns up. Nothing checks the edited script parses until the reload
+   * runs it; compile it first if broken edits turn out common.
    */
   async function editLine(sourceUrl: string, line: number, text: string) {
     const source = sources.get(sourceUrl);
@@ -473,16 +483,18 @@ export function useDebugger() {
     if (span === undefined) throw new Error(t('debugger.lineEdit.notVerbatim'));
 
     const replaced = replaceSpan(generated, span, text);
-    await replaceScript(script.scriptId, replaced.generated);
+    await overrides.set(script.url, replaced.generated);
+    generatedTexts.current.set(script.scriptId, replaced.generated);
 
     const compiledText = previous?.compiledText ?? source.lines[line] ?? '';
     const lineEdit = {
       sourceUrl,
       line,
-      scriptId: script.scriptId,
+      scriptUrl: script.url,
       span: replaced.span,
       compiledText,
       savedText: previous?.savedText ?? compiledText,
+      text,
     };
     setLineEdits((current) => withLineEdit(current, lineEdit, text));
     setSources((current) => withLine(current, sourceUrl, line, text));
@@ -497,7 +509,24 @@ export function useDebugger() {
     }
   }
 
+  /**
+   * The disk now has the edits, so the dev server serves them itself, along with any other change made since.
+   */
+  /**
+   * One line at a time: each edit starts from the script the previous one left.
+   */
+  async function restoreFile(sourceUrl: string) {
+    for (const lineEdit of lineEdits.values()) {
+      if (lineEdit.sourceUrl === sourceUrl) await editLine(sourceUrl, lineEdit.line, lineEdit.compiledText);
+    }
+  }
+
   function markSaved(sourceUrl: string) {
+    const scriptUrls = [...lineEdits.values()].flatMap((lineEdit) =>
+      lineEdit.sourceUrl === sourceUrl ? [lineEdit.scriptUrl] : [],
+    );
+
+    overrides.remove(scriptUrls).catch(showFailure);
     setLineEdits(
       (current) =>
         new Map(
@@ -549,6 +578,11 @@ export function useDebugger() {
     editLine,
     markSaved,
     restoreFile,
+    restoreFile,
+    reloadPage: async () => {
+      if (frames !== undefined) await call('Debugger.resume');
+      await call('Page.reload');
+    },
     tabOrigin: originOf(tabs.find((tab) => tab.targetId === tabId)?.url ?? ''),
     evaluate,
     pause: () => {
