@@ -1,13 +1,14 @@
-use std::ffi::OsString;
+use std::ffi::{OsString, c_void};
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{self, BufRead, BufReader, ErrorKind, PipeReader, PipeWriter, Write};
 use std::net::{SocketAddr, TcpStream};
+use std::os::windows::io::{AsRawHandle, RawHandle};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tungstenite::{Message, WebSocket};
@@ -15,14 +16,19 @@ use tungstenite::{Message, WebSocket};
 /// How long a read waits before the loop looks for messages to send.
 const READ_WAIT: Duration = Duration::from_millis(20);
 
-/// A browser that has not written its port by then is taken as failed to start.
-const LAUNCH_WAIT: Duration = Duration::from_secs(20);
-
-const LAUNCH_POLL: Duration = Duration::from_millis(100);
-
 const RUNNING_CHECK_WAIT: Duration = Duration::from_millis(300);
 
 const PORT_FILE: &str = "DevToolsActivePort";
+
+/// Ends each message on the browser's pipe, in both directions.
+const PIPE_MESSAGE_END: u8 = 0;
+
+const HANDLE_FLAG_INHERIT: u32 = 1;
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn SetHandleInformation(handle: *mut c_void, mask: u32, flags: u32) -> i32;
+}
 
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -139,34 +145,86 @@ fn parse_port_file(text: &str) -> Option<(u16, String)> {
     path.starts_with('/').then(|| (port, path.to_owned()))
 }
 
-/// Starts the browser on its own profile unless it is already running there, and waits until it can be
-/// connected to. Port 0 lets the browser pick a free port, which it writes to the port file.
+/// How the app talks to a browser: the socket of one with remote debugging on, or the pipe of one it started.
+pub enum BrowserLink {
+    Socket(Box<WebSocket<TcpStream>>),
+    Pipe(BrowserPipe),
+}
+
+/// The app's ends of the pipes a browser started with `--remote-debugging-pipe` talks over. The browser quits
+/// when they close, so no other program can reach this connection.
+#[derive(Debug)]
+pub struct BrowserPipe {
+    to_browser: PipeWriter,
+    from_browser: PipeReader,
+}
+
+/// The dedicated profile is started on a pipe unless a browser already runs on it, which is reached by its port.
+pub fn open_link(
+    browser: Browser,
+    profile: Profile,
+    user_data: &Path,
+    url: Option<&str>,
+) -> Result<BrowserLink, String> {
+    if matches!(profile, Profile::Dedicated) && !is_running(user_data) {
+        return launch(browser, user_data, url, &InstallFolders::from_environment())
+            .map(BrowserLink::Pipe);
+    }
+
+    let (port, path) = socket_address(user_data)?;
+    connect(port, &path).map(|socket| BrowserLink::Socket(Box::new(socket)))
+}
+
+/// Starts the browser on its own profile, talking over a pipe instead of a port: security tools that cut
+/// programs off the DevTools port on the loopback, as some companies' do, never see a pipe.
 pub fn launch(
     browser: Browser,
     user_data: &Path,
     url: Option<&str>,
     folders: &InstallFolders,
-) -> Result<(), String> {
-    if is_running(user_data) {
-        return Ok(());
-    }
-
-    let _ = fs::remove_file(user_data.join(PORT_FILE));
+) -> Result<BrowserPipe, String> {
     let executable = browser
         .executable_candidates(folders)
         .into_iter()
         .find(|candidate| candidate.is_file())
         .ok_or_else(|| "browser-not-found".to_owned())?;
+    let launch_failed = |_| "launch-failed".to_owned();
+    let (browser_reads, to_browser) = io::pipe().map_err(launch_failed)?;
+    let (from_browser, browser_writes) = io::pipe().map_err(launch_failed)?;
+    let browser_ends = [
+        browser_reads.as_raw_handle(),
+        browser_writes.as_raw_handle(),
+    ];
 
+    browser_ends.into_iter().try_for_each(make_inheritable)?;
     Command::new(executable)
-        .args(launch_arguments(user_data, url))
+        .args(launch_arguments(
+            user_data,
+            url,
+            browser_ends.map(|handle| handle as usize),
+        ))
         .spawn()
-        .map_err(|_| "launch-failed".to_owned())?;
-    wait_for_port_file(user_data)
+        .map_err(launch_failed)?;
+    Ok(BrowserPipe {
+        to_browser,
+        from_browser,
+    })
+}
+
+/// shortcut: a program another thread starts in the same instant also inherits the handle, which would keep the
+/// browser open after the app lets go of it, switch to a `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` if that turns up.
+fn make_inheritable(handle: RawHandle) -> Result<(), String> {
+    // SAFETY: `handle` belongs to a pipe end that lives until the browser is started.
+    let is_set =
+        unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) } != 0;
+
+    is_set
+        .then_some(())
+        .ok_or_else(|| "launch-failed".to_owned())
 }
 
 /// A port file left by a browser that crashed names a port nothing listens on.
-fn is_running(user_data: &Path) -> bool {
+pub fn is_running(user_data: &Path) -> bool {
     socket_address(user_data).is_ok_and(|(port, _)| {
         TcpStream::connect_timeout(
             &SocketAddr::from(([127, 0, 0, 1], port)),
@@ -176,30 +234,27 @@ fn is_running(user_data: &Path) -> bool {
     })
 }
 
-fn launch_arguments(user_data: &Path, url: Option<&str>) -> Vec<OsString> {
+/// `pipe_handles` are the browser's read and write ends, as numbers.
+fn launch_arguments(
+    user_data: &Path,
+    url: Option<&str>,
+    pipe_handles: [usize; 2],
+) -> Vec<OsString> {
     let mut user_data_argument = OsString::from("--user-data-dir=");
     user_data_argument.push(user_data);
+    let [read_handle, write_handle] = pipe_handles;
 
     let mut arguments = vec![
-        OsString::from("--remote-debugging-port=0"),
+        OsString::from("--remote-debugging-pipe"),
+        OsString::from(format!(
+            "--remote-debugging-io-pipes={read_handle},{write_handle}"
+        )),
         user_data_argument,
         OsString::from("--no-first-run"),
         OsString::from("--no-default-browser-check"),
     ];
     arguments.extend(url.map(OsString::from));
     arguments
-}
-
-fn wait_for_port_file(user_data: &Path) -> Result<(), String> {
-    let deadline = Instant::now() + LAUNCH_WAIT;
-
-    while Instant::now() < deadline {
-        if socket_address(user_data).is_ok() {
-            return Ok(());
-        }
-        thread::sleep(LAUNCH_POLL);
-    }
-    Err("launch-timeout".to_owned())
 }
 
 /// Blocks until the browser accepts, which waits for the user to allow the connection.
@@ -216,12 +271,17 @@ pub fn connect(port: u16, path: &str) -> Result<WebSocket<TcpStream>, String> {
     Ok(socket)
 }
 
-/// Runs until the socket closes or every sender of `outgoing` is dropped.
-pub fn pump(
-    socket: &mut WebSocket<TcpStream>,
-    outgoing: &Receiver<String>,
-    emit: &dyn Fn(DebugEvent),
-) {
+impl BrowserLink {
+    /// Runs until the browser closes the connection or every sender of `outgoing` is dropped.
+    pub fn pump(self, outgoing: Receiver<String>, emit: &dyn Fn(DebugEvent)) {
+        match self {
+            BrowserLink::Socket(mut socket) => pump(&mut socket, &outgoing, emit),
+            BrowserLink::Pipe(pipe) => pump_pipe(pipe, outgoing, emit),
+        }
+    }
+}
+
+fn pump(socket: &mut WebSocket<TcpStream>, outgoing: &Receiver<String>, emit: &dyn Fn(DebugEvent)) {
     while send_waiting(socket, outgoing) {
         match socket.read() {
             Ok(Message::Text(text)) => emit(DebugEvent::Message {
@@ -232,6 +292,47 @@ pub fn pump(
                 if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
             Err(_) => break,
         }
+    }
+
+    emit(DebugEvent::Closed);
+}
+
+/// Dropping every sender of `outgoing` closes the pipe to the browser, which then quits and closes the other.
+fn pump_pipe(pipe: BrowserPipe, outgoing: Receiver<String>, emit: &dyn Fn(DebugEvent)) {
+    let BrowserPipe {
+        mut to_browser,
+        from_browser,
+    } = pipe;
+
+    thread::scope(|scope| {
+        scope.spawn(move || {
+            for text in outgoing {
+                let mut message = text.into_bytes();
+                message.push(PIPE_MESSAGE_END);
+                if to_browser.write_all(&message).is_err() {
+                    break;
+                }
+            }
+        });
+        read_pipe(from_browser, emit);
+    });
+}
+
+fn read_pipe(from_browser: PipeReader, emit: &dyn Fn(DebugEvent)) {
+    let mut reader = BufReader::new(from_browser);
+    let mut message = Vec::new();
+
+    while reader
+        .read_until(PIPE_MESSAGE_END, &mut message)
+        .is_ok_and(|count| count > 0)
+    {
+        if message.last() == Some(&PIPE_MESSAGE_END) {
+            message.pop();
+        }
+        emit(DebugEvent::Message {
+            text: String::from_utf8_lossy(&message).into_owned(),
+        });
+        message.clear();
     }
 
     emit(DebugEvent::Closed);
@@ -295,13 +396,14 @@ mod tests {
     }
 
     #[test]
-    fn starts_the_browser_on_its_own_profile_with_a_free_port() {
+    fn starts_the_browser_on_its_own_profile_talking_over_a_pipe() {
         let user_data = Path::new(r"C:\Data\browser-profiles\edge");
 
         assert_eq!(
-            launch_arguments(user_data, Some("http://localhost:4200")),
+            launch_arguments(user_data, Some("http://localhost:4200"), [176, 188]),
             [
-                "--remote-debugging-port=0",
+                "--remote-debugging-pipe",
+                "--remote-debugging-io-pipes=176,188",
                 r"--user-data-dir=C:\Data\browser-profiles\edge",
                 "--no-first-run",
                 "--no-default-browser-check",
@@ -384,5 +486,43 @@ mod tests {
         echo.join().unwrap();
 
         assert_eq!(received.into_inner().unwrap(), ["one", "two"]);
+    }
+
+    #[test]
+    fn relays_pipe_messages_both_ways_and_closes_when_dropped() {
+        let (browser_reads, to_browser) = io::pipe().unwrap();
+        let (from_browser, mut browser_writes) = io::pipe().unwrap();
+        let echo = thread::spawn(move || {
+            let mut reader = BufReader::new(browser_reads);
+            let mut message = Vec::new();
+
+            while reader.read_until(PIPE_MESSAGE_END, &mut message).unwrap() > 0 {
+                browser_writes.write_all(&message).unwrap();
+                message.clear();
+            }
+        });
+        let (outgoing, receiver) = channel();
+        let events = Mutex::new(Vec::new());
+        let emit = |event: DebugEvent| {
+            events.lock().unwrap().push(match event {
+                DebugEvent::Message { text } => text,
+                DebugEvent::Closed => "closed".to_owned(),
+            });
+        };
+
+        outgoing.send(r#"{"id":1}"#.to_owned()).unwrap();
+        outgoing.send(r#"{"id":2}"#.to_owned()).unwrap();
+        drop(outgoing);
+        let pipe = BrowserPipe {
+            to_browser,
+            from_browser,
+        };
+        BrowserLink::Pipe(pipe).pump(receiver, &emit);
+        echo.join().unwrap();
+
+        assert_eq!(
+            events.into_inner().unwrap(),
+            [r#"{"id":1}"#, r#"{"id":2}"#, "closed"]
+        );
     }
 }

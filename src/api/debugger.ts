@@ -11,21 +11,17 @@ export const PROFILES = ['dedicated', 'main'] as const;
 export type BrowserEvent = { type: 'message'; text: string } | { type: 'closed' };
 
 /**
- * Resolves once the browser accepted the connection, which waits for the user to allow it there.
+ * Resolves once the browser accepted the connection, which waits for the user to allow it there. A `dedicated`
+ * browser the app starts opens `url`, and quits when the connection closes.
  */
 export function connectBrowser(
   browser: Browser,
   profile: Profile,
+  url: string | undefined,
   onEvent: (event: BrowserEvent) => void,
 ): Promise<void> {
-  return invoke('debugger_connect', { browser, profile, onEvent: new Channel<BrowserEvent>(onEvent) });
+  return invoke('debugger_connect', { browser, profile, url, onEvent: new Channel<BrowserEvent>(onEvent) });
 }
-
-/**
- * Resolves once the browser on the app's own profile is running and can be connected to; `url` opens with it.
- */
-export const launchBrowser = (browser: Browser, url: string | undefined): Promise<void> =>
-  invoke('debugger_launch', { browser, url });
 
 export const sendToBrowser = (text: string): Promise<void> => invoke('debugger_send', { text });
 
