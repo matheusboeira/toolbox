@@ -8,6 +8,7 @@ import { useTranslation } from '@/i18n/useTranslation.ts';
 import { PageEdits } from './PageEdits.tsx';
 import { PanelToggles, type PanelTogglesProps } from './PanelToggles.tsx';
 import { RunControls } from './RunControls.tsx';
+import { ShortcutsHelp } from './ShortcutsHelp.tsx';
 import { TargetMenu } from './TargetMenu.tsx';
 import type { DebuggerState } from './useDebugger.ts';
 
@@ -39,6 +40,9 @@ export function DebugToolbar({ browser, onBrowserChange, debug, onRevealPaused, 
           <PanelToggles {...panels} />
         </>
       )}
+      <div className="ml-auto">
+        <ShortcutsHelp />
+      </div>
     </section>
   );
 }

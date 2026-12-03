@@ -212,6 +212,38 @@
       "line": "Linha {line}",
       "resize": "Mudar a altura dos breakpoints"
     },
+    "shortcuts": {
+      "title": "Atalhos",
+      "groups": {
+        "run": "Execução",
+        "navigate": "Navegar",
+        "edit": "Editar",
+        "network": "Rede"
+      },
+      "actions": {
+        "resume": "Continuar",
+        "stepOver": "Próxima linha",
+        "stepInto": "Entrar na função",
+        "stepOut": "Sair da função",
+        "filterFiles": "Filtrar arquivos",
+        "searchCode": "Pesquisar no código",
+        "goToDefinition": "Ir para a definição",
+        "back": "Voltar",
+        "forward": "Avançar",
+        "pinTab": "Fixar a aba (na aba)",
+        "closeTab": "Fechar a aba",
+        "editLine": "Editar a linha (no código)",
+        "lineMenu": "Menu da linha",
+        "applyEdit": "Aplicar a edição",
+        "cancelEdit": "Cancelar a edição",
+        "neighborRequest": "Requisição anterior ou próxima"
+      },
+      "mouse": {
+        "click": "clique",
+        "doubleClick": "duplo clique",
+        "rightClick": "botão direito"
+      }
+    },
     "watch": {
       "title": "Inspecionar",
       "add": "Adicionar expressão",
