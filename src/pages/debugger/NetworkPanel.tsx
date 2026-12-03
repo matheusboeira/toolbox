@@ -2,12 +2,13 @@ import { cn } from 'cn';
 import { useEffect, useId, useRef, useState } from 'react';
 import { VList, type VListHandle } from 'virtua';
 import { Button } from '@/components/ui/button.tsx';
-import { ButtonGroup } from '@/components/ui/button-group.tsx';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
+import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { formatBytes } from '@/lib/format.ts';
 import { CopyContextMenu } from './CopyMenu.tsx';
+import { FilterMenu } from './FilterMenu.tsx';
 import { type Neighbors, NetworkDetail } from './NetworkDetail.tsx';
 import {
   durationMilliseconds,
@@ -61,26 +62,15 @@ export function NetworkPanel({ network, isPaused }: NetworkPanelProps) {
           spellCheck={false}
           className={PANEL_FIELD}
         />
-        <ButtonGroup aria-label={t('debugger.network.types')}>
-          <Button
-            type="button"
-            size="sm"
-            variant={isEveryTypeShown ? 'outline' : 'secondary'}
-            aria-pressed={!isEveryTypeShown}
-            onClick={() => setIsEveryTypeShown(false)}
+        <FilterMenu label={t('debugger.network.types')} isNarrowed={!isEveryTypeShown}>
+          <DropdownMenuRadioGroup
+            value={isEveryTypeShown ? 'every' : 'fetch'}
+            onValueChange={(value) => setIsEveryTypeShown(value === 'every')}
           >
-            {t('debugger.network.fetchOnly')}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={isEveryTypeShown ? 'secondary' : 'outline'}
-            aria-pressed={isEveryTypeShown}
-            onClick={() => setIsEveryTypeShown(true)}
-          >
-            {t('debugger.network.everyType')}
-          </Button>
-        </ButtonGroup>
+            <DropdownMenuRadioItem value="fetch">{t('debugger.network.fetchOnly')}</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="every">{t('debugger.network.everyType')}</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </FilterMenu>
       </div>
       <RequestList network={network} requests={shown} hasAny={network.requests.size > 0} onOpen={setOpenId} />
       <footer className={PANEL_FOOTER}>

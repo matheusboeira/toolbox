@@ -3,10 +3,11 @@ import { ChevronLeft, ChevronRight, CircleX, Info, TriangleAlert } from 'lucide-
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { VList, type VListHandle } from 'virtua';
 import { Button } from '@/components/ui/button.tsx';
-import { ButtonGroup } from '@/components/ui/button-group.tsx';
+import { DropdownMenuCheckboxItem } from '@/components/ui/dropdown-menu.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { type LogEntry, type LogLevel, type LogPlace, shownEntries } from './console-entries.ts';
+import { FilterMenu } from './FilterMenu.tsx';
 import { requestName } from './network-requests.ts';
 import { PANEL_FIELD, PANEL_FOOTER } from './panel-classes.ts';
 import type { DebuggerState } from './useDebugger.ts';
@@ -71,20 +72,22 @@ export function ConsolePanel({ logs, onOpen }: ConsolePanelProps) {
           spellCheck={false}
           className={PANEL_FIELD}
         />
-        <ButtonGroup aria-label={t('debugger.console.levels')}>
+        <FilterMenu
+          label={t('debugger.console.levels')}
+          isNarrowed={groups.size < LEVEL_GROUP_NAMES.length}
+          count={groups.size}
+        >
           {LEVEL_GROUP_NAMES.map((group) => (
-            <Button
+            <DropdownMenuCheckboxItem
               key={group}
-              type="button"
-              size="sm"
-              variant={groups.has(group) ? 'secondary' : 'outline'}
-              aria-pressed={groups.has(group)}
-              onClick={() => toggle(group)}
+              checked={groups.has(group)}
+              onCheckedChange={() => toggle(group)}
+              onSelect={(event) => event.preventDefault()}
             >
               {t(`debugger.console.${group}`)}
-            </Button>
+            </DropdownMenuCheckboxItem>
           ))}
-        </ButtonGroup>
+        </FilterMenu>
       </div>
       <EntryList logs={logs} entries={shown} hasAny={logs.entries.length > 0} onOpen={onOpen} />
       <CommandLine logs={logs} />
