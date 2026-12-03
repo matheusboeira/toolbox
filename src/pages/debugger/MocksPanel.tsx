@@ -97,7 +97,7 @@ function RuleRow({ rule, mocks }: RuleRowProps) {
   const switchLabel = t(rule.isOn ? 'debugger.mocks.turnOff' : 'debugger.mocks.turnOn');
 
   return (
-    <div className="grid grid-cols-[auto_2.75rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-1.5 hover:bg-accent">
+    <div className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-1.5 hover:bg-accent">
       <Switch
         size="sm"
         checked={rule.isOn}
@@ -115,7 +115,7 @@ function RuleRow({ rule, mocks }: RuleRowProps) {
         <span className="truncate font-medium font-mono">{rule.urlPart || t('debugger.mocks.untitled')}</span>
         <span className={cn('font-mono tabular-nums', isError && 'text-destructive')}>{rule.status}</span>
       </button>
-      <span className="col-span-3 col-start-2 flex gap-2.5 text-muted-foreground tabular-nums">
+      <span className="col-span-3 col-start-2 flex gap-2 text-muted-foreground tabular-nums">
         <RuleHits rule={rule} count={mocks.hits[rule.id] ?? 0} />
         <RuleDetail rule={rule} scriptError={mocks.scriptErrors.get(rule.id)} />
       </span>
