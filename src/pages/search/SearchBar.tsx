@@ -139,7 +139,7 @@ export function SearchBar({
                 disabled={!isContent}
                 pressed={options[option]}
                 onPressedChange={(isPressed) => onOptionsChange({ ...options, [option]: isPressed })}
-                className="h-6 min-w-6 px-1.5 font-mono text-xs data-[state=on]:bg-primary/15 data-[state=on]:text-primary"
+                className="h-6 min-w-6 px-1.5 font-mono text-xs data-[state=on]:bg-primary/20 data-[state=on]:text-primary-ink"
               >
                 {label}
               </Toggle>

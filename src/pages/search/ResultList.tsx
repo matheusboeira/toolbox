@@ -35,7 +35,7 @@ export function ResultList({ search, rows, selected, onSelect, onOpen }: ResultL
       )}
     >
       {search.isSearching && (
-        <div aria-hidden className="absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-primary/15">
+        <div aria-hidden className="absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-primary/20">
           <div className="h-full w-1/3 animate-progress bg-primary motion-reduce:w-full motion-reduce:animate-none" />
         </div>
       )}
@@ -110,7 +110,7 @@ function ResultRowView({ file, row, isSelected, onSelect, onOpen }: ResultRowVie
   const hit = row.hitIndex === undefined ? undefined : file.hits[row.hitIndex];
   const className = cn(
     'flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-md text-left hover:bg-accent',
-    isSelected && 'bg-primary/12 hover:bg-primary/12',
+    isSelected && 'bg-selected hover:bg-selected',
   );
 
   if (hit !== undefined) {

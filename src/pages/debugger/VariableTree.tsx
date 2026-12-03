@@ -87,7 +87,7 @@ function VariableItem({ variable, owner, actions }: VariableItemProps) {
               objectId === undefined && 'invisible',
             )}
           />
-          <span className="text-primary">{variable.name}</span>
+          <span className="text-primary-ink">{variable.name}</span>
         </button>
         {isEditing ? (
           <ValueEditor

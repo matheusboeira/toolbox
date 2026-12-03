@@ -73,7 +73,7 @@ function SourceTab({ tab, isCurrent, isUnsaved, files }: SourceTabProps) {
     <div
       className={cn(
         'group flex max-w-56 shrink-0 items-center gap-1 border-r pr-1 text-xs',
-        isCurrent ? 'bg-background text-foreground' : 'text-muted-foreground hover:bg-muted/50',
+        isCurrent ? 'bg-background text-foreground' : 'text-muted-foreground hover:bg-accent',
       )}
       title={path}
     >
@@ -92,7 +92,7 @@ function SourceTab({ tab, isCurrent, isUnsaved, files }: SourceTabProps) {
       >
         {name}
       </button>
-      {isUnsaved && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-primary" />}
+      {isUnsaved && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-edited" />}
       <button
         type="button"
         aria-label={t('debugger.tabs.close', { name })}

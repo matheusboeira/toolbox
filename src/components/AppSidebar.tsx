@@ -37,8 +37,8 @@ function SidebarLink({ page, isCurrent, isCollapsed }: SidebarLinkProps) {
         'relative flex items-center gap-2.5 rounded-lg py-1.5 text-sm transition-colors',
         isCollapsed ? 'justify-center px-1.5' : 'px-2',
         isCurrent
-          ? 'bg-card font-medium text-card-foreground ring-1 ring-primary/30'
-          : 'text-muted-foreground hover:bg-sidebar-accent/50 hover:text-sidebar-foreground',
+          ? 'bg-card font-medium text-card-foreground ring-1 ring-primary/40'
+          : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground',
         !isBuilt && !isCurrent && 'opacity-70',
       )}
     >

@@ -173,7 +173,7 @@ function RowAction({ label, isOn = false, onClick, children }: RowActionProps) {
       aria-label={label}
       aria-pressed={isOn || undefined}
       title={label}
-      className={cn(isOn ? 'text-primary' : 'opacity-0 group-hover/suggestion:opacity-100')}
+      className={cn(isOn ? 'text-primary-ink' : 'opacity-0 group-hover/suggestion:opacity-100')}
       onMouseDown={keepFocus}
       onClick={onClick}
     >

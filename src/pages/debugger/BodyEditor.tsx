@@ -62,7 +62,7 @@ export function BodyEditor({ initialText, isSending, onSend, onCancel }: BodyEdi
           aria-label={t('debugger.network.bodyEditor')}
           spellCheck={false}
           wrap="off"
-          className={`${TEXT} resize-none overflow-hidden bg-transparent text-transparent caret-foreground outline-none selection:bg-primary/30 selection:text-transparent`}
+          className={`${TEXT} resize-none overflow-hidden bg-transparent text-transparent caret-foreground outline-none selection:bg-primary/40 selection:text-transparent`}
         />
       </div>
       <div className="flex justify-end gap-1.5">

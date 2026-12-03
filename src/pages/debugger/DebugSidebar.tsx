@@ -104,7 +104,7 @@ function CallStack({ frames, frameIndex, onSelect }: CallStackProps) {
           onClick={() => onSelect(index)}
           className={cn(
             'flex min-w-0 justify-between gap-2 rounded-md px-2 py-1 text-left hover:bg-accent',
-            index === frameIndex && 'bg-accent',
+            index === frameIndex && 'bg-selected',
             isLibrarySource(frame.sourceUrl) && 'text-muted-foreground',
           )}
         >

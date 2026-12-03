@@ -94,7 +94,7 @@ export function FileEditor({ path, initialText, indent, initialCaret, onSubmit, 
               wrap="off"
               onChange={(event) => setText(event.target.value)}
               onKeyDown={handleKey}
-              className={`${TEXT} resize-none overflow-hidden bg-transparent text-transparent caret-foreground outline-none selection:bg-primary/30 selection:text-transparent`}
+              className={`${TEXT} resize-none overflow-hidden bg-transparent text-transparent caret-foreground outline-none selection:bg-primary/40 selection:text-transparent`}
             />
           </div>
         </div>
@@ -103,7 +103,7 @@ export function FileEditor({ path, initialText, indent, initialCaret, onSubmit, 
         <Button type="button" size="xs" onClick={() => onSubmit(text)}>
           <Check aria-hidden />
           {t('debugger.lineEdit.apply')}
-          <Kbd className="bg-primary-foreground/15 text-primary-foreground">Ctrl+Enter</Kbd>
+          <Kbd className="bg-primary-foreground/20 text-primary-foreground">Ctrl+Enter</Kbd>
         </Button>
         <Button type="button" variant="ghost" size="xs" onClick={onCancel}>
           {t('debugger.lineEdit.cancel')}

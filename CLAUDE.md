@@ -10,7 +10,7 @@ and "Go to file" that opens the file in the right app for its extension. The nex
 `src/lib/app-pages.ts` and show what they will do until they are built.
 
 It follows the conventions of `../battle-pilot-v2` (its `CLAUDE.md` and `frontend/CLAUDE.md`): same stack for the UI,
-same theme tokens, same code style. Where this file says nothing, those files decide.
+same code style. Its colors are its own: the VS Code theme (below). Where this file says nothing, those files decide.
 
 ## Stack
 
@@ -94,11 +94,18 @@ src-tauri/src/             # The Rust side
 ## UI
 
 The rules of `../battle-pilot-v2/frontend/CLAUDE.md` apply: shadcn components added with the CLI
-(`./node_modules/.bin/shadcn add <name>`), colors only from the theme tokens in `src/index.css` (`match` is ours, for
-search highlights), every change right in light and dark mode, no `memo`/`useMemo`/`useCallback` (React Compiler),
+(`./node_modules/.bin/shadcn add <name>`), colors only from the theme tokens in `src/index.css`, every change right in light and dark mode, no `memo`/`useMemo`/`useCallback` (React Compiler),
 the order inside files and components, long lists virtualized, an action that ends in another window confirmed with a
 toast.
 
+- Colors follow shadcnblocks' VS Code theme (white or charcoal stage, gray type, blue `#226bc0` primary in both
+  modes), with Geist instead of its Inter and Georgia, cards set off from the stage in both modes (a light gray stage, darker cards in dark mode), and `primary-ink` for blue text
+  (`text-primary-ink`), lighter in dark mode, where `#226bc0` is too dark to read. Our state tokens give each state one color: `selected` (the
+  current item of any list), `accent` (hover), `paused` (paused line and status), `running`, `edited` (edited lines,
+  unsaved tabs), `match` (search hits), `destructive` (breakpoints, errors, failures). A state never borrows another's
+  color.
+- Tints of a token use only three opacities: `/10` (a light background), `/20` (a stronger or hovered tint), `/40`
+  (emphasis).
 - The UI is in Brazilian Portuguese. Every text the user reads goes through `t()` (labels, placeholders,
   `aria-label`s, titles, toasts); never a sentence written in a component.
 - `src/i18n/locales/pt-BR.json` is the source of truth: its shape defines `MessageKey`, so `t()` only accepts keys

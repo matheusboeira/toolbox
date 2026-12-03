@@ -219,8 +219,8 @@ function CodeLines({
                       data-line={line}
                       className={cn(
                         'flex pr-4',
-                        line === markedLine && 'bg-accent',
-                        line === pausedLine && 'bg-primary/15 shadow-[inset_2px_0_0_var(--primary)]',
+                        line === markedLine && 'bg-selected',
+                        line === pausedLine && 'bg-paused/20 shadow-[inset_2px_0_0_var(--paused)]',
                       )}
                     >
                       <button
@@ -231,7 +231,7 @@ function CodeLines({
                         className="group relative flex w-16 shrink-0 select-none items-center justify-end gap-1.5 pr-3 text-muted-foreground tabular-nums"
                       >
                         {isLineChanged(lineEditing.lineEdits.values(), source.url, line) && (
-                          <span aria-hidden className="absolute inset-y-0 right-1 w-[3px] bg-match" />
+                          <span aria-hidden className="absolute inset-y-0 right-1 w-[3px] bg-edited" />
                         )}
                         <span
                           aria-hidden

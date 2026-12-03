@@ -161,7 +161,7 @@ function FavoriteButton({ isFavorite, onToggle }: FavoriteButtonProps) {
       aria-pressed={isFavorite}
       aria-label={label}
       title={label}
-      className={cn('shrink-0', isFavorite && 'text-primary')}
+      className={cn('shrink-0', isFavorite && 'text-primary-ink')}
       onClick={onToggle}
     >
       <Star aria-hidden className={cn(isFavorite && 'fill-current')} />

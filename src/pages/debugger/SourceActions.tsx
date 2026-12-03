@@ -48,7 +48,7 @@ export function SourceActions({ source, lineEditing }: SourceActionsProps) {
       {IS_SAVING_SHOWN && <SaveToProject source={source} lineEditing={lineEditing} />}
       {editCount > 0 && (
         <span className="flex h-7 items-center gap-1 rounded-md border pl-2 text-[0.8rem]">
-          <span aria-hidden className="size-2 rounded-sm bg-match" />
+          <span aria-hidden className="size-2 rounded-sm bg-edited" />
           {t('debugger.lineEdit.count', { count: editCount })}
           <Button
             type="button"

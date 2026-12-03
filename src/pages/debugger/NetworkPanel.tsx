@@ -177,7 +177,7 @@ function RequestRow({ network, request, onOpen }: RequestRowProps) {
         <span className={cn('truncate font-medium', isError && 'text-destructive')}>
           {requestName(request.url)}
           {network.replayedIds.has(request.requestId) && (
-            <span className="ml-1.5 font-normal text-[0.7rem] text-primary">{t('debugger.network.replayed')}</span>
+            <span className="ml-1.5 font-normal text-[0.7rem] text-primary-ink">{t('debugger.network.replayed')}</span>
           )}
         </span>
         <span className={cn('font-mono tabular-nums', isError && 'text-destructive')}>

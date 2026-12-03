@@ -20,11 +20,11 @@ const LEVEL_GROUPS = {
 
 const LEVEL_STYLES: Readonly<Record<LogLevel, string>> = {
   error: 'bg-destructive/10 text-destructive',
-  warning: 'bg-warning/15',
+  warning: 'bg-warning/10',
   info: '',
   log: '',
   debug: 'text-muted-foreground',
-  command: 'text-primary',
+  command: 'text-primary-ink',
   result: '',
 };
 
@@ -36,7 +36,7 @@ const LEVEL_ICONS = {
   error: <CircleX aria-hidden className="size-3.5 text-destructive" />,
   warning: <TriangleAlert aria-hidden className="size-3.5 text-warning" />,
   info: <Info aria-hidden className="size-3.5 text-muted-foreground" />,
-  command: <ChevronRight aria-hidden className="size-3.5 text-primary" />,
+  command: <ChevronRight aria-hidden className="size-3.5 text-primary-ink" />,
   result: <ChevronLeft aria-hidden className="size-3.5 text-muted-foreground" />,
 } as const;
 
@@ -173,7 +173,7 @@ function CommandLine({ logs }: { logs: Logs }) {
 
   return (
     <div className="flex items-center gap-1.5 rounded-md border px-2 focus-within:ring-1 focus-within:ring-ring">
-      <ChevronRight aria-hidden className="size-3.5 shrink-0 text-primary" />
+      <ChevronRight aria-hidden className="size-3.5 shrink-0 text-primary-ink" />
       <input
         value={text}
         disabled={!logs.canRun}

@@ -1,9 +1,9 @@
 import { cn } from 'cn';
 
 const BADGE_TONES = {
-  app: 'bg-primary/14 text-primary',
-  document: 'bg-destructive/14 text-destructive',
-  code: 'bg-success/15 text-success',
+  app: 'bg-primary/10 text-primary-ink',
+  document: 'bg-destructive/10 text-destructive',
+  code: 'bg-success/10 text-success',
   other: 'bg-muted text-muted-foreground',
 } as const;
 

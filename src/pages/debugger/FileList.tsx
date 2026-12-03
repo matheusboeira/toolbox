@@ -78,7 +78,7 @@ function FileListRow({ row, shownUrl, isInternalShown, onPick, onToggleInternal 
       onClick={() => onPick(row.url)}
       className={cn(
         'flex w-full rounded-md px-2 py-1 pl-4 text-left text-xs hover:bg-accent',
-        row.url === shownUrl && 'bg-accent',
+        row.url === shownUrl && 'bg-selected',
       )}
     >
       <span className="truncate font-medium">{row.name}</span>

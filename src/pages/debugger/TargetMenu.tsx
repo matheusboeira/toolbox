@@ -31,7 +31,7 @@ export function TargetMenu({ browser, debug }: TargetMenuProps) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="outline" className="max-w-[28rem]" title={tab?.url}>
-          <span aria-hidden className="size-2 shrink-0 rounded-full bg-primary" />
+          <span aria-hidden className="size-2 shrink-0 rounded-full bg-running" />
           <span className="shrink-0">{t(`debugger.browsers.${browser}`)}</span>
           <span className="truncate">· {tab === undefined ? t('debugger.pickTab') : tab.title || tab.url}</span>
           {origin !== undefined && <span className="shrink-0 text-muted-foreground">{origin}</span>}

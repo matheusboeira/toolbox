@@ -71,7 +71,7 @@ function RunStatus({ debug, onRevealPaused }: RunControlsProps) {
   if (top === undefined) {
     return (
       <span className="mr-2 flex items-center gap-2 text-muted-foreground text-sm">
-        <span aria-hidden className="size-2 rounded-full bg-primary" />
+        <span aria-hidden className="size-2 rounded-full bg-running" />
         {t('debugger.status.running')}
       </span>
     );
@@ -87,7 +87,7 @@ function RunStatus({ debug, onRevealPaused }: RunControlsProps) {
       type="button"
       title={t('debugger.status.reveal')}
       onClick={onRevealPaused}
-      className="mr-2 flex h-8 max-w-80 items-center gap-2 cursor-pointer rounded-full bg-primary/15 px-3 text-sm hover:bg-primary/25"
+      className="mr-2 flex h-8 max-w-80 items-center gap-2 cursor-pointer rounded-full bg-paused/20 px-3 text-sm hover:bg-paused/40"
     >
       <Pause aria-hidden className="size-3.5 shrink-0" />
       <span className="truncate">{t(`debugger.status.${debug.pauseReason}`, { place })}</span>

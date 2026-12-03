@@ -44,7 +44,7 @@ export function SearchStart({ favorites, searches, onPickFile, onPickSearch, onS
           <StartList title={t('search.recent.searches')} isEmpty={searches.length === 0}>
             {searches.slice(0, MAX_START_ITEMS).map((search) => (
               <StartRow key={`${search.mode}:${search.text}`} title={search.text} onPick={() => onPickSearch(search)}>
-                <span className="flex w-4 shrink-0 justify-center text-primary">
+                <span className="flex w-4 shrink-0 justify-center text-primary-ink">
                   {search.isPinned && <Star aria-hidden className="size-3.5 fill-current" />}
                 </span>
                 <span className="truncate font-mono">{search.text}</span>
@@ -57,7 +57,7 @@ export function SearchStart({ favorites, searches, onPickFile, onPickSearch, onS
         </div>
       )}
       {hasMore && (
-        <button type="button" className="text-primary text-xs hover:underline" onClick={onShowAll}>
+        <button type="button" className="text-primary-ink text-xs hover:underline" onClick={onShowAll}>
           {t('search.history.showAll')}
         </button>
       )}
