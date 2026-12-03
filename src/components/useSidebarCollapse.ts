@@ -22,7 +22,7 @@ function flip(current: boolean): boolean {
 }
 
 export function useSidebarCollapse() {
-  const [isCollapsedChoice, setIsCollapsedChoice] = useState(() => readStored(STORAGE_KEY) === 'true');
+  const [isCollapsedChoice, setIsCollapsedChoice] = useState(() => readStored(STORAGE_KEY) !== 'false');
   const isNarrow = useSyncExternalStore(subscribeToWidth, isNarrowWindow);
   const isCollapsed = isNarrow || isCollapsedChoice;
 
