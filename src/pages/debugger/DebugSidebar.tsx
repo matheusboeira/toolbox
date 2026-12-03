@@ -1,8 +1,11 @@
 import { cn } from 'cn';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from '@/i18n/useTranslation.ts';
+import { readStored, writeStored } from '@/lib/browser-storage.ts';
 import { BreakpointList } from './BreakpointList.tsx';
+import { BREAKPOINTS_SHARE, storedShare } from './breakpoint-groups.ts';
 import { isEditableScope } from './edit-value.ts';
+import { RowHandle } from './RowHandle.tsx';
 import { SidebarSection } from './SidebarSection.tsx';
 import { isLibrarySource } from './scripts.ts';
 import type { DebuggerState, Frame } from './useDebugger.ts';
@@ -11,6 +14,8 @@ import { VariableTree } from './VariableTree.tsx';
 const SCOPE_TYPES = ['local', 'closure', 'block', 'script', 'catch', 'with', 'module', 'eval'] as const;
 
 const isScopeType = (type: string): type is (typeof SCOPE_TYPES)[number] => SCOPE_TYPES.some((known) => known === type);
+
+const SHARE_STORAGE_KEY = 'toolbox.debugger.breakpointsShare';
 
 export type DebugSidebarProps = { debug: DebuggerState; onOpen: (sourceUrl: string, line: number) => void };
 
@@ -21,9 +26,16 @@ export function DebugSidebar({ debug, onOpen }: DebugSidebarProps) {
   const { t } = useTranslation();
   const { frames, scopes } = debug;
   const actions = { loadChildren: debug.loadChildren, editValue: debug.editValue };
+  const asideRef = useRef<HTMLElement>(null);
+  const [breakpointsShare, setBreakpointsShare] = useState(() => storedShare(readStored(SHARE_STORAGE_KEY)));
+
+  function changeBreakpointsShare(share: number) {
+    setBreakpointsShare(share);
+    writeStored(SHARE_STORAGE_KEY, String(share));
+  }
 
   return (
-    <aside className="flex min-h-0 flex-1 flex-col overflow-hidden text-xs">
+    <aside ref={asideRef} className="flex min-h-0 flex-1 flex-col overflow-hidden text-xs">
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
         {frames === undefined ? (
           <p className="text-muted-foreground text-sm">
@@ -49,9 +61,17 @@ export function DebugSidebar({ debug, onOpen }: DebugSidebarProps) {
           </>
         )}
       </div>
-      <div className="max-h-[40%] shrink-0 overflow-y-auto border-t p-3">
+      <RowHandle
+        label={t('debugger.breakpoints.resize')}
+        containerRef={asideRef}
+        share={breakpointsShare}
+        limits={BREAKPOINTS_SHARE}
+        onChange={changeBreakpointsShare}
+      />
+      <div style={{ height: `${breakpointsShare * 100}%` }} className="min-h-20 shrink-0 overflow-y-auto p-3 pt-1">
         <BreakpointList
           breakpoints={debug.breakpoints}
+          sources={debug.sources}
           onSwitch={debug.switchBreakpoint}
           onRemoveAll={debug.removeAllBreakpoints}
           onOpen={onOpen}

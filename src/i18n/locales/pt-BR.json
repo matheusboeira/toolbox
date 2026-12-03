@@ -208,7 +208,9 @@
       "title": "Breakpoints",
       "removeAll": "Remover todos",
       "empty": "Nenhum breakpoint. Clique na margem de uma linha para pôr um.",
-      "switch": "Ligar ou desligar o breakpoint em {file}, linha {line}"
+      "switch": "Ligar ou desligar o breakpoint em {file}, linha {line}",
+      "line": "Linha {line}",
+      "resize": "Mudar a altura dos breakpoints"
     },
     "status": {
       "running": "Rodando",
