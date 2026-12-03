@@ -22,6 +22,18 @@ export type LineEdit = {
 };
 
 /**
+ * Vite maps the end of an original line to column 0 of the generated line after it, which holds no code of it.
+ */
+function withoutLineEndMark(mappings: readonly Mapping[], indexes: readonly number[]): readonly number[] {
+  const first = mappings[indexes[0] ?? -1];
+  const last = mappings[indexes.at(-1) ?? -1];
+  const isMark =
+    indexes.length > 1 && last?.generatedColumn === 0 && last.generatedLine === (first?.generatedLine ?? 0) + 1;
+
+  return isMark ? indexes.slice(0, -1) : indexes;
+}
+
+/**
  * The generated code of one original line, when it compiled to a single stretch of one generated line.
  */
 export function generatedSpan(
@@ -30,8 +42,11 @@ export function generatedSpan(
   originalLine: number,
   generatedLines: readonly string[],
 ): GeneratedSpan | undefined {
-  const indexes = mappings.flatMap((mapping, index) =>
-    mapping.sourceIndex === sourceIndex && mapping.originalLine === originalLine ? [index] : [],
+  const indexes = withoutLineEndMark(
+    mappings,
+    mappings.flatMap((mapping, index) =>
+      mapping.sourceIndex === sourceIndex && mapping.originalLine === originalLine ? [index] : [],
+    ),
   );
   const firstIndex = indexes[0];
   const lastIndex = indexes.at(-1);

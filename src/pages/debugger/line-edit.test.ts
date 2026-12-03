@@ -22,6 +22,12 @@ describe('generatedSpan', () => {
     expect(generatedSpan(mappings, 0, 6, lines)).toEqual({ line: 1, start: 22, end: lines[1]?.length });
   });
 
+  it('ignores the mapping Vite adds at the start of the next generated line', () => {
+    const mappings = [at(1, 2, 5), at(1, 6, 5), at(2, 0, 5), at(2, 0, 6)];
+
+    expect(generatedSpan(mappings, 0, 5, lines)).toEqual({ line: 1, start: 2, end: lines[1]?.length });
+  });
+
   it('refuses a line spread over generated lines or mixed with others', () => {
     expect(generatedSpan([at(0, 0, 5), at(1, 2, 5)], 0, 5, lines)).toBeUndefined();
     expect(generatedSpan([at(1, 2, 5), at(1, 6, 6), at(1, 9, 5)], 0, 5, lines)).toBeUndefined();
