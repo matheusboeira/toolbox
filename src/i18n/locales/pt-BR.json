@@ -380,7 +380,7 @@
       "empty": "Nenhum log ainda. Eles aparecem aqui conforme a página escreve no console; os erros do carregamento aparecem ao recarregar a página com o app conectado.",
       "noMatch": "Nenhum log com esse filtro.",
       "summary": "{shown} de {total}",
-      "clear": "Limpar",
+      "clear": "Limpar os logs",
       "openSource": "Abrir {file}, linha {line}",
       "run": "Rodar JavaScript na página (Enter; ↑ ↓ para os anteriores)",
       "runPaused": "Rodar no ponto pausado, com as variáveis dele (Enter)",

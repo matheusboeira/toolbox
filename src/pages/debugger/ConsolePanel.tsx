@@ -1,5 +1,5 @@
 import { cn } from 'cn';
-import { ChevronLeft, ChevronRight, CircleX, Info, TriangleAlert } from 'lucide-react';
+import { Ban, ChevronLeft, ChevronRight, CircleX, Info, TriangleAlert } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { VList, type VListHandle } from 'virtua';
 import { Button } from '@/components/ui/button.tsx';
@@ -9,7 +9,7 @@ import { useTranslation } from '@/i18n/useTranslation.ts';
 import { type LogEntry, type LogLevel, type LogPlace, shownEntries } from './console-entries.ts';
 import { FilterMenu } from './FilterMenu.tsx';
 import { requestName } from './network-requests.ts';
-import { PANEL_FIELD, PANEL_FOOTER } from './panel-classes.ts';
+import { PANEL_FIELD } from './panel-classes.ts';
 import type { DebuggerState } from './useDebugger.ts';
 
 const END_SLACK_PIXELS = 24;
@@ -62,7 +62,7 @@ export function ConsolePanel({ logs, onOpen }: ConsolePanelProps) {
 
   return (
     <>
-      <div className="flex gap-2">
+      <div className="flex items-center gap-2">
         <Input
           type="search"
           value={filter}
@@ -88,17 +88,23 @@ export function ConsolePanel({ logs, onOpen }: ConsolePanelProps) {
             </DropdownMenuCheckboxItem>
           ))}
         </FilterMenu>
+        <span className="shrink-0 text-muted-foreground tabular-nums">
+          {t('debugger.console.summary', { shown: shown.length, total: logs.entries.length })}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('debugger.console.clear')}
+          title={t('debugger.console.clear')}
+          onClick={logs.clear}
+          className="shrink-0"
+        >
+          <Ban aria-hidden />
+        </Button>
       </div>
       <EntryList logs={logs} entries={shown} hasAny={logs.entries.length > 0} onOpen={onOpen} />
       <CommandLine logs={logs} />
-      <footer className={PANEL_FOOTER}>
-        <span className="truncate tabular-nums">
-          {t('debugger.console.summary', { shown: shown.length, total: logs.entries.length })}
-        </span>
-        <Button type="button" variant="ghost" size="xs" className="ml-auto" onClick={logs.clear}>
-          {t('debugger.console.clear')}
-        </Button>
-      </footer>
     </>
   );
 }
