@@ -1,8 +1,8 @@
 import { cn } from 'cn';
 import { Ellipsis, Files, Search, X } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
+import { SearchInput } from '@/components/SearchInput.tsx';
 import { Button } from '@/components/ui/button.tsx';
-import { Input } from '@/components/ui/input.tsx';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { CodeSearch } from './CodeSearch.tsx';
@@ -88,14 +88,12 @@ function FilesTab({ sources, shownUrl, onPick }: FilesTabProps) {
 
   return (
     <TabsContent value="files" onKeyDownCapture={selectOnFindKey} className={PANEL_CONTENT}>
-      <Input
+      <SearchInput
         ref={inputRef}
-        type="search"
         value={filter}
-        onChange={(event) => setFilter(event.target.value)}
+        onValueChange={setFilter}
         placeholder={t('debugger.files.filter')}
         aria-label={t('debugger.files.filter')}
-        spellCheck={false}
         className={PANEL_FIELD}
       />
       <FileList sources={sources} filter={filter} shownUrl={shownUrl} onPick={onPick} />
@@ -185,14 +183,11 @@ function ScopeFields({ scope, onScopeChange }: ScopeFieldsProps) {
       <label htmlFor={`scope-${field}`} className="text-muted-foreground text-xs">
         {t(`debugger.codeSearch.${field}`)}
       </label>
-      <Input
+      <SearchInput
         id={`scope-${field}`}
-        type="search"
         value={scope[field]}
-        onChange={(event) => onScopeChange({ ...scope, [field]: event.target.value })}
+        onValueChange={(text) => onScopeChange({ ...scope, [field]: text })}
         placeholder={t(`debugger.codeSearch.${field}Placeholder`)}
-        spellCheck={false}
-        autoComplete="off"
         className={cn(PANEL_FIELD, 'font-mono')}
       />
     </div>

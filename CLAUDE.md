@@ -119,6 +119,8 @@ toast.
   picked locale (its `shortcut:`).
 - A control that does not apply right now is disabled, not hidden (the text options outside "Inside code").
 - Nothing overflows its panel: long names and paths truncate, with the full path in a `title`.
+- A field that filters or searches as you type is a `SearchInput` (`src/components/SearchInput.tsx`): it waits for a
+  pause in typing before handing the text on, so the page never debounces it again.
 - Every menu, list or popover that opens from a control opens below it, 8 px away (`mt-2`, or Radix `sideOffset`
   adding up to 8 px with the component's own shift), never over the selected item.
 - Syntax colors are Shiki's GitHub themes (`--shiki-light` / `--shiki-dark`), the one exception to theme tokens.

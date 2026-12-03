@@ -2,9 +2,9 @@ import { cn } from 'cn';
 import { Ban, ChevronLeft, ChevronRight, CircleX, Info, TriangleAlert } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { VList, type VListHandle } from 'virtua';
+import { SearchInput } from '@/components/SearchInput.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { DropdownMenuCheckboxItem } from '@/components/ui/dropdown-menu.tsx';
-import { Input } from '@/components/ui/input.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { type LogEntry, type LogLevel, type LogPlace, shownEntries } from './console-entries.ts';
 import { FilterMenu } from './FilterMenu.tsx';
@@ -63,13 +63,11 @@ export function ConsolePanel({ logs, onOpen }: ConsolePanelProps) {
   return (
     <>
       <div className="flex items-center gap-2">
-        <Input
-          type="search"
+        <SearchInput
           value={filter}
-          onChange={(event) => setFilter(event.target.value)}
+          onValueChange={setFilter}
           placeholder={t('debugger.console.filter')}
           aria-label={t('debugger.console.filter')}
-          spellCheck={false}
           className={PANEL_FIELD}
         />
         <FilterMenu

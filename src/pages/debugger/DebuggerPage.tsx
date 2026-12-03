@@ -1,7 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { BROWSERS, type Browser } from '@/api/debugger.ts';
 import type { FoundFile } from '@/api/search.ts';
-import { useDebouncedValue } from '@/components/useDebouncedValue.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { ColumnHandle } from './ColumnHandle.tsx';
 import { FILES_COLUMN, SIDEBAR_COLUMN } from './column-widths.ts';
@@ -23,8 +22,6 @@ import { usePanelOpen } from './usePanelOpen.ts';
 import { useProjectFolder } from './useProjectFolder.ts';
 import type { ValueSource } from './useValueHover.ts';
 
-const SEARCH_PAUSE_MILLISECONDS = 200;
-
 export default function DebuggerPage() {
   const { t } = useTranslation();
   const [browser, setBrowser] = useState<Browser>(BROWSERS[0]);
@@ -34,8 +31,6 @@ export default function DebuggerPage() {
   const [sourceTab, setSourceTab] = useState<SourceTab>('files');
   const [isFilesOpen, toggleFiles, showFiles] = usePanelOpen('toolbox.debugger.isFilesOpen');
   const [isSidebarOpen, toggleSidebar] = usePanelOpen('toolbox.debugger.isSidebarOpen');
-  const settledQuery = useDebouncedValue(query, SEARCH_PAUSE_MILLISECONDS);
-  const settledScope = useDebouncedValue(scope, SEARCH_PAUSE_MILLISECONDS);
   const debug = useDebugger();
   const { frame } = debug;
   const files = useOpenFiles(debug.sources);
@@ -44,8 +39,8 @@ export default function DebuggerPage() {
   const valueSource = valueSourceOf(debug, shownUrl);
   const projectFolder = useProjectFolder(debug.tabOrigin);
   const { project } = projectFolder;
-  const diskFound = useDiskSearch(project?.folder, settledQuery);
-  const search = settledSearch(debug.sources, settledQuery, settledScope, { project, found: diskFound });
+  const diskFound = useDiskSearch(project?.folder, query);
+  const search = settledSearch(debug.sources, query, scope, { project, found: diskFound });
   const diskFiles = useDiskFiles(project?.folder, debug.sources, files.visit);
   const layout = usePanelLayout({ isFilesOpen, isSidebarOpen });
 
@@ -117,7 +112,11 @@ export default function DebuggerPage() {
                     query,
                     onQueryChange: setQuery,
                     focusKey: searchFocusKey,
-                    onSubmit: () => pickFirstHit(search, diskFiles.pick),
+                    onSubmit: (typed) =>
+                      pickFirstHit(
+                        typed === query ? search : settledSearch(debug.sources, typed, scope, NO_DISK),
+                        diskFiles.pick,
+                      ),
                   }}
                   scope={scope}
                   onScopeChange={setScope}
@@ -134,7 +133,7 @@ export default function DebuggerPage() {
               pausedLine={frame?.sourceUrl === shownUrl ? frame?.line : undefined}
               revealLine={picked?.url === shownUrl ? picked?.line : undefined}
               revealCount={files.reveals}
-              highlight={settledQuery}
+              highlight={query}
               breakpoints={debug.breakpoints}
               onToggleBreakpoint={(url, line) => {
                 files.pin(url);
@@ -173,6 +172,8 @@ export default function DebuggerPage() {
 /**
  * Undefined while there is no query, so nothing counts zero results before a search has run.
  */
+const NO_DISK = { project: undefined, found: [] };
+
 function settledSearch(
   sources: DebuggerState['sources'],
   query: string,

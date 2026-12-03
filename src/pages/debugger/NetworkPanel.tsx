@@ -1,10 +1,10 @@
 import { cn } from 'cn';
 import { useEffect, useId, useRef, useState } from 'react';
 import { VList, type VListHandle } from 'virtua';
+import { SearchInput } from '@/components/SearchInput.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu.tsx';
-import { Input } from '@/components/ui/input.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { formatBytes } from '@/lib/format.ts';
 import { CopyContextMenu } from './CopyMenu.tsx';
@@ -53,13 +53,11 @@ export function NetworkPanel({ network, isPaused }: NetworkPanelProps) {
   return (
     <>
       <div className="flex gap-2">
-        <Input
-          type="search"
+        <SearchInput
           value={filter}
-          onChange={(event) => setFilter(event.target.value)}
+          onValueChange={setFilter}
           placeholder={t('debugger.network.filter')}
           aria-label={t('debugger.network.filter')}
-          spellCheck={false}
           className={PANEL_FIELD}
         />
         <FilterMenu label={t('debugger.network.types')} isNarrowed={!isEveryTypeShown}>
