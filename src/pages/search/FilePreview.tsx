@@ -7,8 +7,8 @@ import { Button } from '@/components/ui/button.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { TAB_SIZE, widestLine } from '@/lib/code-width.ts';
 import { folderOf, formatBytes, formatDate } from '@/lib/format.ts';
-import { FileBadge } from './FileBadge.tsx';
 import { FindBar } from './FindBar.tsx';
+import { UNKNOWN_SIZE } from './favorites.ts';
 import { GoToFileMenu } from './GoToFileMenu.tsx';
 import { HighlightedText } from './HighlightedText.tsx';
 import { useFileFind } from './useFileFind.ts';
@@ -68,7 +68,7 @@ export function FilePreview({ file, line, isFavorite, onToggleFavorite }: FilePr
     return (
       <section
         aria-label={t('search.preview.label')}
-        className="grid place-items-center rounded-xl border border-dashed p-10"
+        className="grid place-items-center rounded-xl border bg-card p-10"
       >
         <p className="text-muted-foreground text-sm">{t('search.preview.pick')}</p>
       </section>
@@ -80,10 +80,9 @@ export function FilePreview({ file, line, isFavorite, onToggleFavorite }: FilePr
       aria-label={t('search.preview.label')}
       className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card"
     >
-      <header className="flex items-center gap-3 border-b px-4 py-2.5">
-        <FileBadge name={file.name} />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate font-medium text-sm">
+      <header className="flex h-10 shrink-0 items-center gap-2 border-b pr-1 pl-4">
+        <div className="flex min-w-0 flex-1 items-baseline gap-2 whitespace-nowrap">
+          <span className="shrink-0 font-medium text-sm">
             {file.name}
             {line !== undefined && <span className="font-mono text-muted-foreground">:{line}</span>}
           </span>
@@ -102,13 +101,7 @@ export function FilePreview({ file, line, isFavorite, onToggleFavorite }: FilePr
                 const number = index + 1;
 
                 return (
-                  <div
-                    key={number}
-                    className={cn(
-                      'flex pr-4',
-                      number === find.activeLine && 'bg-primary/10 shadow-[inset_2px_0_0_var(--primary)]',
-                    )}
-                  >
+                  <div key={number} className={cn('flex pr-4', number === find.activeLine && 'bg-selected')}>
                     <span className="w-14 shrink-0 select-none pr-3 text-right text-muted-foreground tabular-nums">
                       {number}
                     </span>
@@ -182,7 +175,7 @@ function FileFacts({ file, error, isLoading }: FileFactsProps) {
         <dt className="text-muted-foreground">{t('search.preview.folder')}</dt>
         <dd className="break-all">{folderOf(file.path)}</dd>
         <dt className="text-muted-foreground">{t('search.preview.size')}</dt>
-        <dd className="tabular-nums">{formatBytes(file.size)}</dd>
+        <dd className="tabular-nums">{file.size === UNKNOWN_SIZE ? '—' : formatBytes(file.size)}</dd>
         <dt className="text-muted-foreground">{t('search.preview.modified')}</dt>
         <dd className="tabular-nums">{file.modifiedMs > 0 ? formatDate(file.modifiedMs) : '—'}</dd>
       </dl>

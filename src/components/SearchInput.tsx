@@ -1,4 +1,4 @@
-import { type ComponentProps, type KeyboardEvent, useEffect, useState } from 'react';
+import { type ComponentProps, type FocusEvent, type KeyboardEvent, useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input.tsx';
 
 export const SEARCH_DELAY_MILLISECONDS = 200;
@@ -10,7 +10,8 @@ export type SearchInputProps = Omit<ComponentProps<typeof Input>, 'type' | 'valu
 };
 
 /**
- * Shows each key at once but hands the text on only after a pause in typing, or right away on Enter.
+ * Shows each key at once but hands the text on only after a pause in typing, or right away on Enter or leaving the
+ * field, so closing it never loses what was typed.
  * A `value` changed from outside (cleared, restored) replaces what is typed.
  */
 export function SearchInput({
@@ -18,6 +19,7 @@ export function SearchInput({
   onValueChange,
   delayMilliseconds = SEARCH_DELAY_MILLISECONDS,
   onKeyDown,
+  onBlur,
   ...props
 }: SearchInputProps) {
   const [text, setText] = useState(value);
@@ -41,6 +43,11 @@ export function SearchInput({
     onKeyDown?.(event);
   }
 
+  function handleBlur(event: FocusEvent<HTMLInputElement>) {
+    if (text !== value) onValueChange(text);
+    onBlur?.(event);
+  }
+
   return (
     <Input
       type="search"
@@ -50,6 +57,7 @@ export function SearchInput({
       value={text}
       onChange={(event) => setText(event.target.value)}
       onKeyDown={handleKey}
+      onBlur={handleBlur}
     />
   );
 }

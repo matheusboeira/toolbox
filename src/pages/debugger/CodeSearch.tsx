@@ -38,10 +38,14 @@ export function CodeSearch({ search, onPick }: CodeSearchProps) {
 
   return (
     <>
-      <p className="px-1 text-muted-foreground text-xs">
-        {t('debugger.codeSearch.summary', { count: search.hitCount, files: search.files.length })}
-        {search.isTruncated && ` ${t('debugger.codeSearch.truncated')}`}
-      </p>
+      {search.isInvalidPattern ? (
+        <p className="px-1 text-destructive text-xs">{t('errors.invalid-pattern')}</p>
+      ) : (
+        <p className="px-1 text-muted-foreground text-xs">
+          {t('debugger.codeSearch.summary', { count: search.hitCount, files: search.files.length })}
+          {search.isTruncated && ` ${t('debugger.codeSearch.truncated')}`}
+        </p>
+      )}
       <VList className="min-h-0 flex-1">
         {rows.map((row, index) =>
           row.type === 'file' ? (

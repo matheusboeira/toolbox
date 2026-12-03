@@ -6,7 +6,6 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { TAB_SIZE, widestLine } from '@/lib/code-width.ts';
 import { FindBar } from '../search/FindBar.tsx';
-import { findInLines, rangesByLine } from '../search/find-in-lines.ts';
 import { HighlightedText } from '../search/HighlightedText.tsx';
 import { useFileFind } from '../search/useFileFind.ts';
 import { useSyntaxColors } from '../search/useSyntaxColors.ts';
@@ -15,6 +14,7 @@ import { FileEditor } from './FileEditor.tsx';
 import { isLineChanged, type LineEdit, type LineRange } from './line-edit.ts';
 import { SourceActions } from './SourceActions.tsx';
 import { type Breakpoint, isBreakpointOn, pathOf, type Source } from './scripts.ts';
+import { rangesByLine } from './search-sources.ts';
 import { type FileEditing, useFileEditing } from './useFileEditing.ts';
 import type { ProjectFolderState } from './useProjectFolder.ts';
 import { columnAt, useValueHover, type ValueSource } from './useValueHover.ts';
@@ -29,7 +29,7 @@ export type SourceViewProps = {
    * Changes on every visit, so revealing the line already shown scrolls to it again.
    */
   revealCount: number;
-  highlight: string;
+  highlight: RegExp | undefined;
   breakpoints: readonly Breakpoint[];
   areBreakpointsActive: boolean;
   onToggleBreakpoint: (sourceUrl: string, line: number) => void;
@@ -137,7 +137,7 @@ function CodeLines({
   const syntaxLines = useSyntaxColors(syntaxPath, source.lines);
   const find = useFileFind(source.lines, [], undefined);
   const isFinding = find.isOpen && find.query !== '';
-  const searchRanges = rangesByLine(findInLines(source.lines, highlight.trim()));
+  const searchRanges = rangesByLine(source.lines, highlight);
   const rangesOf = (line: number) => (isFinding ? find.highlights.get(line + 1) : searchRanges.get(line)) ?? [];
   const foundLine = isFinding && find.activeLine !== undefined ? find.activeLine - 1 : undefined;
   const markedLine = foundLine ?? selectedLine;

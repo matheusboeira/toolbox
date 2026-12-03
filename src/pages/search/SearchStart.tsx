@@ -1,10 +1,11 @@
 import { Star } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Kbd } from '@/components/ui/kbd.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { folderOf } from '@/lib/format.ts';
 import { FileBadge } from './FileBadge.tsx';
 import type { FavoriteFile } from './favorites.ts';
+import { MODE_ICONS } from './mode-icons.ts';
+import { OpenFileButton } from './OpenFileButton.tsx';
 import type { RecentSearch } from './recent.ts';
 
 const MAX_START_ITEMS = 5;
@@ -12,79 +13,89 @@ const MAX_START_ITEMS = 5;
 export type SearchStartProps = {
   favorites: FavoriteFile[];
   searches: RecentSearch[];
+  rootCount: number;
   onPickFile: (favorite: FavoriteFile) => void;
+  onOpenFile: (favorite: FavoriteFile) => void;
   onPickSearch: (search: RecentSearch) => void;
   onShowAll: () => void;
 };
 
-export function SearchStart({ favorites, searches, onPickFile, onPickSearch, onShowAll }: SearchStartProps) {
+export function SearchStart({
+  favorites,
+  searches,
+  rootCount,
+  onPickFile,
+  onOpenFile,
+  onPickSearch,
+  onShowAll,
+}: SearchStartProps) {
   const { t } = useTranslation();
-  const hasHistory = favorites.length > 0 || searches.length > 0;
   const hasMore = favorites.length > MAX_START_ITEMS || searches.length > MAX_START_ITEMS;
 
   return (
     <section
       aria-label={t('search.results.label')}
-      className="flex flex-col items-center gap-5 self-start rounded-xl border bg-card px-6 py-7"
+      className="mx-auto flex w-full max-w-xl flex-col gap-5 self-start pt-6"
     >
-      <p className="text-muted-foreground text-sm">{t('search.results.empty.noQuery')}</p>
-      {hasHistory && (
-        <div className="grid w-full max-w-4xl grid-cols-1 gap-6 md:grid-cols-2">
-          <StartList title={t('search.favorites.title')} isEmpty={favorites.length === 0}>
-            {favorites.slice(0, MAX_START_ITEMS).map((favorite) => (
-              <StartRow key={favorite.path} title={favorite.path} onPick={() => onPickFile(favorite)}>
+      <p className="text-center text-muted-foreground text-sm">
+        {t('search.results.empty.noQuery', { count: rootCount })}
+      </p>
+      {searches.length > 0 && (
+        <StartList title={t('search.recent.searches')}>
+          {searches.slice(0, MAX_START_ITEMS).map((search) => (
+            <RecentRow key={`${search.mode}:${search.text}`} search={search} onPick={() => onPickSearch(search)} />
+          ))}
+        </StartList>
+      )}
+      {favorites.length > 0 && (
+        <StartList title={t('search.favorites.title')}>
+          {favorites.slice(0, MAX_START_ITEMS).map((favorite) => (
+            <div key={favorite.path} className="group relative flex flex-col">
+              <StartRow title={favorite.path} onPick={() => onPickFile(favorite)}>
                 <FileBadge name={favorite.name} className="size-6" />
-                <span className="flex min-w-0 flex-col">
+                <span className="flex min-w-0 flex-col pr-8">
                   <span className="truncate">{favorite.name}</span>
                   <span className="truncate text-muted-foreground text-xs">{folderOf(favorite.path)}</span>
                 </span>
               </StartRow>
-            ))}
-          </StartList>
-          <StartList title={t('search.recent.searches')} isEmpty={searches.length === 0}>
-            {searches.slice(0, MAX_START_ITEMS).map((search) => (
-              <StartRow key={`${search.mode}:${search.text}`} title={search.text} onPick={() => onPickSearch(search)}>
-                <span className="flex w-4 shrink-0 justify-center text-primary-ink">
-                  {search.isPinned && <Star aria-hidden className="size-3.5 fill-current" />}
-                </span>
-                <span className="truncate font-mono">{search.text}</span>
-                <span className="ml-auto shrink-0 text-muted-foreground text-xs">
-                  {t(`search.modes.${search.mode}`)}
-                </span>
-              </StartRow>
-            ))}
-          </StartList>
-        </div>
+              <OpenFileButton label={t('search.favorites.open')} isShown={false} onOpen={() => onOpenFile(favorite)} />
+            </div>
+          ))}
+        </StartList>
       )}
       {hasMore && (
-        <button type="button" className="text-primary-ink text-xs hover:underline" onClick={onShowAll}>
+        <button type="button" className="self-center text-primary-ink text-xs hover:underline" onClick={onShowAll}>
           {t('search.history.showAll')}
         </button>
       )}
-      <p className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-muted-foreground text-xs">
-        <span>
-          <Kbd>Ctrl K</Kbd> {t('search.results.keys.search')}
-        </span>
-        <span>
-          <Kbd>↓</Kbd> {t('search.results.keys.history')}
-        </span>
-        <span>
-          <Kbd>Tab</Kbd> {t('search.results.keys.accept')}
-        </span>
-      </p>
     </section>
   );
 }
 
-type StartListProps = { title: string; isEmpty: boolean; children: ReactNode };
-
-function StartList({ title, isEmpty, children }: StartListProps) {
+function RecentRow({ search, onPick }: { search: RecentSearch; onPick: () => void }) {
   const { t } = useTranslation();
+  const Icon = MODE_ICONS[search.mode];
 
+  return (
+    <StartRow title={`${search.text} · ${t(`search.modes.${search.mode}`)}`} onPick={onPick}>
+      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate font-mono">{search.text}</span>
+      {search.isPinned && (
+        <Star
+          role="img"
+          aria-label={t('search.recent.pinned')}
+          className="size-3.5 shrink-0 fill-current text-primary-ink"
+        />
+      )}
+    </StartRow>
+  );
+}
+
+function StartList({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-px">
       <p className="px-2 pb-1 text-muted-foreground text-xs">{title}</p>
-      {isEmpty ? <p className="px-2 py-1.5 text-muted-foreground text-sm">{t('search.history.none')}</p> : children}
+      {children}
     </div>
   );
 }

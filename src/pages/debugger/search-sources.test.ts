@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import type { ContentOptions } from '@/api/search.ts';
+import { EVERY_FILE } from '@/lib/file-scope.ts';
 import type { Source } from './scripts.ts';
-import { hitRows, MAX_SOURCE_HITS, scopeMatcher, searchSources } from './search-sources.ts';
+import { hitRows, MAX_SOURCE_HITS, PLAIN_TEXT, scopeMatcher, searchSources, textPattern } from './search-sources.ts';
+
+const plain = (text: string) => ({ text, options: PLAIN_TEXT, scope: EVERY_FILE });
 
 const source = (url: string, lines: string[]): Source => ({ url, scriptId: url, sourceIndex: 0, lines });
 
@@ -16,7 +20,7 @@ const LIBRARY = source('http://localhost:9090/node_modules/.vite/deps/react.js',
 
 describe('searchSources', () => {
   it('finds every line with the term, in files sorted by path, skipping libraries', () => {
-    const search = searchSources([LOGIN, LIBRARY, AUTH], 'SETTOKEN');
+    const search = searchSources([LOGIN, LIBRARY, AUTH], plain('SETTOKEN'));
 
     expect(search.files.map((file) => file.url)).toEqual([AUTH.url, LOGIN.url]);
     expect(search.files[1]?.hits.map((hit) => hit.line)).toEqual([1, 2]);
@@ -25,7 +29,7 @@ describe('searchSources', () => {
   });
 
   it('drops the indentation and moves the ranges with it', () => {
-    const [, second] = searchSources([LOGIN], 'setToken').files[0]?.hits ?? [];
+    const [, second] = searchSources([LOGIN], plain('setToken')).files[0]?.hits ?? [];
 
     expect(second).toEqual({
       line: 2,
@@ -42,27 +46,56 @@ describe('searchSources', () => {
       'http://localhost:9090/src/many.ts',
       Array.from({ length: MAX_SOURCE_HITS + 5 }, () => 'x'),
     );
-    const search = searchSources([many, AUTH], 'x');
+    const search = searchSources([many, AUTH], plain('x'));
 
     expect(search.hitCount).toBe(MAX_SOURCE_HITS);
     expect(search.isTruncated).toBe(true);
   });
 
   it('finds nothing for a blank query', () => {
-    expect(searchSources([LOGIN], '  ').files).toEqual([]);
+    expect(searchSources([LOGIN], plain('  ')).files).toEqual([]);
+  });
+});
+
+describe('textPattern', () => {
+  const linesWith = (query: string, options: Partial<ContentOptions>) =>
+    searchSources([LOGIN, AUTH], { ...plain(query), options: { ...PLAIN_TEXT, ...options } }).hitCount;
+
+  it('tells case apart only when asked', () => {
+    expect(linesWith('SETTOKEN', {})).toBe(3);
+    expect(linesWith('SETTOKEN', { isCaseSensitive: true })).toBe(0);
+  });
+
+  it('takes whole words only when asked', () => {
+    expect(linesWith('token', {})).toBe(3);
+    expect(linesWith('token', { isWholeWord: true })).toBe(2);
+    expect(linesWith('Token', { isWholeWord: true, isCaseSensitive: true })).toBe(0);
+  });
+
+  it('reads the query as a regular expression only when asked', () => {
+    expect(linesWith('set.oken\\(', {})).toBe(0);
+    expect(linesWith('set.oken\\(', { isRegex: true })).toBe(1);
+  });
+
+  it('says a broken regular expression is invalid instead of searching', () => {
+    const search = searchSources([LOGIN], { ...plain('use('), options: { ...PLAIN_TEXT, isRegex: true } });
+
+    expect(textPattern('use(', { ...PLAIN_TEXT, isRegex: true })).toBeUndefined();
+    expect(search.isInvalidPattern).toBe(true);
+    expect(searchSources([LOGIN], plain('use(')).isInvalidPattern).toBe(false);
   });
 });
 
 describe('hitRows', () => {
   it('puts a header before the lines of each file', () => {
-    const rows = hitRows(searchSources([LOGIN, AUTH], 'setToken').files, new Set());
+    const rows = hitRows(searchSources([LOGIN, AUTH], plain('setToken')).files, new Set());
 
     expect(rows.map((row) => row.type)).toEqual(['file', 'hit', 'file', 'hit', 'hit']);
     expect(rows[2]).toMatchObject({ type: 'file', url: LOGIN.url, count: 2, firstLine: 1, isOpen: true });
   });
 
   it('hides the lines of a collapsed file and keeps its header', () => {
-    const rows = hitRows(searchSources([LOGIN, AUTH], 'setToken').files, new Set([LOGIN.url]));
+    const rows = hitRows(searchSources([LOGIN, AUTH], plain('setToken')).files, new Set([LOGIN.url]));
 
     expect(rows.map((row) => row.type)).toEqual(['file', 'hit', 'file']);
     expect(rows[2]).toMatchObject({ type: 'file', url: LOGIN.url, count: 2, isOpen: false });
@@ -101,7 +134,7 @@ describe('scopeMatcher', () => {
 
 describe('searchSources with a scope', () => {
   it('searches only the files in scope', () => {
-    const search = searchSources([LOGIN, AUTH], 'setToken', { include: '*.ts', exclude: '' });
+    const search = searchSources([LOGIN, AUTH], { ...plain('setToken'), scope: { include: '*.ts', exclude: '' } });
 
     expect(search.files.map((file) => file.url)).toEqual([AUTH.url]);
   });

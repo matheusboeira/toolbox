@@ -36,12 +36,33 @@
       "description": "Formatar, validar e converter JSON, Base64 e JWTs."
     }
   },
+  "shortcuts": {
+    "title": "Atalhos",
+    "mouse": {
+      "click": "clique",
+      "doubleClick": "duplo clique",
+      "rightClick": "botão direito"
+    }
+  },
+  "fileScope": {
+    "include": "Arquivos a incluir",
+    "includePlaceholder": "ex.: *.tsx, src/components",
+    "exclude": "Arquivos a excluir",
+    "excludePlaceholder": "ex.: *.test.ts, **/mocks",
+    "chip": {
+      "include": "só {globs}",
+      "exclude": "sem {globs}"
+    },
+    "clear": "Buscar em todos os arquivos"
+  },
   "search": {
     "region": "Busca",
     "input": "Buscar",
     "placeholder": {
       "content": "Buscar texto dentro dos arquivos…",
-      "names": "Buscar pelo nome do arquivo…"
+      "all": "Buscar arquivos pelo nome…",
+      "apps": "Buscar programas pelo nome…",
+      "documents": "Buscar documentos pelo nome…"
     },
     "modes": {
       "label": "O que buscar",
@@ -53,9 +74,24 @@
       "content": "Conteúdo dos arquivos"
     },
     "filter": {
-      "label": "Filtro de arquivos",
-      "placeholder": "*.html, *.css",
-      "hint": "Padrões separados por vírgula. Um ! na frente exclui (!*.min.js). Vazio busca em tudo."
+      "label": "Escolher os arquivos da busca"
+    },
+    "shortcuts": {
+      "groups": {
+        "search": "Busca",
+        "results": "Resultados",
+        "preview": "Pré-visualização"
+      },
+      "actions": {
+        "focus": "Ir para o campo de busca",
+        "history": "Abrir o histórico (campo vazio)",
+        "accept": "Aceitar a sugestão",
+        "openFavorite": "Abrir o favorito marcado no histórico",
+        "move": "Resultado anterior ou próximo",
+        "jump": "Pular 10 resultados",
+        "open": "Ir para o arquivo",
+        "find": "Buscar no arquivo"
+      }
     },
     "options": {
       "label": "Opções de texto",
@@ -87,19 +123,24 @@
         "one": "· {count} ocorrência",
         "other": "· {count} ocorrências"
       },
-      "truncated": "· limite de {count}",
+      "folders": {
+        "zero": "em nenhuma pasta",
+        "one": "em {count} pasta",
+        "other": "em {count} pastas"
+      },
+      "open": "Ir para o arquivo (Enter)",
+      "truncated": "limite de {count}",
       "truncatedHint": "Só os primeiros resultados aparecem. Refine a busca para ver os outros.",
       "searching": "buscando…",
       "elapsed": "{milliseconds} ms",
       "empty": {
-        "noQuery": "Digite para buscar nas pastas marcadas.",
+        "noQuery": {
+          "zero": "Adicione uma pasta em Pastas para começar a buscar.",
+          "one": "Digite para buscar em {count} pasta.",
+          "other": "Digite para buscar em {count} pastas."
+        },
         "searching": "Buscando…",
         "nothingFound": "Nada encontrado nas pastas marcadas."
-      },
-      "keys": {
-        "search": "buscar",
-        "history": "histórico",
-        "accept": "aceitar sugestão"
       }
     },
     "recent": {
@@ -107,7 +148,8 @@
       "clear": "Limpar",
       "remove": "Remover {name}",
       "pin": "Fixar {name}",
-      "unpin": "Desafixar {name}"
+      "unpin": "Desafixar {name}",
+      "pinned": "Fixada"
     },
     "history": {
       "open": "Buscas recentes e favoritos (↓)",
@@ -120,7 +162,9 @@
       "add": "Adicionar aos favoritos",
       "remove": "Tirar dos favoritos",
       "removeNamed": "Tirar {name} dos favoritos",
-      "missing": "Não encontrado"
+      "missing": "Não encontrado",
+      "open": "Ir para o arquivo",
+      "openShortcut": "Ir para o arquivo (Ctrl+Enter)"
     },
     "split": "Ajustar a largura da lista e da pré-visualização",
     "find": {
@@ -217,7 +261,6 @@
       "activate": "Ativar os breakpoints de novo (Ctrl+F8)"
     },
     "shortcuts": {
-      "title": "Atalhos",
       "groups": {
         "run": "Execução",
         "navigate": "Navegar",
@@ -232,7 +275,7 @@
         "switchBreakpoint": "Ligar ou desligar um breakpoint (na margem)",
         "activateBreakpoints": "Desativar ou ativar todos os breakpoints",
         "filterFiles": "Filtrar arquivos",
-        "searchCode": "Pesquisar no código",
+        "searchCode": "Buscar no código",
         "goToDefinition": "Ir para a definição",
         "back": "Voltar",
         "forward": "Avançar",
@@ -243,11 +286,6 @@
         "applyEdit": "Aplicar a edição",
         "cancelEdit": "Cancelar a edição",
         "neighborRequest": "Requisição anterior ou próxima"
-      },
-      "mouse": {
-        "click": "clique",
-        "doubleClick": "duplo clique",
-        "rightClick": "botão direito"
       }
     },
     "watch": {
@@ -297,24 +335,15 @@
       "show": "Mostrar a pilha e as variáveis"
     },
     "codeSearch": {
-      "label": "Pesquisar no código de todos os arquivos",
-      "placeholder": "Pesquisar no código…",
-      "tabTitle": "Pesquisar no código de todos os arquivos (Ctrl+Shift+F)",
-      "hint": "Pesquise um texto em todos os arquivos carregados. Enter abre o primeiro resultado.",
-      "tab": "Pesquisar",
-      "scope": "Escolher os arquivos da pesquisa",
-      "include": "Arquivos a incluir",
-      "includePlaceholder": "ex.: *.tsx, src/components",
-      "exclude": "Arquivos a excluir",
-      "excludePlaceholder": "ex.: *.test.ts, **/mocks",
+      "label": "Buscar no código de todos os arquivos",
+      "placeholder": "Buscar no código…",
+      "tabTitle": "Buscar no código de todos os arquivos (Ctrl+Shift+F)",
+      "hint": "Busque um texto em todos os arquivos carregados. Enter abre o primeiro resultado.",
+      "tab": "Buscar",
+      "scope": "Escolher os arquivos da busca",
       "onDisk": "A página ainda não carregou este arquivo: o resultado vem da pasta do projeto",
-      "diskFailed": "Não foi possível pesquisar na pasta do projeto",
+      "diskFailed": "Não foi possível buscar na pasta do projeto",
       "readFailed": "Não foi possível ler o arquivo da pasta do projeto",
-      "scopeChip": {
-        "include": "só {globs}",
-        "exclude": "sem {globs}",
-        "clear": "Pesquisar em todos os arquivos"
-      },
       "summary": {
         "zero": "Nenhum resultado",
         "one": "{count} resultado em {files} arquivo",
@@ -322,7 +351,7 @@
       },
       "collapse": "Recolher os resultados deste arquivo",
       "expand": "Mostrar os resultados deste arquivo",
-      "truncated": "Mostrando só os primeiros: refine a pesquisa."
+      "truncated": "Mostrando só os primeiros. Refine a busca."
     },
     "lineEdit": {
       "edit": "Editar o arquivo no navegador (duplo clique)",
@@ -364,7 +393,7 @@
     "project": {
       "pick": "Escolher a pasta do projeto",
       "label": "Pasta do projeto",
-      "pickTitle": "Escolher a pasta onde ficam os arquivos desta página, para pesquisar também os que ela ainda não carregou",
+      "pickTitle": "Escolher a pasta onde ficam os arquivos desta página, para buscar também os que ela ainda não carregou",
       "changeAction": "Trocar pasta",
       "forget": "Esquecer pasta",
       "change": "Trocar a pasta do projeto ({folder})",

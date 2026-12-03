@@ -1,4 +1,5 @@
 import { cn } from 'cn';
+import { Info } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { VList, type VListHandle } from 'virtua';
 import type { FoundFile } from '@/api/search.ts';
@@ -7,18 +8,21 @@ import type { MessageKey } from '@/i18n/translate.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { folderOf, formatBytes } from '@/lib/format.ts';
 import { FileBadge } from './FileBadge.tsx';
+import { UNKNOWN_SIZE } from './favorites.ts';
 import { HighlightedText } from './HighlightedText.tsx';
+import { OpenFileButton } from './OpenFileButton.tsx';
 import type { ResultRow } from './result-rows.ts';
 
 export type ResultListProps = {
   search: SearchState;
   rows: ResultRow[];
   selected: number;
+  roots: readonly string[];
   onSelect: (index: number) => void;
-  onOpen: () => void;
+  onOpen: (index: number) => void;
 };
 
-export function ResultList({ search, rows, selected, onSelect, onOpen }: ResultListProps) {
+export function ResultList({ search, rows, selected, roots, onSelect, onOpen }: ResultListProps) {
   const { t } = useTranslation();
   const listRef = useRef<VListHandle>(null);
 
@@ -39,8 +43,8 @@ export function ResultList({ search, rows, selected, onSelect, onOpen }: ResultL
           <div className="h-full w-1/3 animate-progress bg-primary motion-reduce:w-full motion-reduce:animate-none" />
         </div>
       )}
-      <header className="flex min-w-0 items-center gap-2 whitespace-nowrap border-b px-4 py-2.5 text-muted-foreground text-xs">
-        <SummaryLine search={search} />
+      <header className="flex h-10 min-w-0 shrink-0 items-center gap-2 whitespace-nowrap border-b px-4 text-muted-foreground text-xs">
+        <SummaryLine search={search} roots={roots} />
       </header>
       {rows.length === 0 ? (
         <p className="p-10 text-center text-muted-foreground text-sm">{t(emptyMessage(search))}</p>
@@ -53,7 +57,7 @@ export function ResultList({ search, rows, selected, onSelect, onOpen }: ResultL
               row={row}
               isSelected={index === selected}
               onSelect={() => onSelect(index)}
-              onOpen={onOpen}
+              onOpen={() => onOpen(index)}
             />
           ))}
         </VList>
@@ -62,7 +66,7 @@ export function ResultList({ search, rows, selected, onSelect, onOpen }: ResultL
   );
 }
 
-function SummaryLine({ search }: { search: SearchState }) {
+function SummaryLine({ search, roots }: { search: SearchState; roots: readonly string[] }) {
   const { t, errorText } = useTranslation();
   const { files, summary, isSearching, error } = search;
   const hits = files.reduce((total, file) => total + file.hits.length, 0);
@@ -76,9 +80,13 @@ function SummaryLine({ search }: { search: SearchState }) {
       {hits > 0 && (
         <span className="min-w-0 truncate tabular-nums">{t('search.results.matches', { count: hits })}</span>
       )}
+      <span className="min-w-0 truncate tabular-nums" title={roots.join('\n')}>
+        {t('search.results.folders', { count: roots.length })}
+      </span>
       {summary?.isTruncated && (
-        <span className="min-w-0 truncate text-warning" title={t('search.results.truncatedHint')}>
-          {t('search.results.truncated', { count: files.length })}
+        <span className="flex min-w-0 items-center gap-1" title={t('search.results.truncatedHint')}>
+          <Info aria-hidden className="size-3.5 shrink-0" />
+          <span className="truncate">{t('search.results.truncated', { count: files.length })}</span>
         </span>
       )}
       <span className="ml-auto shrink-0 pl-2 font-mono tabular-nums">
@@ -105,6 +113,8 @@ type ResultRowViewProps = {
 };
 
 function ResultRowView({ file, row, isSelected, onSelect, onOpen }: ResultRowViewProps) {
+  const { t } = useTranslation();
+
   if (file === undefined) return null;
 
   const hit = row.hitIndex === undefined ? undefined : file.hits[row.hitIndex];
@@ -132,29 +142,34 @@ function ResultRowView({ file, row, isSelected, onSelect, onOpen }: ResultRowVie
   }
 
   return (
-    <button
-      type="button"
-      aria-current={isSelected || undefined}
-      tabIndex={-1}
-      className={cn(className, 'px-2 py-1.5')}
-      onClick={onSelect}
-      onDoubleClick={onOpen}
-    >
-      <FileBadge name={file.name} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-medium text-sm">{file.name}</span>
-        <span className="truncate text-muted-foreground text-xs" title={file.path}>
-          {folderOf(file.path)}
+    <div className="group relative">
+      <button
+        type="button"
+        aria-current={isSelected || undefined}
+        tabIndex={-1}
+        className={cn(className, 'px-2 py-1.5 pr-11')}
+        onClick={onSelect}
+        onDoubleClick={onOpen}
+      >
+        <FileBadge name={file.name} />
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate font-medium text-sm">{file.name}</span>
+          <span className="truncate text-muted-foreground text-xs" title={file.path}>
+            {folderOf(file.path)}
+          </span>
         </span>
-      </span>
-      {file.hits.length > 0 ? (
-        <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 font-mono text-muted-foreground text-xs tabular-nums">
-          {file.hits.length}
-        </span>
-      ) : (
-        <span className="shrink-0 text-muted-foreground text-xs tabular-nums">{formatBytes(file.size)}</span>
-      )}
-    </button>
+        {file.hits.length > 0 ? (
+          <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 font-mono text-muted-foreground text-xs tabular-nums">
+            {file.hits.length}
+          </span>
+        ) : (
+          <span className="shrink-0 text-muted-foreground text-xs tabular-nums">
+            {file.size === UNKNOWN_SIZE ? '' : formatBytes(file.size)}
+          </span>
+        )}
+      </button>
+      <OpenFileButton label={t('search.results.open')} isShown={isSelected} onOpen={onOpen} />
+    </div>
   );
 }
 

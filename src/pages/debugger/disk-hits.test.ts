@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { FoundFile } from '@/api/search.ts';
+import { EVERY_FILE } from '@/lib/file-scope.ts';
 import { diskPathOf, diskUrl, relativeTo, withDiskHits } from './disk-hits.ts';
 import type { Source } from './scripts.ts';
-import { EVERY_FILE, scopeMatcher, searchSources } from './search-sources.ts';
+import { PLAIN_TEXT, scopeMatcher, searchSources } from './search-sources.ts';
+
+const plain = (text: string) => ({ text, options: PLAIN_TEXT, scope: EVERY_FILE });
 
 const PLACE = { origin: 'http://localhost:5173', folder: 'C:\\Projects\\app\\' };
 
@@ -39,7 +42,7 @@ describe('diskUrl', () => {
 
 describe('withDiskHits', () => {
   const loaded = [source('src/hooks/useAuth.ts', ['  backend.auth.signIn.index'])];
-  const search = searchSources(loaded, 'signIn.');
+  const search = searchSources(loaded, plain('signIn.'));
   const context = { sources: loaded, isInScope: scopeMatcher(EVERY_FILE) };
 
   it('adds files the page has not loaded, with lines from 0 and the indent left out', () => {

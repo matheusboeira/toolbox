@@ -1,12 +1,15 @@
 import { cn } from 'cn';
 import { type CSSProperties, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { type ContentOptions, existingPaths, type FoundFile, type SearchMode } from '@/api/search.ts';
-import { useSearch } from '@/api/useSearch.ts';
+import { type SearchState, useSearch } from '@/api/useSearch.ts';
+import { SEARCH_DELAY_MILLISECONDS } from '@/components/SearchInput.tsx';
 import { useDebouncedValue } from '@/components/useDebouncedValue.ts';
 import { useStoredList } from '@/components/useStoredList.ts';
 import { readStored, writeStored } from '@/lib/browser-storage.ts';
+import { EVERY_FILE, type FileScope, filterOf } from '@/lib/file-scope.ts';
+import { folderOf } from '@/lib/format.ts';
 import { FilePreview } from './FilePreview.tsx';
-import { type FavoriteFile, isFavoriteFile, matchingFavorites, toggleFavorite } from './favorites.ts';
+import { type FavoriteFile, favoriteAsFound, isFavoriteFile, matchingFavorites, toggleFavorite } from './favorites.ts';
 import { goToFile } from './go-to-file.ts';
 import { ResultList } from './ResultList.tsx';
 import {
@@ -26,8 +29,6 @@ import { SplitHandle } from './SplitHandle.tsx';
 import { storedSplit } from './split.ts';
 import { useSearchRoots } from './useSearchRoots.ts';
 
-const TYPING_PAUSE_MILLISECONDS = 500;
-
 const SPLIT_KEY = 'toolbox.search.split';
 
 const NO_OPTIONS: ContentOptions = { isCaseSensitive: false, isWholeWord: false, isRegex: false };
@@ -36,11 +37,27 @@ const SELECTION_MOVES: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowU
 
 const clamp = (value: number, count: number): number => Math.max(0, Math.min(value, count - 1));
 
+/**
+ * A favorite picked to view stands in for the search: alone in the list, from its own folder.
+ */
+function shownSearch(search: SearchState, viewed: FavoriteFile | undefined): SearchState {
+  if (viewed === undefined) return search;
+
+  return { files: [favoriteAsFound(viewed)], summary: undefined, error: undefined, isSearching: false };
+}
+
+const isShowingResults = (searchText: string, viewed: FavoriteFile | undefined): boolean =>
+  searchText.trim() !== '' || viewed !== undefined;
+
+const shownRoots = (searched: string[], viewed: FavoriteFile | undefined): string[] =>
+  viewed === undefined ? searched : [folderOf(viewed.path)];
+
 export default function SearchPage() {
   const [text, setText] = useState('');
   const [mode, setMode] = useState<SearchMode>('content');
   const [options, setOptions] = useState(NO_OPTIONS);
-  const [filter, setFilter] = useState('');
+  const [scope, setScope] = useState<FileScope>(EVERY_FILE);
+  const [viewed, setViewed] = useState<FavoriteFile>();
   const [split, setSplit] = useState(() => storedSplit(readStored(SPLIT_KEY)));
   const [selected, setSelected] = useState(0);
   const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
@@ -52,13 +69,16 @@ export default function SearchPage() {
   const { roots, searched, toggle, remove, add } = useSearchRoots();
   const recentSearches = useStoredList('toolbox.search.recentSearches', isRecentSearch);
   const favorites = useStoredList('toolbox.search.favoriteFiles', isFavoriteFile);
-  const settledText = useDebouncedValue(text, TYPING_PAUSE_MILLISECONDS);
+  /**
+   * Not a SearchInput: the recent-search ghost and suggestions follow every key, only the search waits.
+   */
+  const settledText = useDebouncedValue(text, SEARCH_DELAY_MILLISECONDS);
   const searchText = text === pickedText ? text : settledText;
-  const settledFilter = useDebouncedValue(filter, TYPING_PAUSE_MILLISECONDS);
-  const search = useSearch({ text: searchText, mode, roots: searched, filter: settledFilter, options });
-  const rows = resultRows(search.files);
+  const search = useSearch({ text: searchText, mode, roots: searched, filter: filterOf(scope), options });
+  const shown = shownSearch(search, viewed);
+  const rows = resultRows(shown.files);
   const row = rows[clamp(selected, rows.length)];
-  const file = row === undefined ? undefined : search.files[row.fileIndex];
+  const file = row === undefined ? undefined : shown.files[row.fileIndex];
   const line = row?.hitIndex === undefined ? file?.hits[0]?.line : file?.hits[row.hitIndex]?.line;
   const suggestions = matchingSearches(recentSearches.list, text);
   const favoritePaths = favorites.list.map((favorite) => favorite.path);
@@ -66,7 +86,7 @@ export default function SearchPage() {
   const isFavorite = file !== undefined && favoritePaths.includes(file.path);
   const suggestionCount = matchingFavorites(favorites.list, text).length + suggestions.length;
   const isSuggesting = isSuggestionsOpen && suggestionCount > 0;
-  const hasQuery = searchText.trim() !== '';
+  const hasResults = isShowingResults(searchText, viewed);
   const ghostSearch = isSuggesting ? undefined : ghostSuggestion(recentSearches.list, text);
 
   const shownFavorites = matchingFavorites(favorites.list, text).map((favorite) => ({
@@ -93,23 +113,27 @@ export default function SearchPage() {
 
   function changeText(next: string) {
     setText(next);
+    setViewed(undefined);
     setSelected(0);
     setHighlighted(undefined);
   }
 
   function changeMode(next: SearchMode) {
     setMode(next);
+    setViewed(undefined);
     setSelected(0);
     inputRef.current?.focus();
   }
 
   function changeOptions(next: ContentOptions) {
     setOptions(next);
+    setViewed(undefined);
     setSelected(0);
   }
 
-  function changeFilter(next: string) {
-    setFilter(next);
+  function changeScope(next: FileScope) {
+    setScope(next);
+    setViewed(undefined);
     setSelected(0);
   }
 
@@ -118,7 +142,14 @@ export default function SearchPage() {
     setHighlighted(undefined);
   }
 
-  function pickFavorite(favorite: FavoriteFile) {
+  function viewFavorite(favorite: FavoriteFile) {
+    closeSuggestions();
+    setViewed(favorite);
+    setSelected(0);
+    inputRef.current?.focus();
+  }
+
+  function openFavorite(favorite: FavoriteFile) {
     closeSuggestions();
     goToFile(favorite.path, undefined);
   }
@@ -131,6 +162,7 @@ export default function SearchPage() {
     setText(recent.text);
     setPickedText(recent.text);
     setMode(recent.mode);
+    setViewed(undefined);
     setSelected(0);
     closeSuggestions();
   }
@@ -155,20 +187,35 @@ export default function SearchPage() {
     if (file !== undefined) goToFile(file.path, line);
   }
 
-  function pickHighlighted(): boolean {
+  function openRow(index: number) {
+    const opened = rows[index];
+    const openedFile = opened === undefined ? undefined : shown.files[opened.fileIndex];
+    const hit = opened?.hitIndex === undefined ? openedFile?.hits[0] : openedFile?.hits[opened.hitIndex];
+
+    setSelected(index);
+    if (openedFile !== undefined) goToFile(openedFile.path, hit?.line);
+  }
+
+  function pickHighlighted(pickFile: (favorite: FavoriteFile) => void): boolean {
     if (highlighted === undefined) return false;
 
     const favorite = shownFavorites[highlighted];
     const recent = suggestions[highlighted - shownFavorites.length];
 
     if (favorite !== undefined) {
-      pickFavorite(favorite);
+      pickFile(favorite);
       return true;
     }
 
     if (recent === undefined) return false;
     pickSuggestion(recent);
     return true;
+  }
+
+  function pickWithEnter(event: KeyboardEvent) {
+    const pickFile = event.ctrlKey ? openFavorite : viewFavorite;
+
+    if (pickHighlighted(pickFile)) event.preventDefault();
   }
 
   function moveThroughSuggestions(event: KeyboardEvent, move: number | undefined) {
@@ -178,7 +225,7 @@ export default function SearchPage() {
     }
 
     if (event.key === 'Enter') {
-      if (pickHighlighted()) event.preventDefault();
+      pickWithEnter(event);
       return;
     }
 
@@ -267,12 +314,12 @@ export default function SearchPage() {
         text={text}
         mode={mode}
         options={options}
-        filter={filter}
+        scope={scope}
         roots={roots}
         onTextChange={changeText}
         onModeChange={changeMode}
         onOptionsChange={changeOptions}
-        onFilterChange={changeFilter}
+        onScopeChange={changeScope}
         onRootToggle={toggle}
         onRootRemove={remove}
         onRootAdd={add}
@@ -287,7 +334,8 @@ export default function SearchPage() {
             favorites={shownFavorites}
             searches={suggestions}
             highlighted={highlighted}
-            onPickFile={pickFavorite}
+            onPickFile={viewFavorite}
+            onOpenFile={openFavorite}
             onPickSearch={pickSuggestion}
             onRemoveFile={(favorite) => favorites.update((current) => toggleFavorite(current, favorite))}
             onRemoveSearch={(recent) => recentSearches.update((current) => current.filter((kept) => kept !== recent))}
@@ -304,19 +352,22 @@ export default function SearchPage() {
           rows.length > 0 && 'lg:grid-cols-[minmax(0,var(--split))_1rem_minmax(0,1fr)] lg:gap-x-0',
         )}
       >
-        {hasQuery ? (
+        {hasResults ? (
           <ResultList
-            search={search}
+            search={shown}
             rows={rows}
             selected={clamp(selected, rows.length)}
+            roots={shownRoots(searched, viewed)}
             onSelect={setSelected}
-            onOpen={openSelected}
+            onOpen={openRow}
           />
         ) : (
           <SearchStart
             favorites={favorites.list}
             searches={recentSearches.list}
-            onPickFile={pickFavorite}
+            rootCount={searched.length}
+            onPickFile={viewFavorite}
+            onOpenFile={openFavorite}
             onPickSearch={pickSuggestion}
             onShowAll={openHistory}
           />

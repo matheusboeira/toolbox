@@ -5,11 +5,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
+import { DebuggerShortcuts } from './DebuggerShortcuts.tsx';
 import { PageEdits } from './PageEdits.tsx';
 import { PanelToggles, type PanelTogglesProps } from './PanelToggles.tsx';
 import { ProjectFolderMenu } from './ProjectFolderMenu.tsx';
 import { RunControls } from './RunControls.tsx';
-import { ShortcutsHelp } from './ShortcutsHelp.tsx';
 import { TargetMenu } from './TargetMenu.tsx';
 import type { DebuggerState } from './useDebugger.ts';
 import type { ProjectFolderState } from './useProjectFolder.ts';
@@ -50,7 +50,7 @@ export function DebugToolbar({
       )}
       <RunControls debug={debug} onRevealPaused={onRevealPaused} />
       <Separator orientation="vertical" className="mx-1 h-5 data-vertical:self-center" />
-      <ShortcutsHelp />
+      <DebuggerShortcuts />
       {debug.status === 'connected' && <PanelToggles {...panels} />}
     </section>
   );

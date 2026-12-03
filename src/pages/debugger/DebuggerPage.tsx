@@ -1,7 +1,8 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { BROWSERS, type Browser } from '@/api/debugger.ts';
-import type { FoundFile } from '@/api/search.ts';
+import type { ContentOptions, FoundFile } from '@/api/search.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
+import { EVERY_FILE, type FileScope } from '@/lib/file-scope.ts';
 import { ColumnHandle } from './ColumnHandle.tsx';
 import { FILES_COLUMN, SIDEBAR_COLUMN } from './column-widths.ts';
 import { DebugToolbar } from './DebugToolbar.tsx';
@@ -11,7 +12,14 @@ import { SidePanel } from './SidePanel.tsx';
 import { SourceList, type SourceTab } from './SourceList.tsx';
 import { SourceTabs } from './SourceTabs.tsx';
 import { SourceView } from './SourceView.tsx';
-import { EVERY_FILE, type FileScope, type SourceSearch, scopeMatcher, searchSources } from './search-sources.ts';
+import {
+  PLAIN_TEXT,
+  type SourceQuery,
+  type SourceSearch,
+  scopeMatcher,
+  searchSources,
+  textPattern,
+} from './search-sources.ts';
 import { type DebuggerState, useDebugger } from './useDebugger.ts';
 import { useDebuggerKeys } from './useDebuggerKeys.ts';
 import { useDiskFiles } from './useDiskFiles.ts';
@@ -27,6 +35,7 @@ export default function DebuggerPage() {
   const [browser, setBrowser] = useState<Browser>(BROWSERS[0]);
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<FileScope>(EVERY_FILE);
+  const [options, setOptions] = useState<ContentOptions>(PLAIN_TEXT);
   const [searchFocusKey, setSearchFocusKey] = useState(-1);
   const [sourceTab, setSourceTab] = useState<SourceTab>('files');
   const [isFilesOpen, toggleFiles, showFiles] = usePanelOpen('toolbox.debugger.isFilesOpen');
@@ -39,8 +48,9 @@ export default function DebuggerPage() {
   const valueSource = valueSourceOf(debug, shownUrl);
   const projectFolder = useProjectFolder(debug.tabOrigin);
   const { project } = projectFolder;
-  const diskFound = useDiskSearch(project?.folder, query);
-  const search = settledSearch(debug.sources, query, scope, { project, found: diskFound });
+  const pattern = textPattern(query, options);
+  const diskFound = useDiskSearch(project?.folder, pattern === undefined ? '' : query, options);
+  const search = settledSearch(debug.sources, { text: query, options, scope }, { project, found: diskFound });
   const diskFiles = useDiskFiles(project?.folder, debug.sources, files.visit);
   const layout = usePanelLayout({ isFilesOpen, isSidebarOpen });
 
@@ -112,10 +122,14 @@ export default function DebuggerPage() {
                   searchBar={{
                     query,
                     onQueryChange: setQuery,
+                    options,
+                    onOptionsChange: setOptions,
                     focusKey: searchFocusKey,
                     onSubmit: (typed) =>
                       pickFirstHit(
-                        typed === query ? search : settledSearch(debug.sources, typed, scope, NO_DISK),
+                        typed === query
+                          ? search
+                          : settledSearch(debug.sources, { text: typed, options, scope }, NO_DISK),
                         diskFiles.pick,
                       ),
                   }}
@@ -134,7 +148,7 @@ export default function DebuggerPage() {
               pausedLine={frame?.sourceUrl === shownUrl ? frame?.line : undefined}
               revealLine={picked?.url === shownUrl ? picked?.line : undefined}
               revealCount={files.reveals}
-              highlight={query}
+              highlight={pattern}
               breakpoints={debug.breakpoints}
               areBreakpointsActive={debug.areBreakpointsActive}
               onSwitchBreakpoint={debug.switchBreakpoint}
@@ -179,16 +193,17 @@ const NO_DISK = { project: undefined, found: [] };
 
 function settledSearch(
   sources: DebuggerState['sources'],
-  query: string,
-  scope: FileScope,
+  query: SourceQuery,
   disk: { project: ProjectPlace | undefined; found: readonly FoundFile[] },
 ): SourceSearch | undefined {
-  if (query.trim() === '') return undefined;
+  if (query.text.trim() === '') return undefined;
 
-  const search = searchSources(sources.values(), query, scope);
+  const search = searchSources(sources.values(), query);
   if (disk.project === undefined) return search;
 
-  return withDiskHits(search, disk.found, disk.project, { sources: sources.values(), isInScope: scopeMatcher(scope) });
+  const context = { sources: sources.values(), isInScope: scopeMatcher(query.scope) };
+
+  return withDiskHits(search, disk.found, disk.project, context);
 }
 
 function pickFirstHit(search: SourceSearch | undefined, pick: (place: Place) => void) {

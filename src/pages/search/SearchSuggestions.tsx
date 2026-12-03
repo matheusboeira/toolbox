@@ -1,5 +1,5 @@
 import { cn } from 'cn';
-import { Star, X } from 'lucide-react';
+import { ExternalLink, Star, X } from 'lucide-react';
 import { type MouseEvent, type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
@@ -20,6 +20,7 @@ export type SearchSuggestionsProps = {
    */
   highlighted: number | undefined;
   onPickFile: (favorite: FavoriteFile) => void;
+  onOpenFile: (favorite: FavoriteFile) => void;
   onPickSearch: (search: RecentSearch) => void;
   onRemoveFile: (favorite: FavoriteFile) => void;
   onRemoveSearch: (search: RecentSearch) => void;
@@ -46,6 +47,7 @@ export function SearchSuggestions({
   searches,
   highlighted,
   onPickFile,
+  onOpenFile,
   onPickSearch,
   onRemoveFile,
   onRemoveSearch,
@@ -77,12 +79,17 @@ export function SearchSuggestions({
               isHighlighted={index === highlighted}
               onPick={() => onPickFile(favorite)}
               actions={
-                <RowAction
-                  label={t('search.favorites.removeNamed', { name: favorite.name })}
-                  onClick={() => onRemoveFile(favorite)}
-                >
-                  <X aria-hidden />
-                </RowAction>
+                <>
+                  <RowAction label={t('search.favorites.openShortcut')} onClick={() => onOpenFile(favorite)}>
+                    <ExternalLink aria-hidden />
+                  </RowAction>
+                  <RowAction
+                    label={t('search.favorites.removeNamed', { name: favorite.name })}
+                    onClick={() => onRemoveFile(favorite)}
+                  >
+                    <X aria-hidden />
+                  </RowAction>
+                </>
               }
             >
               <FileBadge name={favorite.name} className="size-6" />

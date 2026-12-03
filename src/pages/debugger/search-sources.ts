@@ -1,14 +1,10 @@
-import { findInLines, rangesByLine } from '../search/find-in-lines.ts';
+import type { ContentOptions } from '@/api/search.ts';
+import { type FileScope, globsOf } from '@/lib/file-scope.ts';
 import { isLibrarySource, pathOf, type Source } from './scripts.ts';
 
 export const MAX_SOURCE_HITS = 150;
 
-/**
- * Comma-separated globs, as VS Code takes them: `*.css, src/components`. Empty includes every file.
- */
-export type FileScope = { include: string; exclude: string };
-
-export const EVERY_FILE: FileScope = { include: '', exclude: '' };
+export const PLAIN_TEXT: ContentOptions = { isCaseSensitive: false, isWholeWord: false, isRegex: false };
 
 /**
  * `line` counts from 0; `text` is the line without its indentation, and `ranges` are offsets in that text.
@@ -20,7 +16,16 @@ export type SourceHit = { line: number; text: string; ranges: [number, number][]
  */
 export type SourceHits = { url: string; hits: SourceHit[]; diskPath: string | undefined };
 
-export type SourceSearch = { query: string; files: SourceHits[]; hitCount: number; isTruncated: boolean };
+/**
+ * `isInvalidPattern` is set when the query is a regular expression that does not compile.
+ */
+export type SourceSearch = {
+  query: string;
+  files: SourceHits[];
+  hitCount: number;
+  isTruncated: boolean;
+  isInvalidPattern: boolean;
+};
 
 export type HitRow =
   | { type: 'file'; url: string; count: number; firstLine: number; isOpen: boolean; isOnDisk: boolean }
@@ -33,10 +38,43 @@ function unindented(text: string, ranges: readonly [number, number][]): Pick<Sou
   return { text: trimmed, ranges: ranges.map(([start, end]) => [start - indent, end - indent]) };
 }
 
-function hitsIn(source: Source, query: string): SourceHit[] {
-  const byLine = rangesByLine(findInLines(source.lines, query));
+/**
+ * The match the project folder search makes too: `isWholeWord` wants no word character on either side.
+ */
+export function textPattern(query: string, { isCaseSensitive, isWholeWord, isRegex }: ContentOptions) {
+  const wanted = query.trim();
+  if (wanted === '') return undefined;
 
-  return [...byLine].map(([line, ranges]) => ({ line, ...unindented(source.lines[line] ?? '', ranges) }));
+  const text = isRegex ? wanted : wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const bounded = isWholeWord ? `(?<!\\w)(?:${text})(?!\\w)` : text;
+
+  try {
+    return new RegExp(bounded, isCaseSensitive ? 'g' : 'gi');
+  } catch {
+    return undefined;
+  }
+}
+
+export function rangesByLine(lines: readonly string[], pattern: RegExp | undefined): Map<number, [number, number][]> {
+  const byLine = new Map<number, [number, number][]>();
+  if (pattern === undefined) return byLine;
+
+  for (const [line, text] of lines.entries()) {
+    const ranges = [...text.matchAll(pattern)]
+      .filter((match) => match[0] !== '')
+      .map((match): [number, number] => [match.index, match.index + match[0].length]);
+
+    if (ranges.length > 0) byLine.set(line, ranges);
+  }
+
+  return byLine;
+}
+
+function hitsIn(source: Source, pattern: RegExp): SourceHit[] {
+  return [...rangesByLine(source.lines, pattern)].map(([line, ranges]) => ({
+    line,
+    ...unindented(source.lines[line] ?? '', ranges),
+  }));
 }
 
 const WILDCARD_PATTERNS: Readonly<Record<string, string>> = {
@@ -68,17 +106,11 @@ function globMatcher(glob: string): (path: string) => boolean {
   return (path) => full.test(path);
 }
 
-function globsOf(list: string): ((path: string) => boolean)[] {
-  return list
-    .split(',')
-    .map((glob) => glob.trim())
-    .filter((glob) => glob !== '')
-    .map(globMatcher);
-}
+const matchersOf = (list: string): ((path: string) => boolean)[] => globsOf(list).map(globMatcher);
 
 export function scopeMatcher({ include, exclude }: FileScope): (url: string) => boolean {
-  const included = globsOf(include);
-  const excluded = globsOf(exclude);
+  const included = matchersOf(include);
+  const excluded = matchersOf(exclude);
 
   return (url) => {
     const path = pathOf(url).replace(/^\/+/, '');
@@ -89,27 +121,37 @@ export function scopeMatcher({ include, exclude }: FileScope): (url: string) => 
   };
 }
 
-export function searchSources(sources: Iterable<Source>, query: string, scope: FileScope = EVERY_FILE): SourceSearch {
-  const wanted = query.trim();
+export type SourceQuery = { text: string; options: ContentOptions; scope: FileScope };
+
+export function searchSources(sources: Iterable<Source>, query: SourceQuery): SourceSearch {
+  const wanted = query.text.trim();
+  const pattern = textPattern(wanted, query.options);
   const files: SourceHits[] = [];
   let hitCount = 0;
+  const result = (isTruncated: boolean) => ({
+    query: wanted,
+    files,
+    hitCount,
+    isTruncated,
+    isInvalidPattern: wanted !== '' && pattern === undefined,
+  });
 
-  if (wanted === '') return { query: wanted, files, hitCount, isTruncated: false };
+  if (pattern === undefined) return result(false);
 
-  const isInScope = scopeMatcher(scope);
+  const isInScope = scopeMatcher(query.scope);
   const searched = [...sources]
     .filter((source) => !isLibrarySource(source.url) && isInScope(source.url))
     .sort((left, right) => left.url.localeCompare(right.url));
 
   for (const source of searched) {
-    const hits = hitsIn(source, wanted).slice(0, MAX_SOURCE_HITS - hitCount);
+    const hits = hitsIn(source, pattern).slice(0, MAX_SOURCE_HITS - hitCount);
 
     if (hits.length > 0) files.push({ url: source.url, hits, diskPath: undefined });
     hitCount += hits.length;
-    if (hitCount >= MAX_SOURCE_HITS) return { query: wanted, files, hitCount, isTruncated: true };
+    if (hitCount >= MAX_SOURCE_HITS) return result(true);
   }
 
-  return { query: wanted, files, hitCount, isTruncated: false };
+  return result(false);
 }
 
 /**
