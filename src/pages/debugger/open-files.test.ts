@@ -8,6 +8,14 @@ const C = { url: 'http://x/c.ts', line: undefined };
 const urls = (files: OpenFiles) => files.tabs.map((tab) => tab.url);
 
 describe('open files', () => {
+  it('counts a visit to the place already open as another reveal, without a history entry', () => {
+    const visited = visit(NO_OPEN_FILES, A);
+    const again = visit(visited, A);
+
+    expect(again.reveals).toBe(visited.reveals + 1);
+    expect(again.back).toEqual(visited.back);
+  });
+
   it('replaces the preview tab and keeps pinned ones', () => {
     const previewed = visit(visit(NO_OPEN_FILES, A), B);
     expect(urls(previewed)).toEqual([B.url]);

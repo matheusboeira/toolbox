@@ -7,11 +7,20 @@ export type Place = { url: string; line: number | undefined };
  */
 export type FileTab = { url: string; isPinned: boolean };
 
-export type OpenFiles = { tabs: FileTab[]; current: Place | undefined; back: Place[]; forward: Place[] };
+/**
+ * `reveals` counts visits, so opening the place already open scrolls back to it.
+ */
+export type OpenFiles = {
+  tabs: FileTab[];
+  current: Place | undefined;
+  back: Place[];
+  forward: Place[];
+  reveals: number;
+};
 
 const MAX_HISTORY = 50;
 
-export const NO_OPEN_FILES: OpenFiles = { tabs: [], current: undefined, back: [], forward: [] };
+export const NO_OPEN_FILES: OpenFiles = { tabs: [], current: undefined, back: [], forward: [], reveals: 0 };
 
 function withTab(tabs: readonly FileTab[], url: string): FileTab[] {
   if (tabs.some((tab) => tab.url === url)) return [...tabs];
@@ -29,9 +38,10 @@ const isSamePlace = (place: Place | undefined, other: Place): boolean =>
  * Opens a place and remembers the one left, for going back.
  */
 export function visit(files: OpenFiles, place: Place): OpenFiles {
-  if (isSamePlace(files.current, place)) return files;
+  if (isSamePlace(files.current, place)) return { ...files, reveals: files.reveals + 1 };
 
   return {
+    reveals: files.reveals + 1,
     tabs: withTab(files.tabs, place.url),
     current: place,
     back: files.current === undefined ? files.back : [...files.back, files.current].slice(-MAX_HISTORY),
@@ -51,6 +61,7 @@ export function goBack(files: OpenFiles): OpenFiles {
   if (place === undefined) return files;
 
   return {
+    reveals: files.reveals + 1,
     tabs: withTab(files.tabs, place.url),
     current: place,
     back: files.back.slice(0, -1),
@@ -63,6 +74,7 @@ export function goForward(files: OpenFiles): OpenFiles {
   if (place === undefined) return files;
 
   return {
+    reveals: files.reveals + 1,
     tabs: withTab(files.tabs, place.url),
     current: place,
     back: files.current === undefined ? files.back : [...files.back, files.current],

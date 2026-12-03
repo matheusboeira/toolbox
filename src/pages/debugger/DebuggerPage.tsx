@@ -123,6 +123,7 @@ export default function DebuggerPage() {
               tabBar={<SourceTabs files={files} unsavedUrls={unsavedUrls(debug.lineEdits)} />}
               pausedLine={frame?.sourceUrl === shownUrl ? frame?.line : undefined}
               revealLine={picked?.url === shownUrl ? picked?.line : undefined}
+              revealCount={files.reveals}
               highlight={settledQuery}
               breakpoints={debug.breakpoints}
               onToggleBreakpoint={(url, line) => {

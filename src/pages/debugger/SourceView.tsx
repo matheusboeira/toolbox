@@ -24,6 +24,10 @@ export type SourceViewProps = {
   tabBar: ReactNode;
   pausedLine: number | undefined;
   revealLine: number | undefined;
+  /**
+   * Changes on every visit, so revealing the line already shown scrolls to it again.
+   */
+  revealCount: number;
   highlight: string;
   breakpoints: readonly Breakpoint[];
   onToggleBreakpoint: (sourceUrl: string, line: number) => void;
@@ -100,6 +104,7 @@ function CodeLines({
   source,
   pausedLine,
   revealLine,
+  revealCount,
   highlight,
   breakpoints,
   onToggleBreakpoint,
@@ -111,7 +116,9 @@ function CodeLines({
   const fileEditing = useFileEditing(source, lineEditing);
   const { editing } = fileEditing;
   const [selectedLine, setSelectedLine] = useState(revealLine);
-  const [seenRevealLine, setSeenRevealLine] = useState(revealLine);
+  const revealKey = `${revealCount}:${revealLine}`;
+  const [seenRevealKey, setSeenRevealKey] = useState(revealKey);
+  const [scrollTarget, setScrollTarget] = useState({ line: revealLine });
   const hover = useValueHover(valueSource);
   const isLinking = useIsCtrlHeld();
   const linkUnderline = useLinkUnderline(isLinking, source.lines);
@@ -124,20 +131,22 @@ function CodeLines({
   const searchRanges = rangesByLine(findInLines(source.lines, highlight.trim()));
   const rangesOf = (line: number) => (isFinding ? find.highlights.get(line + 1) : searchRanges.get(line)) ?? [];
   const foundLine = isFinding && find.activeLine !== undefined ? find.activeLine - 1 : undefined;
-  const shownLine = foundLine ?? revealLine;
   const markedLine = foundLine ?? selectedLine;
   const breakpointLines = new Map(
     breakpoints
       .filter((breakpoint) => breakpoint.sourceUrl === source.url)
       .map((breakpoint) => [breakpoint.line, isBreakpointOn(breakpoint) ? 'on' : 'off'] as const),
   );
-  if (revealLine !== seenRevealLine) {
-    setSeenRevealLine(revealLine);
+  if (revealKey !== seenRevealKey) {
+    setSeenRevealKey(revealKey);
     setSelectedLine(revealLine);
+    setScrollTarget({ line: revealLine });
   }
   useEffect(() => {
-    if (shownLine !== undefined) listRef.current?.scrollToIndex(shownLine, { align: 'center' });
-  }, [shownLine]);
+    const line = foundLine ?? scrollTarget.line;
+
+    if (line !== undefined) listRef.current?.scrollToIndex(line, { align: 'center' });
+  }, [foundLine, scrollTarget]);
 
   if (editing !== undefined) {
     return (
