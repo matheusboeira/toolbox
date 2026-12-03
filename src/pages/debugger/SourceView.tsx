@@ -1,19 +1,33 @@
 import { cn } from 'cn';
-import { Pencil, Undo2 } from 'lucide-react';
+import { Filter, type LucideIcon, MessageSquareText, Undo2 } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { Virtualizer, type VirtualizerHandle } from 'virtua';
-import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu.tsx';
+import { HighlightedText } from '@/components/HighlightedText.tsx';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { TAB_SIZE, widestLine } from '@/lib/code-width.ts';
 import { FindBar } from '../search/FindBar.tsx';
-import { HighlightedText } from '../search/HighlightedText.tsx';
 import { useFileFind } from '../search/useFileFind.ts';
 import { useSyntaxColors } from '../search/useSyntaxColors.ts';
 import { type Word, wordAt, wordSpan } from './definitions.ts';
 import { FileEditor, type ScrollSpot } from './FileEditor.tsx';
 import { isLineChanged, type LineEdit, type LineRange } from './line-edit.ts';
 import { SourceActions } from './SourceActions.tsx';
-import { type Breakpoint, isBreakpointOn, pathOf, type Source } from './scripts.ts';
+import {
+  BREAKPOINT_RULES,
+  type Breakpoint,
+  type BreakpointRule,
+  isBreakpointOn,
+  pathOf,
+  ruleOf,
+  type Source,
+} from './scripts.ts';
 import { rangesByLine } from './search-sources.ts';
 import { type FileEditing, useFileEditing } from './useFileEditing.ts';
 import type { ProjectFolderState } from './useProjectFolder.ts';
@@ -35,6 +49,7 @@ export type SourceViewProps = {
   areBreakpointsActive: boolean;
   onToggleBreakpoint: (sourceUrl: string, line: number) => void;
   onSwitchBreakpoint: (breakpoint: Breakpoint, isOn: boolean) => void;
+  onEditBreakpointRule: (sourceUrl: string, line: number, rule: BreakpointRule) => void;
   valueSource: ValueSource | undefined;
   /**
    * Ctrl+click on a name; `line` is the clicked line.
@@ -91,18 +106,32 @@ export function SourceView({ source, tabBar, placeholder, ...lines }: SourceView
       className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card"
     >
       {tabBar}
-      {source !== undefined && (
-        <header className="flex min-h-9 min-w-0 items-center gap-2 border-b py-1 pr-2 pl-4">
-          <SourcePath url={source.url} />
-          <SourceActions source={source} lineEditing={lines.lineEditing} />
-        </header>
-      )}
-      {source === undefined ? placeholder : <CodeLines key={source.url} source={source} {...lines} />}
+      {source === undefined ? placeholder : <OpenSource key={source.url} source={source} {...lines} />}
     </section>
   );
 }
 
-type CodeLinesProps = Omit<SourceViewProps, 'source' | 'tabBar' | 'placeholder'> & { source: Source };
+/**
+ * The header's lock and the code share one editing state, which starts over with each file.
+ */
+function OpenSource({ source, ...lines }: Omit<CodeLinesProps, 'fileEditing'>) {
+  const fileEditing = useFileEditing(source, lines.lineEditing);
+
+  return (
+    <>
+      <header className="flex min-h-9 min-w-0 items-center gap-2 border-b py-1 pr-2 pl-4">
+        <SourcePath url={source.url} />
+        <SourceActions source={source} lineEditing={lines.lineEditing} fileEditing={fileEditing} />
+      </header>
+      <CodeLines source={source} fileEditing={fileEditing} {...lines} />
+    </>
+  );
+}
+
+type CodeLinesProps = Omit<SourceViewProps, 'source' | 'tabBar' | 'placeholder'> & {
+  source: Source;
+  fileEditing: FileEditing;
+};
 
 function CodeLines({
   source,
@@ -114,12 +143,13 @@ function CodeLines({
   areBreakpointsActive,
   onToggleBreakpoint,
   onSwitchBreakpoint,
+  onEditBreakpointRule,
   valueSource,
   onGoToDefinition,
   lineEditing,
+  fileEditing,
 }: CodeLinesProps) {
   const { t } = useTranslation();
-  const fileEditing = useFileEditing(source, lineEditing);
   const { editing } = fileEditing;
   const [selectedLine, setSelectedLine] = useState(revealLine);
   const revealKey = `${revealCount}:${revealLine}`;
@@ -150,6 +180,11 @@ function CodeLines({
   }
 
   const dots = areBreakpointsActive ? BREAKPOINT_DOTS : INACTIVE_BREAKPOINT_DOTS;
+  const ruleLines = new Set(
+    breakpoints
+      .filter((breakpoint) => breakpoint.sourceUrl === source.url && ruleOf(breakpoint) !== undefined)
+      .map((breakpoint) => breakpoint.line),
+  );
   const breakpointLines = new Map(
     breakpoints
       .filter((breakpoint) => breakpoint.sourceUrl === source.url)
@@ -204,12 +239,13 @@ function CodeLines({
               hover.close();
               fileEditing.openMenu(event.target);
             }}
-            onDoubleClick={(event) => {
-              fileEditing.startAt(event.target);
-            }}
             onMouseDown={(event) => {
               const isPlainPress = event.button === 0 && !event.ctrlKey && !event.metaKey;
-              if (isPlainPress) setSelectedLine(lineAt(event.target) ?? selectedLine);
+              const pressed = lineAt(event.target);
+              if (!isPlainPress || pressed === undefined) return;
+
+              setSelectedLine(pressed);
+              fileEditing.point(pressed);
             }}
             onClick={(event) => {
               const clicked = event.ctrlKey || event.metaKey ? pointedWord(event.nativeEvent, source.lines) : undefined;
@@ -257,7 +293,11 @@ function CodeLines({
                           )}
                           <span
                             aria-hidden
-                            className={cn('size-2 rounded-full', dots[breakpointLines.get(line) ?? 'none'])}
+                            className={cn(
+                              'size-2 rounded-full',
+                              dots[breakpointLines.get(line) ?? 'none'],
+                              ruleLines.has(line) && 'rounded-[2px]',
+                            )}
                           />
                           {number}
                         </button>
@@ -276,7 +316,10 @@ function CodeLines({
               />
             </div>
           </ContextMenuTrigger>
-          <EditMenu fileEditing={fileEditing} />
+          <EditMenu
+            fileEditing={fileEditing}
+            onEditRule={(line, rule) => onEditBreakpointRule(source.url, line, rule)}
+          />
         </ContextMenu>
         {editing !== undefined && (
           <div className="absolute inset-0 z-10 flex flex-col bg-card">
@@ -326,19 +369,16 @@ function SourcePath({ url }: { url: string }) {
   );
 }
 
-function EditMenu({ fileEditing }: { fileEditing: FileEditing }) {
+type EditMenuProps = { fileEditing: FileEditing; onEditRule: (line: number, rule: BreakpointRule) => void };
+
+const RULE_ICONS: Readonly<Record<BreakpointRule, LucideIcon>> = { condition: Filter, logMessage: MessageSquareText };
+
+function EditMenu({ fileEditing, onEditRule }: EditMenuProps) {
   const { t } = useTranslation();
   const { menuLine } = fileEditing;
 
   return (
     <ContextMenuContent>
-      <ContextMenuItem
-        disabled={menuLine === undefined || !fileEditing.isEditingOn}
-        onSelect={() => menuLine !== undefined && fileEditing.start(menuLine)}
-      >
-        <Pencil aria-hidden />
-        {t('debugger.lineEdit.edit')}
-      </ContextMenuItem>
       <ContextMenuItem
         disabled={fileEditing.restorable === undefined || !fileEditing.isEditingOn}
         onSelect={fileEditing.restore}
@@ -346,6 +386,21 @@ function EditMenu({ fileEditing }: { fileEditing: FileEditing }) {
         <Undo2 aria-hidden />
         {t('debugger.lineEdit.restore')}
       </ContextMenuItem>
+      <ContextMenuSeparator />
+      {BREAKPOINT_RULES.map((rule) => {
+        const Icon = RULE_ICONS[rule];
+
+        return (
+          <ContextMenuItem
+            key={rule}
+            disabled={menuLine === undefined}
+            onSelect={() => menuLine !== undefined && onEditRule(menuLine, rule)}
+          >
+            <Icon aria-hidden />
+            {t(`debugger.breakpoints.rules.${rule}.action`)}
+          </ContextMenuItem>
+        );
+      })}
     </ContextMenuContent>
   );
 }

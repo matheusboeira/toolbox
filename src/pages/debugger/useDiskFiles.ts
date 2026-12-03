@@ -19,9 +19,12 @@ export function useDiskFiles(
   const { t, errorText } = useTranslation();
   const [sources, setSources] = useState<ReadonlyMap<string, Source>>(new Map());
 
-  function pick(place: Place) {
+  /**
+   * `show` opens the place once its lines are at hand, as a preview unless the caller wants otherwise.
+   */
+  function pick(place: Place, show: (place: Place) => void = visit) {
     const diskPath = folder === undefined ? undefined : diskPathOf(folder, place.url);
-    if (diskPath === undefined || loaded.has(place.url)) return visit(place);
+    if (diskPath === undefined || loaded.has(place.url)) return show(place);
 
     readPreview(diskPath)
       .then((preview) => {
@@ -30,7 +33,7 @@ export function useDiskFiles(
         setSources((current) =>
           new Map(current).set(place.url, { url: place.url, scriptId: '', sourceIndex: undefined, lines }),
         );
-        visit(place);
+        show(place);
       })
       .catch((error: unknown) => toast.error(t('debugger.codeSearch.readFailed'), { description: errorText(error) }));
   }

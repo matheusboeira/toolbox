@@ -1,10 +1,10 @@
 import { Send, WandSparkles } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { HighlightedText } from '@/components/HighlightedText.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { TAB_SIZE } from '@/lib/code-width.ts';
-import { HighlightedText } from '../search/HighlightedText.tsx';
 import { useSyntaxColors } from '../search/useSyntaxColors.ts';
 import { prettyBody } from './network-requests.ts';
 

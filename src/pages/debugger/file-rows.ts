@@ -23,6 +23,17 @@ const placeOf = (url: string) => {
 
 type FilePlace = ReturnType<typeof placeOf>;
 
+export const folderOfFile = (url: string): string => placeOf(url).folder;
+
+/**
+ * Whether the file has a row of its own: library files and files read only from disk never do.
+ */
+export const isListedFile = (sources: ReadonlyMap<string, unknown>, url: string | undefined): url is string =>
+  url !== undefined && sources.has(url) && !isLibrarySource(url);
+
+export const isHiddenByFilter = (filter: string, url: string): boolean =>
+  !pathOf(url).toLowerCase().includes(filter.trim().toLowerCase());
+
 const fileRowOf = (place: FilePlace): FileRow => ({ type: 'file', url: place.url, name: place.name, path: place.path });
 
 /**
@@ -49,16 +60,15 @@ export function fileRows(
   urls: Iterable<string>,
   { filter, isInternalShown, collapsedFolders }: FileRowOptions,
 ): FileRow[] {
-  const wanted = filter.trim().toLowerCase();
   const places = [...urls]
-    .filter((url) => !isLibrarySource(url) && pathOf(url).toLowerCase().includes(wanted))
+    .filter((url) => !isLibrarySource(url) && !isHiddenByFilter(filter, url))
     .map(placeOf)
     .sort((left, right) => left.folder.localeCompare(right.folder) || left.name.localeCompare(right.name));
   const internal = places.filter((place) => isInternalSource(place.url));
   const project = folderRows(
     places.filter((place) => !isInternalSource(place.url)),
     collapsedFolders,
-    wanted !== '',
+    filter.trim() !== '',
   );
 
   if (internal.length === 0) return project;

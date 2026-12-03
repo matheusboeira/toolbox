@@ -6,6 +6,50 @@ const BODY_TYPES = ['Fetch', 'XHR', 'Document'];
 
 const FIRST_ERROR_STATUS = 400;
 
+const FIRST_SERVER_ERROR_STATUS = 500;
+
+const LAST_SERVER_ERROR_STATUS = 599;
+
+export const STATUS_FILTERS = ['all', 'failed', 'client', 'server'] as const;
+
+const STATUS_MATCHES: Readonly<Record<StatusFilter, (request: NetworkRequest) => boolean>> = {
+  all: () => true,
+  failed: (request) => isFailed(request),
+  client: ({ status = 0 }) => status >= FIRST_ERROR_STATUS && status < FIRST_SERVER_ERROR_STATUS,
+  server: ({ status = 0 }) => status >= FIRST_SERVER_ERROR_STATUS && status <= LAST_SERVER_ERROR_STATUS,
+};
+
+export const NETWORK_SPEEDS = ['full', 'fast4g', 'fast3g', 'slow3g', 'offline'] as const;
+
+const KILOBIT_BYTES = 1024 / 8;
+
+/**
+ * What `Network.emulateNetworkConditions` takes: latency in milliseconds, throughput in bytes per second, -1 for no
+ * limit. The 3G presets are the browser's own.
+ */
+export const SPEED_CONDITIONS: Readonly<Record<NetworkSpeed, object>> = {
+  full: { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 },
+  fast4g: {
+    offline: false,
+    latency: 60,
+    downloadThroughput: 9000 * KILOBIT_BYTES,
+    uploadThroughput: 1500 * KILOBIT_BYTES,
+  },
+  fast3g: {
+    offline: false,
+    latency: 562.5,
+    downloadThroughput: 1440 * KILOBIT_BYTES,
+    uploadThroughput: 675 * KILOBIT_BYTES,
+  },
+  slow3g: {
+    offline: false,
+    latency: 2000,
+    downloadThroughput: 500 * KILOBIT_BYTES,
+    uploadThroughput: 500 * KILOBIT_BYTES,
+  },
+  offline: { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 },
+};
+
 /**
  * Added to the address of what the Toolbox fetches through the page (source maps): the browser does not send a
  * fragment, and reports it apart, so those requests can be told from the page's own.
@@ -32,6 +76,10 @@ export type NetworkRequest = {
   encodedBytes: number | undefined;
   failure: string | undefined;
   isFromToolbox: boolean;
+  /**
+   * Seconds since 1970, from the wall clock, for exports; `startedAt` is the browser's own clock.
+   */
+  sentAt: number | undefined;
 };
 
 export type RequestSent = {
@@ -39,6 +87,7 @@ export type RequestSent = {
   loaderId: string;
   frameId?: string;
   timestamp: number;
+  wallTime?: number;
   type?: string;
   request: {
     url: string;
@@ -127,7 +176,7 @@ function updateOf(event: RequestUpdate): Partial<NetworkRequest> {
   }
 }
 
-function sentRequest({ requestId, timestamp, type, request }: RequestSent): NetworkRequest {
+function sentRequest({ requestId, timestamp, wallTime, type, request }: RequestSent): NetworkRequest {
   return {
     requestId,
     method: request.method,
@@ -145,6 +194,7 @@ function sentRequest({ requestId, timestamp, type, request }: RequestSent): Netw
     encodedBytes: undefined,
     failure: undefined,
     isFromToolbox: request.urlFragment === `#${TOOLBOX_FRAGMENT}`,
+    sentAt: wallTime,
   };
 }
 
@@ -154,17 +204,30 @@ function sentRequest({ requestId, timestamp, type, request }: RequestSent): Netw
 export const isPageLoad = ({ type, frameId }: RequestSent, targetId: string | undefined): boolean =>
   type === 'Document' && frameId !== undefined && frameId === targetId;
 
-export type RequestView = { filter: string; isEveryTypeShown: boolean; isToolboxShown: boolean };
+export type RequestView = { isEveryTypeShown: boolean; isToolboxShown: boolean; status: StatusFilter };
 
-export function shownRequests(requests: Requests, view: RequestView): NetworkRequest[] {
-  const needle = view.filter.trim().toLowerCase();
-
-  return [...requests.values()].filter(
+/**
+ * Every filter but the text, so the bodies searched are only those of requests that could be shown.
+ */
+export const viewedRequests = (requests: Requests, view: RequestView): NetworkRequest[] =>
+  [...requests.values()].filter(
     (request) =>
       (view.isToolboxShown || !request.isFromToolbox) &&
       (view.isEveryTypeShown || FETCH_TYPES.includes(request.resourceType)) &&
-      request.url.toLowerCase().includes(needle),
+      STATUS_MATCHES[view.status](request),
   );
+
+/**
+ * `bodyMatches` are the requests whose body holds the text, when bodies are searched too.
+ */
+export function textMatches(
+  requests: readonly NetworkRequest[],
+  filter: string,
+  bodyMatches: ReadonlySet<string>,
+): NetworkRequest[] {
+  const needle = filter.trim().toLowerCase();
+
+  return requests.filter((request) => request.url.toLowerCase().includes(needle) || bodyMatches.has(request.requestId));
 }
 
 export const isFailed = (request: NetworkRequest): boolean =>
@@ -213,3 +276,7 @@ export function replayExpression(request: NetworkRequest, body: string | undefin
 
   return `fetch(${JSON.stringify(request.url)}, ${JSON.stringify(init)}).catch((error) => console.warn(error))`;
 }
+
+export type StatusFilter = (typeof STATUS_FILTERS)[number];
+
+export type NetworkSpeed = (typeof NETWORK_SPEEDS)[number];

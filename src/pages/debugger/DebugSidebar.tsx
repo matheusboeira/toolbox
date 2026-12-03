@@ -7,7 +7,7 @@ import { BREAKPOINTS_SHARE, storedShare } from './breakpoint-groups.ts';
 import { isEditableScope } from './edit-value.ts';
 import { RowHandle } from './RowHandle.tsx';
 import { SidebarSection } from './SidebarSection.tsx';
-import { isLibrarySource } from './scripts.ts';
+import { isLibrarySource, type RuleEditing } from './scripts.ts';
 import type { DebuggerState, Frame } from './useDebugger.ts';
 import { VariableTree } from './VariableTree.tsx';
 import { WatchSection } from './WatchSection.tsx';
@@ -18,13 +18,18 @@ const isScopeType = (type: string): type is (typeof SCOPE_TYPES)[number] => SCOP
 
 const SHARE_STORAGE_KEY = 'toolbox.debugger.breakpointsShare';
 
-export type DebugSidebarProps = { debug: DebuggerState; onOpen: (sourceUrl: string, line: number) => void };
+export type DebugSidebarProps = {
+  debug: DebuggerState;
+  onOpen: (sourceUrl: string, line: number) => void;
+  ruleEditing: RuleEditing | undefined;
+  onRuleEditingChange: (editing: RuleEditing | undefined) => void;
+};
 
 /**
  * Breakpoints stay at the foot at all times. While running, the watched expressions take only their height and the
  * breakpoints the rest; while paused, the stack and variables fill the space above a split that can be dragged.
  */
-export function DebugSidebar({ debug, onOpen }: DebugSidebarProps) {
+export function DebugSidebar({ debug, onOpen, ruleEditing, onRuleEditingChange }: DebugSidebarProps) {
   const { t } = useTranslation();
   const { frames, scopes } = debug;
   const actions = { loadChildren: debug.loadChildren, editValue: debug.editValue };
@@ -86,6 +91,7 @@ export function DebugSidebar({ debug, onOpen }: DebugSidebarProps) {
           areActive={debug.areBreakpointsActive}
           onActivate={debug.activateBreakpoints}
           onOpen={onOpen}
+          rules={{ editing: ruleEditing, onEditingChange: onRuleEditingChange, onSet: debug.setBreakpointRule }}
         />
       </div>
     </aside>

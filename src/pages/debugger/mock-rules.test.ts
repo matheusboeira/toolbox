@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   completeRule,
+  exportedRules,
+  importedRules,
   isMockRule,
   type MockRule,
   mockPatterns,
@@ -33,6 +35,7 @@ const request = (overrides: Partial<NetworkRequest>): NetworkRequest => ({
   encodedBytes: 10,
   failure: undefined,
   isFromToolbox: false,
+  sentAt: undefined,
   ...overrides,
 });
 
@@ -188,5 +191,21 @@ describe('partRanges', () => {
     expect(partRanges('http://x/api/auth/sign-in', 'auth/sign-in')).toEqual([[13, 25]]);
     expect(partRanges('http://x/api', 'nope')).toEqual([]);
     expect(partRanges('http://x/api', '')).toEqual([]);
+  });
+});
+
+describe('exported rules', () => {
+  it('come back with new ids, and leave out what is not a rule', () => {
+    const kept = [rule({ id: 'a', urlPart: '/users' }), rule({ id: 'b', urlPart: '/teams', isOn: false })];
+    let next = 0;
+    const imported = importedRules(exportedRules(kept), () => `new-${++next}`);
+
+    expect(imported).toEqual([
+      { ...kept[0], id: 'new-1' },
+      { ...kept[1], id: 'new-2' },
+    ]);
+    expect(importedRules(JSON.stringify([kept[0], { id: 'x' }]), () => 'y').map((found) => found.id)).toEqual(['y']);
+    expect(importedRules('{"other": true}', () => 'z')).toEqual([]);
+    expect(() => importedRules('not json', () => 'z')).toThrow();
   });
 });

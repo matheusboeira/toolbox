@@ -9,7 +9,9 @@ import {
   type RequestSent,
   replayExpression,
   requestName,
-  shownRequests,
+  type StatusFilter,
+  textMatches,
+  viewedRequests,
   withNetworkEvents,
 } from './network-requests.ts';
 
@@ -93,7 +95,11 @@ describe('shownRequests', () => {
     ]);
 
     const ids = (filter: string, isEveryTypeShown: boolean) =>
-      shownRequests(requests, { filter, isEveryTypeShown, isToolboxShown: false }).map((request) => request.requestId);
+      textMatches(
+        viewedRequests(requests, { isEveryTypeShown, isToolboxShown: false, status: 'all' }),
+        filter,
+        new Set(),
+      ).map((request) => request.requestId);
 
     expect(ids('', false)).toEqual(['users', 'teams']);
     expect(ids(' LOGO ', true)).toEqual(['logo']);
@@ -110,12 +116,46 @@ describe('shownRequests', () => {
     });
     const requests = withNetworkEvents(new Map(), [sent('users'), map]);
     const ids = (isToolboxShown: boolean) =>
-      shownRequests(requests, { filter: '', isEveryTypeShown: false, isToolboxShown }).map(
+      viewedRequests(requests, { isEveryTypeShown: false, isToolboxShown, status: 'all' }).map(
         (request) => request.requestId,
       );
 
     expect(ids(false)).toEqual(['users']);
     expect(ids(true)).toEqual(['users', 'map']);
+  });
+});
+
+describe('status filters', () => {
+  const answered = (requestId: string, status: number): NetworkEvent => ({
+    method: 'Network.responseReceived',
+    params: { requestId, type: 'Fetch', response: { status, statusText: '', headers: {}, mimeType: '' } },
+  });
+  const requests = withNetworkEvents(new Map(), [
+    sent('ok'),
+    answered('ok', 200),
+    sent('missing'),
+    answered('missing', 404),
+    sent('broken'),
+    answered('broken', 503),
+    sent('offline'),
+    { method: 'Network.loadingFailed', params: { requestId: 'offline', timestamp: 11, errorText: 'net::ERR' } },
+  ]);
+  const ids = (status: StatusFilter) =>
+    viewedRequests(requests, { isEveryTypeShown: false, isToolboxShown: false, status }).map(
+      (request) => request.requestId,
+    );
+
+  it('narrows to failures, 4xx or 5xx', () => {
+    expect(ids('all')).toEqual(['ok', 'missing', 'broken', 'offline']);
+    expect(ids('failed')).toEqual(['missing', 'broken', 'offline']);
+    expect(ids('client')).toEqual(['missing']);
+    expect(ids('server')).toEqual(['broken']);
+  });
+
+  it('keeps a request whose body holds the text though its URL does not', () => {
+    const all = [...requests.values()];
+
+    expect(textMatches(all, 'ok', new Set(['broken'])).map((request) => request.requestId)).toEqual(['ok', 'broken']);
   });
 });
 

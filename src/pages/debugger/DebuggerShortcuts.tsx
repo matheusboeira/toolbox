@@ -16,9 +16,12 @@ const SHORTCUT_GROUPS = [
   {
     group: 'navigate',
     shortcuts: [
+      { keys: ['Ctrl', 'K'], action: 'palette' },
+      { keys: ['Ctrl', 'P'], action: 'quickOpen' },
       { keys: ['Ctrl', 'F'], action: 'filterFiles' },
       { keys: ['Ctrl', 'Shift', 'F'], action: 'searchCode' },
       { keys: ['Ctrl', 'click'], action: 'goToDefinition' },
+      { keys: ['Ctrl', 'click'], action: 'openInNewTab' },
       { keys: ['Alt', '←'], action: 'back' },
       { keys: ['Alt', '→'], action: 'forward' },
       { keys: ['doubleClick'], action: 'pinTab' },
@@ -28,7 +31,6 @@ const SHORTCUT_GROUPS = [
   {
     group: 'edit',
     shortcuts: [
-      { keys: ['doubleClick'], action: 'editLine' },
       { keys: ['rightClick'], action: 'lineMenu' },
       { keys: ['Ctrl', 'Enter'], action: 'applyEdit' },
       { keys: ['Esc'], action: 'cancelEdit' },

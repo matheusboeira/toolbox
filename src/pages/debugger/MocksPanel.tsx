@@ -1,12 +1,13 @@
 import { cn } from 'cn';
-import { Globe, GripVertical, Plus } from 'lucide-react';
-import { type KeyboardEvent, type PointerEvent, useId, useState } from 'react';
+import { Globe, GripVertical, Pause, Plus } from 'lucide-react';
+import { type KeyboardEvent, type PointerEvent, useState } from 'react';
 import { SearchInput } from '@/components/SearchInput.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Switch } from '@/components/ui/switch.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { formatBytes } from '@/lib/format.ts';
 import { MockEditor } from './MockEditor.tsx';
+import { MockFileMenu } from './MockFileMenu.tsx';
 import { isValidStatus, type MockRule, methodLabel, newMockRule, shadowingRule } from './mock-rules.ts';
 import { PANEL_FIELD, PANEL_FOOTER } from './panel-classes.ts';
 import type { MocksState } from './useMocks.ts';
@@ -19,7 +20,6 @@ export type MocksPanelProps = { mocks: MocksState; network: NetworkState };
 export function MocksPanel({ mocks, network }: MocksPanelProps) {
   const { t } = useTranslation();
   const [filter, setFilter] = useState('');
-  const mockingId = useId();
 
   if (mocks.editing !== undefined) {
     return <MockEditor key={mocks.editing.id} rule={mocks.editing} mocks={mocks} network={network} />;
@@ -43,27 +43,55 @@ export function MocksPanel({ mocks, network }: MocksPanelProps) {
           <Plus aria-hidden />
           {t('debugger.mocks.new')}
         </Button>
+        <MockFileMenu mocks={mocks} />
       </div>
-      <p className="flex items-start gap-2 rounded-lg bg-edited/10 p-2 leading-relaxed">
-        <Globe aria-hidden className="mt-0.5 size-3.5 shrink-0 text-edited" />
-        {t('debugger.mocks.global')}
-      </p>
-      <RuleList mocks={mocks} rules={shown} hasAny={mocks.rules.length > 0} />
+      <MockingNotice mocks={mocks} />
+      <div className={cn('flex min-h-0 flex-1 flex-col', !mocks.isMocking && 'opacity-55')}>
+        <RuleList mocks={mocks} rules={shown} hasAny={mocks.rules.length > 0} />
+      </div>
       <footer className={PANEL_FOOTER}>
         <span className="truncate tabular-nums">
-          {t('debugger.mocks.onSummary', { on: onCount, total: mocks.rules.length })} ·{' '}
-          {t('debugger.mocks.hitsSummary', { count: hitCount })}
+          {mocks.isMocking
+            ? t('debugger.mocks.onSummary', { on: onCount, total: mocks.rules.length })
+            : t('debugger.mocks.pausedSummary')}{' '}
+          · {t('debugger.mocks.hitsSummary', { count: hitCount })}
         </span>
-        <label
-          htmlFor={mockingId}
-          className="ml-auto flex shrink-0 items-center gap-1.5"
-          title={t('debugger.mocks.mockingTitle')}
-        >
-          <Switch id={mockingId} size="sm" checked={mocks.isMocking} onCheckedChange={mocks.changeMocking} />
-          {t('debugger.mocks.mocking')}
-        </label>
       </footer>
     </>
+  );
+}
+
+/**
+ * The switch for every rule sits where the eye lands first: paused, no rule answers, whatever its own switch says.
+ */
+function MockingNotice({ mocks }: { mocks: MocksState }) {
+  const { t } = useTranslation();
+
+  if (!mocks.isMocking) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg bg-paused/10 p-2 leading-relaxed">
+        <Pause aria-hidden className="size-3.5 shrink-0 text-paused" />
+        <span className="flex-1">{t('debugger.mocks.paused')}</span>
+        <Button type="button" size="xs" variant="outline" onClick={() => mocks.changeMocking(true)}>
+          {t('debugger.mocks.resume')}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-start gap-2 rounded-lg bg-edited/10 p-2 leading-relaxed">
+      <Globe aria-hidden className="mt-0.5 size-3.5 shrink-0 text-edited" />
+      <span className="flex-1">{t('debugger.mocks.global')}</span>
+      <Switch
+        size="sm"
+        checked
+        onCheckedChange={mocks.changeMocking}
+        aria-label={t('debugger.mocks.pause')}
+        title={t('debugger.mocks.pause')}
+        className="mt-0.5"
+      />
+    </div>
   );
 }
 

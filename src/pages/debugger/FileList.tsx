@@ -1,24 +1,53 @@
 import { cn } from 'cn';
 import { ChevronRight } from 'lucide-react';
-import { useState } from 'react';
-import { VList } from 'virtua';
+import { type MouseEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { VList, type VListHandle } from 'virtua';
 import { useStoredList } from '@/components/useStoredList.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
-import { type FileRow, fileRows } from './file-rows.ts';
+import { type FileRow, fileRows, folderOfFile, isInternalSource, isListedFile } from './file-rows.ts';
 import type { Source } from './scripts.ts';
 
 export type FileListProps = {
   sources: ReadonlyMap<string, Source>;
   filter: string;
   shownUrl: string | undefined;
+  revealKey: number;
   onPick: (url: string) => void;
+  onPickPinned: (url: string) => void;
 };
 
-export function FileList({ sources, filter, shownUrl, onPick }: FileListProps) {
+/**
+ * The shown file is revealed when it changes, when the list opens and when asked to: its folder opens and the list
+ * scrolls to it, once its row exists.
+ */
+export function FileList({ sources, filter, shownUrl, revealKey, onPick, onPickPinned }: FileListProps) {
   const { t } = useTranslation();
   const [isInternalShown, setIsInternalShown] = useState(false);
   const { list: collapsedList, update: updateCollapsed } = useStoredList('toolbox.debugger.collapsedFolders', isText);
   const rows = fileRows(sources.keys(), { filter, isInternalShown, collapsedFolders: new Set(collapsedList) });
+  const listRef = useRef<VListHandle>(null);
+  const [revealing, setRevealing] = useState<string>();
+  const revealingIndex = rows.findIndex((row) => row.type === 'file' && row.url === revealing);
+
+  const reveal = useEffectEvent((url: string | undefined) => {
+    if (!isListedFile(sources, url)) return;
+
+    const folder = folderOfFile(url);
+    updateCollapsed((current) => (current.includes(folder) ? current.filter((known) => known !== folder) : current));
+    if (isInternalSource(url)) setIsInternalShown(true);
+    setRevealing(url);
+  });
+
+  useEffect(() => {
+    if (revealKey >= 0) reveal(shownUrl);
+  }, [shownUrl, revealKey]);
+
+  useEffect(() => {
+    if (revealingIndex < 0) return;
+
+    listRef.current?.scrollToIndex(revealingIndex, { align: 'nearest' });
+    setRevealing(undefined);
+  }, [revealingIndex]);
 
   function toggleFolder(path: string) {
     updateCollapsed((current) =>
@@ -31,14 +60,14 @@ export function FileList({ sources, filter, shownUrl, onPick }: FileListProps) {
   }
 
   return (
-    <VList className="min-h-0 flex-1">
+    <VList ref={listRef} className="min-h-0 flex-1">
       {rows.map((row) => (
         <FileListRow
           key={rowKey(row)}
           row={row}
           shownUrl={shownUrl}
           isInternalShown={isInternalShown}
-          onPick={onPick}
+          onPick={(url, event) => (event.ctrlKey || event.metaKey ? onPickPinned : onPick)(url)}
           onToggleInternal={() => setIsInternalShown(!isInternalShown)}
           onToggleFolder={toggleFolder}
         />
@@ -51,7 +80,7 @@ type FileListRowProps = {
   row: FileRow;
   shownUrl: string | undefined;
   isInternalShown: boolean;
-  onPick: (url: string) => void;
+  onPick: (url: string, event: MouseEvent) => void;
   onToggleInternal: () => void;
   onToggleFolder: (path: string) => void;
 };
@@ -93,7 +122,7 @@ function FileListRow({ row, shownUrl, isInternalShown, onPick, onToggleInternal,
     <button
       type="button"
       title={row.path}
-      onClick={() => onPick(row.url)}
+      onClick={(event) => onPick(row.url, event)}
       className={cn(
         'flex w-full rounded-md px-2 py-1 pl-4 text-left text-xs hover:bg-accent',
         row.url === shownUrl && 'bg-selected',

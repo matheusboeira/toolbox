@@ -3,8 +3,6 @@
     "title": "Toolbox",
     "subtitle": "Tudo em um",
     "utilities": "Utilitários",
-    "utility": "Utilitário",
-    "soon": "Em breve",
     "sidebar": {
       "collapse": "Recolher a barra lateral (Ctrl+B)",
       "expand": "Expandir a barra lateral (Ctrl+B)"
@@ -24,32 +22,9 @@
       "title": "Debugger",
       "description": "Depure o front-end aberto no Edge ou no Chrome: breakpoints, F10 e variáveis, sem abrir o F12."
     },
-    "clipboard": {
-      "title": "Área de transferência",
-      "description": "Tudo o que você copiou, com busca e trechos fixados.",
-      "features": {
-        "first": "Histórico de tudo o que você copiou, com busca",
-        "second": "Trechos fixados no topo, sempre à mão",
-        "third": "Copiar de novo com um clique"
-      }
-    },
-    "ports": {
-      "title": "Portas e processos",
-      "description": "Qual processo usa qual porta, e encerrá-lo com um clique.",
-      "features": {
-        "first": "As portas em uso e o processo de cada uma",
-        "second": "Encerrar um processo, com confirmação",
-        "third": "Filtrar por porta ou pelo nome do processo"
-      }
-    },
     "json": {
-      "title": "JSON e Base64",
-      "description": "Formatar, validar e converter JSON, Base64 e JWTs.",
-      "features": {
-        "first": "Formatar e validar JSON, com o erro apontado na linha",
-        "second": "Codificar e decodificar Base64",
-        "third": "Ler o conteúdo de um JWT"
-      }
+      "title": "JSON",
+      "description": "Formate, valide e navegue por um JSON colado."
     }
   },
   "shortcuts": {
@@ -106,7 +81,8 @@
         "move": "Resultado anterior ou próximo",
         "jump": "Pular 10 resultados",
         "open": "Ir para o arquivo",
-        "find": "Buscar no arquivo"
+        "find": "Buscar no arquivo",
+        "palette": "Comandos"
       }
     },
     "options": {
@@ -211,6 +187,9 @@
       "copyFailed": "Não foi possível copiar o caminho",
       "listFailed": "Não foi possível listar as formas de abrir este arquivo",
       "openFailed": "Não foi possível abrir o arquivo"
+    },
+    "commands": {
+      "mode": "Buscar {mode}"
     }
   },
   "openers": {
@@ -272,7 +251,20 @@
       "line": "Linha {line}",
       "resize": "Mudar a altura dos breakpoints",
       "deactivate": "Desativar todos os breakpoints (Ctrl+F8)",
-      "activate": "Ativar os breakpoints de novo (Ctrl+F8)"
+      "activate": "Ativar os breakpoints de novo (Ctrl+F8)",
+      "rules": {
+        "condition": {
+          "action": "Pausar só quando…",
+          "placeholder": "Expressão, como user.id === 3",
+          "shown": "só quando {text}"
+        },
+        "logMessage": {
+          "action": "Escrever no log sem pausar…",
+          "placeholder": "Mensagem, como 'id', user.id",
+          "shown": "no log {text}"
+        },
+        "clear": "Pausar sempre"
+      }
     },
     "shortcuts": {
       "groups": {
@@ -290,16 +282,18 @@
         "activateBreakpoints": "Desativar ou ativar todos os breakpoints",
         "filterFiles": "Filtrar arquivos",
         "searchCode": "Buscar no código",
-        "goToDefinition": "Ir para a definição",
+        "goToDefinition": "Ir para a definição (no código)",
         "back": "Voltar",
         "forward": "Avançar",
         "pinTab": "Fixar a aba (na aba)",
         "closeTab": "Fechar a aba",
-        "editLine": "Editar a linha (no código)",
         "lineMenu": "Menu da linha",
         "applyEdit": "Aplicar a edição",
         "cancelEdit": "Cancelar a edição",
-        "neighborRequest": "Requisição anterior ou próxima"
+        "neighborRequest": "Requisição anterior ou próxima",
+        "quickOpen": "Abrir arquivo",
+        "palette": "Comandos",
+        "openInNewTab": "Abrir em nova aba (na lista de arquivos)"
       }
     },
     "watch": {
@@ -331,7 +325,7 @@
     "edited": {
       "tab": "Editados",
       "tabTitle": "Arquivos editados",
-      "empty": "Nenhum arquivo editado. Dê duplo clique numa linha para editar.",
+      "empty": "Nenhum arquivo editado. Abra o cadeado ao lado de copiar para editar.",
       "lines": {
         "one": "{count} linha",
         "other": "{count} linhas"
@@ -385,7 +379,6 @@
       "truncated": "Mostrando só os primeiros. Refine a busca."
     },
     "lineEdit": {
-      "edit": "Editar o arquivo no navegador (duplo clique)",
       "apply": "Aplicar",
       "cancel": "Cancelar",
       "restore": "Desfazer a edição",
@@ -409,7 +402,10 @@
       "copyFailed": "Não foi possível copiar o arquivo.",
       "failed": "Não foi possível editar o arquivo.",
       "refused": "O compilador reescreve estas linhas (imports, tipos, JSX), então nada foi aplicado. Desfaça a mudança nelas e aplique de novo: {lines}",
-      "notVerbatim": "O compilador mudou esta linha (imports renomeados, sintaxe convertida ou tipos), então ela não pode ser editada como TypeScript."
+      "notVerbatim": "O compilador mudou esta linha (imports renomeados, sintaxe convertida ou tipos), então ela não pode ser editada como TypeScript.",
+      "unlock": "Desbloquear para editar",
+      "lock": "Bloquear sem aplicar",
+      "editingOff": "Edição desligada nas edições da página"
     },
     "storedEdits": {
       "label": "Edições locais",
@@ -533,13 +529,34 @@
         "zero": "nenhuma do Toolbox",
         "one": "{count} do Toolbox oculta",
         "other": "{count} do Toolbox ocultas"
+      },
+      "searchBodies": "Buscar também nos corpos",
+      "status": "Status das chamadas",
+      "statuses": {
+        "all": "Todas",
+        "failed": "Falhas",
+        "client": "4xx",
+        "server": "5xx"
+      },
+      "menu": "Mais ações da rede",
+      "exportHar": "Exportar como HAR",
+      "harExported": "Chamadas exportadas.",
+      "harFailed": "Não foi possível exportar as chamadas.",
+      "speed": "Velocidade da rede",
+      "speeds": {
+        "full": "Sem limite",
+        "fast4g": "4G",
+        "fast3g": "3G rápido",
+        "slow3g": "3G lento",
+        "offline": "Sem conexão"
       }
     },
     "tabs": {
       "label": "Arquivos abertos",
       "back": "Voltar",
       "forward": "Avançar",
-      "close": "Fechar {name}"
+      "close": "Fechar {name}",
+      "reveal": "Mostrar na lista de arquivos"
     },
     "definition": {
       "notFound": "A declaração de {name} não está neste arquivo, ou é membro de um objeto (isso precisa dos tipos)."
@@ -599,8 +616,6 @@
         "one": "1 resposta trocada",
         "other": "{count} respostas trocadas"
       },
-      "mocking": "Simular",
-      "mockingTitle": "Ligar ou pausar todas as regras",
       "onCount": {
         "one": "1 regra ligada",
         "other": "{count} regras ligadas"
@@ -649,9 +664,46 @@
       "keep": "Manter a regra",
       "saved": "Regra salva. Ela vale a partir da próxima chamada que contém o trecho.",
       "shadowed": "Encoberta por {rule}, que vem antes",
-      "move": "Mover a regra (arraste, ou Alt e as setas)"
+      "move": "Mover a regra (arraste, ou Alt e as setas)",
+      "duplicate": "Duplicar a regra",
+      "test": {
+        "action": "Testar com a última chamada",
+        "noRequest": "Nenhuma chamada da página cai nesta regra ainda. Faça a chamada e teste de novo.",
+        "title": "Resultado com {request}",
+        "close": "Fechar o resultado",
+        "empty": "O script não devolveu nada."
+      },
+      "file": {
+        "menu": "Mais ações",
+        "export": "Exportar as regras",
+        "import": "Importar regras",
+        "exported": "Regras exportadas.",
+        "exportFailed": "Não foi possível exportar as regras.",
+        "imported": {
+          "zero": "Nenhuma regra no arquivo.",
+          "one": "1 regra importada.",
+          "other": "{count} regras importadas."
+        },
+        "importFailed": "Não foi possível importar o arquivo."
+      },
+      "pause": "Pausar todas as regras",
+      "paused": "Simulações pausadas. Nenhuma regra está valendo.",
+      "resume": "Ligar",
+      "pausedSummary": "todas pausadas"
     },
-    "recentFiles": "Abertos recentemente"
+    "recentFiles": "Abertos recentemente",
+    "quickOpen": {
+      "title": "Abrir arquivo",
+      "placeholder": "Nome do arquivo…",
+      "empty": "Nenhum arquivo com esse nome."
+    },
+    "commands": {
+      "connectMain": "Conectar ao {browser} aberto",
+      "disconnect": "Desconectar",
+      "reload": "Recarregar a página",
+      "deactivateBreakpoints": "Desativar todos os breakpoints",
+      "activateBreakpoints": "Ativar os breakpoints"
+    }
   },
   "errors": {
     "path-not-found": "O arquivo não existe mais.",
@@ -668,5 +720,40 @@
     "source-not-in-project": "O arquivo não foi encontrado dentro da pasta do projeto.",
     "browser-not-found": "O navegador não foi encontrado nas pastas de instalação padrão.",
     "unknown": "Algo deu errado."
+  },
+  "palette": {
+    "title": "Comandos",
+    "placeholder": "O que você quer fazer…",
+    "empty": "Nenhum comando com esse nome.",
+    "goTo": "Ir para {page}"
+  },
+  "json": {
+    "editor": "JSON colado",
+    "format": "Formatar",
+    "minify": "Compactar",
+    "clear": "Limpar",
+    "paste": "Cole um JSON para formatar e navegar.",
+    "invalid": "JSON inválido na linha {line}.",
+    "valid": {
+      "one": "JSON válido, {count} linha.",
+      "other": "JSON válido, {count} linhas."
+    },
+    "tree": {
+      "title": "Estrutura",
+      "empty": "A estrutura aparece aqui quando o JSON for válido.",
+      "copyPath": "Copiar caminho",
+      "expandAll": "Abrir tudo",
+      "collapseAll": "Fechar tudo",
+      "keys": {
+        "zero": "{} vazio",
+        "one": "{} {count} chave",
+        "other": "{} {count} chaves"
+      },
+      "items": {
+        "zero": "[] vazio",
+        "one": "[] {count} item",
+        "other": "[] {count} itens"
+      }
+    }
   }
 }

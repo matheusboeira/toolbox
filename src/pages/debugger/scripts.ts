@@ -32,7 +32,34 @@ export type RemoteValue = {
 /**
  * `line` counts from 0, in the original source. A breakpoint saved before it could be turned off has no `isOn`.
  */
-export type Breakpoint = { sourceUrl: string; line: number; isOn?: boolean };
+/**
+ * A breakpoint with a `condition` pauses only when it is true; one with a `logMessage` never pauses and writes the
+ * message, a list of expressions as `console.log` takes them, to the page's console.
+ */
+export type Breakpoint = { sourceUrl: string; line: number; isOn?: boolean; condition?: string; logMessage?: string };
+
+export const BREAKPOINT_RULES = ['condition', 'logMessage'] as const;
+
+/**
+ * The condition the browser evaluates, as its own tools build a logpoint: log, then answer false to keep running.
+ */
+export function breakpointCondition({ condition, logMessage }: Breakpoint): string | undefined {
+  if (logMessage !== undefined) return `console.log(${logMessage}), false`;
+  return condition;
+}
+
+/**
+ * A breakpoint holds one rule at a time; empty text leaves it a plain breakpoint.
+ */
+export function withBreakpointRule(breakpoint: Breakpoint, rule: BreakpointRule, text: string): Breakpoint {
+  const { condition: _condition, logMessage: _logMessage, ...plain } = breakpoint;
+  const trimmed = text.trim();
+
+  return trimmed === '' ? plain : { ...plain, [rule]: trimmed };
+}
+
+export const ruleOf = (breakpoint: Breakpoint): BreakpointRule | undefined =>
+  BREAKPOINT_RULES.find((rule) => breakpoint[rule] !== undefined);
 
 export const isBreakpointOn = (breakpoint: Breakpoint): boolean => breakpoint.isOn !== false;
 
@@ -123,3 +150,10 @@ export function sourceLines(script: LoadedScript, contents: readonly (string | n
     return [{ url, scriptId: script.scriptId, sourceIndex, lines: content.split(/\r?\n/) }];
   });
 }
+
+export type BreakpointRule = (typeof BREAKPOINT_RULES)[number];
+
+/**
+ * The breakpoint whose rule is being written, by its key.
+ */
+export type RuleEditing = { key: string; rule: BreakpointRule };

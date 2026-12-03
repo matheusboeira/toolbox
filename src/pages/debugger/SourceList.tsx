@@ -10,15 +10,8 @@ import { EVERY_FILE, type FileScope, isScoped } from '@/lib/file-scope.ts';
 import { CodeSearch } from './CodeSearch.tsx';
 import { EditedFiles, type EditedFilesProps } from './EditedFiles.tsx';
 import { FileList } from './FileList.tsx';
-import {
-  PANEL_CARD,
-  PANEL_CONTENT,
-  PANEL_FIELD,
-  PANEL_TAB,
-  PANEL_TABS,
-  TAB_COUNT,
-  TAB_LABEL,
-} from './panel-classes.ts';
+import { isHiddenByFilter } from './file-rows.ts';
+import { PANEL_CARD, PANEL_CONTENT, PANEL_FIELD, PANEL_TAB, PANEL_TABS, TAB_COUNT } from './panel-classes.ts';
 import { SourceSearchBar, type SourceSearchBarProps } from './SourceSearchBar.tsx';
 import { isLibrarySource, type Source } from './scripts.ts';
 import type { SourceSearch } from './search-sources.ts';
@@ -28,6 +21,7 @@ export const SOURCE_TABS = ['files', 'search', 'edited'] as const;
 export type SourceListProps = {
   sources: ReadonlyMap<string, Source>;
   shownUrl: string | undefined;
+  revealKey: number;
   tab: SourceTab;
   onTabChange: (tab: SourceTab) => void;
   searchBar: SourceSearchBarProps;
@@ -36,6 +30,7 @@ export type SourceListProps = {
   search: SourceSearch | undefined;
   edited: Omit<EditedFilesProps, 'onPick'>;
   onPick: (url: string, line: number | undefined) => void;
+  onPickPinned: (url: string) => void;
 };
 
 const isFindKey = (event: KeyboardEvent): boolean =>
@@ -59,7 +54,6 @@ export function SourceList({ sources, tab, onTabChange, search, edited, ...props
           aria-label={t('debugger.files.label')}
         >
           <Files aria-hidden className="size-[18px]" />
-          <span className={TAB_LABEL}>{t('debugger.files.label')}</span>
         </TabsTrigger>
         <TabsTrigger
           value="search"
@@ -68,7 +62,6 @@ export function SourceList({ sources, tab, onTabChange, search, edited, ...props
           aria-label={t('debugger.codeSearch.tab')}
         >
           <Search aria-hidden className="size-[18px]" />
-          <span className={TAB_LABEL}>{t('debugger.codeSearch.tab')}</span>
           {search !== undefined && (
             <span className={cn(TAB_COUNT, 'bg-primary text-primary-foreground')}>{search.hitCount}</span>
           )}
@@ -80,13 +73,18 @@ export function SourceList({ sources, tab, onTabChange, search, edited, ...props
           aria-label={t('debugger.edited.tab')}
         >
           <Pencil aria-hidden className="size-[18px]" />
-          <span className={TAB_LABEL}>{t('debugger.edited.tab')}</span>
           {edited.files.length > 0 && (
             <span className={cn(TAB_COUNT, 'bg-edited text-background')}>{edited.files.length}</span>
           )}
         </TabsTrigger>
       </TabsList>
-      <FilesTab sources={sources} shownUrl={props.shownUrl} onPick={(url) => props.onPick(url, undefined)} />
+      <FilesTab
+        sources={sources}
+        shownUrl={props.shownUrl}
+        revealKey={props.revealKey}
+        onPick={(url) => props.onPick(url, undefined)}
+        onPickPinned={props.onPickPinned}
+      />
       <TabsContent value="search" className={PANEL_CONTENT}>
         <SearchTab search={search} {...props} />
       </TabsContent>
@@ -97,14 +95,23 @@ export function SourceList({ sources, tab, onTabChange, search, edited, ...props
   );
 }
 
-type FilesTabProps = Pick<SourceListProps, 'sources' | 'shownUrl'> & { onPick: (url: string) => void };
+type FilesTabProps = Pick<SourceListProps, 'sources' | 'shownUrl' | 'revealKey' | 'onPickPinned'> & {
+  onPick: (url: string) => void;
+};
 
 /**
- * Ctrl+F inside the card selects the name filter instead of opening the find bar of the code.
+ * Ctrl+F inside the card selects the name filter instead of opening the find bar of the code. Asked to reveal the
+ * shown file, the filter clears if it hides that file.
  */
-function FilesTab({ sources, shownUrl, onPick }: FilesTabProps) {
+function FilesTab({ sources, shownUrl, revealKey, onPick, onPickPinned }: FilesTabProps) {
   const { t } = useTranslation();
   const [filter, setFilter] = useState('');
+  const [seenRevealKey, setSeenRevealKey] = useState(revealKey);
+
+  if (revealKey !== seenRevealKey) {
+    setSeenRevealKey(revealKey);
+    if (shownUrl !== undefined && isHiddenByFilter(filter, shownUrl)) setFilter('');
+  }
   const inputRef = useRef<HTMLInputElement>(null);
 
   function selectOnFindKey(event: KeyboardEvent) {
@@ -125,7 +132,14 @@ function FilesTab({ sources, shownUrl, onPick }: FilesTabProps) {
         aria-label={t('debugger.files.filter')}
         className={PANEL_FIELD}
       />
-      <FileList sources={sources} filter={filter} shownUrl={shownUrl} onPick={onPick} />
+      <FileList
+        sources={sources}
+        filter={filter}
+        shownUrl={shownUrl}
+        revealKey={revealKey}
+        onPick={onPick}
+        onPickPinned={onPickPinned}
+      />
     </TabsContent>
   );
 }

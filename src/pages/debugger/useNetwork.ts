@@ -1,13 +1,16 @@
 import { useRef, useState } from 'react';
 import { readStored, writeStored } from '@/lib/browser-storage.ts';
+import { showCommandFailure } from './command-failure.ts';
 import {
   hasReadableBody,
   isPageLoad,
   NETWORK_METHODS,
   type NetworkEvent,
   type NetworkRequest,
+  type NetworkSpeed,
   type RequestSent,
   replayExpression,
+  SPEED_CONDITIONS,
   withNetworkEvents,
 } from './network-requests.ts';
 
@@ -34,6 +37,7 @@ export function useNetwork(call: Call) {
   const pending = useRef<NetworkEvent[]>([]);
   const flushTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const replayWait = useRef<ReplayWait>(undefined);
+  const [speed, setSpeed] = useState<NetworkSpeed>('full');
 
   function queue(event: NetworkEvent) {
     pending.current.push(event);
@@ -131,8 +135,20 @@ export function useNetwork(call: Call) {
     return base64Encoded ? undefined : body;
   }
 
+  /**
+   * Not kept between sessions: a page still slowed down the next day would look broken.
+   */
+  async function changeSpeed(next: NetworkSpeed) {
+    await call('Network.emulateNetworkConditions', SPEED_CONDITIONS[next]);
+    setSpeed(next);
+  }
+
   return {
     requests,
+    speed,
+    changeSpeed: (next: NetworkSpeed) => void changeSpeed(next).catch(showCommandFailure),
+    applySpeed: () =>
+      speed === 'full' ? Promise.resolve() : call('Network.emulateNetworkConditions', SPEED_CONDITIONS[speed]),
     replayedIds,
     receive,
     watch,

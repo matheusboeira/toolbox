@@ -6,6 +6,7 @@ mod open;
 mod preview;
 mod search;
 mod source_file;
+mod text_file;
 
 use std::sync::Arc;
 
@@ -33,6 +34,8 @@ pub fn run() {
             commands::save_source_lines,
             commands::read_stored_edits,
             commands::write_stored_edits,
+            commands::read_text_file,
+            commands::write_text_file,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Toolbox window");

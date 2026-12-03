@@ -3,6 +3,7 @@ import { Star } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Virtualizer, type VirtualizerHandle } from 'virtua';
 import { type FoundFile, type Preview, readPreview } from '@/api/search.ts';
+import { HighlightedText } from '@/components/HighlightedText.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { TAB_SIZE, widestLine } from '@/lib/code-width.ts';
@@ -10,7 +11,6 @@ import { folderOf, formatBytes, formatDate } from '@/lib/format.ts';
 import { FindBar } from './FindBar.tsx';
 import { UNKNOWN_SIZE } from './favorites.ts';
 import { GoToFileMenu } from './GoToFileMenu.tsx';
-import { HighlightedText } from './HighlightedText.tsx';
 import { useFileFind } from './useFileFind.ts';
 import { useSyntaxColors } from './useSyntaxColors.ts';
 

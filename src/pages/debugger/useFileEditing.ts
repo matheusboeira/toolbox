@@ -15,6 +15,7 @@ export function useFileEditing(source: Source, lineEditing: LineEditing) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState<Editing>();
   const [menuLine, setMenuLine] = useState<number>();
+  const [pointedLine, setPointedLine] = useState(0);
   const edits = [...lineEditing.lineEdits.values()];
   const menuEdit = menuLine === undefined ? undefined : editAt(edits, source.url, menuLine);
   const restorable = menuEdit !== undefined && hasChanges(menuEdit) ? menuEdit : undefined;
@@ -48,13 +49,11 @@ export function useFileEditing(source: Source, lineEditing: LineEditing) {
     menuLine,
     restorable,
     openMenu: (target: EventTarget | null) => setMenuLine(lineOf(target)),
-    start,
-    startAt: (target: EventTarget | null) => {
-      const line = lineOf(target);
-      const isOnButton = target instanceof Element && target.closest('button') !== null;
-
-      if (line !== undefined && !isOnButton) start(line);
-    },
+    /**
+     * The lock opens the editor where the last line was clicked.
+     */
+    unlock: () => start(pointedLine),
+    point: (line: number) => setPointedLine(line),
     submit: (text: string) => report(lineEditing.editFile(source.url, text), 'edited'),
     cancel: () => setEditing(undefined),
     restore: () => {

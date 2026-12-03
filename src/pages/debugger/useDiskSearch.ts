@@ -4,6 +4,7 @@ import {
   type ContentOptions,
   type FoundFile,
   type SearchEvent,
+  type SearchMode,
   type SearchRequest,
   startSearch,
 } from '@/api/search.ts';
@@ -12,6 +13,11 @@ import { useTranslation } from '@/i18n/useTranslation.ts';
 type DiskSearch = { folder: string; query: string; options: ContentOptions; found: FoundFile[] };
 
 const NOT_SEARCHED: FoundFile[] = [];
+
+/**
+ * An included glob keeps folders out of a name search.
+ */
+const FILTERS: Readonly<Record<SearchMode, string>> = { all: '*', apps: '', documents: '', content: '' };
 
 type CollectorHandlers = { onDone: () => void; onFailed: (code: string) => void };
 
@@ -28,7 +34,12 @@ const collector =
  * shortcut: it shares the Search page's cancellation, so typing here stops a search running there; give the debugger
  * its own generation if both are used at once.
  */
-export function useDiskSearch(folder: string | undefined, query: string, options: ContentOptions): FoundFile[] {
+export function useDiskSearch(
+  folder: string | undefined,
+  query: string,
+  options: ContentOptions,
+  mode: SearchMode,
+): FoundFile[] {
   const { t, errorText } = useTranslation();
   const [result, setResult] = useState<DiskSearch>();
   const text = query.trim();
@@ -38,7 +49,7 @@ export function useDiskSearch(folder: string | undefined, query: string, options
     if (folder === undefined || text === '') return;
 
     const found: FoundFile[] = [];
-    const request: SearchRequest = { text, mode: 'content', roots: [folder], filter: '', options };
+    const request: SearchRequest = { text, mode, roots: [folder], filter: FILTERS[mode], options };
     const showFailure = (error: unknown) =>
       toast.error(t('debugger.codeSearch.diskFailed'), { description: errorText(error) });
 
@@ -54,10 +65,18 @@ export function useDiskSearch(folder: string | undefined, query: string, options
     return () => {
       isCurrent = false;
     };
-  }, [folder, text, options, t, errorText]);
+  }, [folder, text, options, mode, t, errorText]);
 
   const isCurrentResult =
     result !== undefined && result.folder === folder && result.query === text && result.options === options;
 
   return isCurrentResult ? result.found : NOT_SEARCHED;
 }
+
+const BY_NAME: ContentOptions = { isCaseSensitive: false, isWholeWord: false, isRegex: false };
+
+/**
+ * Files of the project folder whose name holds the query.
+ */
+export const useDiskNames = (folder: string | undefined, query: string): FoundFile[] =>
+  useDiskSearch(folder, query, BY_NAME, 'all');

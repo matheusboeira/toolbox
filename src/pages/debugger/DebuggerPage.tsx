@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { BROWSERS, type Browser } from '@/api/debugger.ts';
 import type { ContentOptions, FoundFile } from '@/api/search.ts';
-import { useLiveIndicator } from '@/components/page-activity.ts';
+import { useLiveIndicator, usePageCommands } from '@/components/page-activity.ts';
 import { useStoredValue } from '@/components/useStoredValue.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { EVERY_FILE, type FileScope } from '@/lib/file-scope.ts';
@@ -10,14 +10,18 @@ import { ColumnHandle } from './ColumnHandle.tsx';
 import { ConnectChoices } from './ConnectChoices.tsx';
 import { FILES_COLUMN, SIDEBAR_COLUMN } from './column-widths.ts';
 import { DebugToolbar } from './DebugToolbar.tsx';
+import { debuggerCommands } from './debugger-commands.ts';
 import { type ProjectPlace, withDiskHits } from './disk-hits.ts';
 import { editedFiles } from './edited-files.ts';
+import { isListedFile } from './file-rows.ts';
 import { NoSourceOpen } from './NoSourceOpen.tsx';
 import { type Place, recentUrls, unsavedUrls } from './open-files.ts';
+import { QuickOpen } from './QuickOpen.tsx';
 import { SidePanel } from './SidePanel.tsx';
 import { SOURCE_TABS, SourceList, type SourceTab } from './SourceList.tsx';
 import { SourceTabs } from './SourceTabs.tsx';
 import { SourceView } from './SourceView.tsx';
+import { breakpointKey, type RuleEditing } from './scripts.ts';
 import {
   PLAIN_TEXT,
   type SourceQuery,
@@ -36,6 +40,9 @@ import { usePanelOpen } from './usePanelOpen.ts';
 import { useProjectFolder } from './useProjectFolder.ts';
 import type { ValueSource } from './useValueHover.ts';
 
+const whenListed = (sources: ReadonlyMap<string, unknown>, url: string | undefined, reveal: () => void) =>
+  isListedFile(sources, url) ? reveal : undefined;
+
 export default function DebuggerPage() {
   const { t } = useTranslation();
   const [browser, setBrowser] = useStoredValue<Browser>('toolbox.debugger.browser', BROWSERS[0], isOneOf(BROWSERS));
@@ -51,13 +58,15 @@ export default function DebuggerPage() {
     hasShapeOf(PLAIN_TEXT),
   );
   const [searchFocusKey, setSearchFocusKey] = useState(-1);
+  const [revealKey, setRevealKey] = useState(0);
   const [sourceTab, setSourceTab] = useStoredValue<SourceTab>(
     'toolbox.debugger.sourceTab',
     'files',
     isOneOf(SOURCE_TABS),
   );
   const [isFilesOpen, toggleFiles, showFiles] = usePanelOpen('toolbox.debugger.isFilesOpen');
-  const [isSidebarOpen, toggleSidebar] = usePanelOpen('toolbox.debugger.isSidebarOpen');
+  const [isSidebarOpen, toggleSidebar, showSidebar] = usePanelOpen('toolbox.debugger.isSidebarOpen');
+  const [ruleEditing, setRuleEditing] = useState<RuleEditing>();
   const debug = useDebugger();
   useLiveIndicator(debug.status === 'connected');
   const { frame } = debug;
@@ -68,9 +77,11 @@ export default function DebuggerPage() {
   const projectFolder = useProjectFolder(debug.tabOrigin);
   const { project } = projectFolder;
   const pattern = textPattern(query, options);
-  const diskFound = useDiskSearch(project?.folder, pattern === undefined ? '' : query, options);
+  const diskFound = useDiskSearch(project?.folder, pattern === undefined ? '' : query, options, 'content');
   const search = settledSearch(debug.sources, { text: query, options, scope }, { project, found: diskFound });
   const diskFiles = useDiskFiles(project?.folder, debug.sources, files.visit);
+  const [isQuickOpen, setIsQuickOpen] = useState(false);
+  const recent = recentUrls(files, (url) => debug.sources.has(url));
   const layout = usePanelLayout({ isFilesOpen, isSidebarOpen });
 
   const followFrame = useEffectEvent(files.follow);
@@ -79,12 +90,30 @@ export default function DebuggerPage() {
     if (frame !== undefined) followFrame({ url: frame.sourceUrl, line: frame.line });
   }, [frame]);
 
+  function openQuickOpen() {
+    if (debug.status === 'connected') setIsQuickOpen(true);
+  }
+
+  function openCodeSearch() {
+    showFiles();
+    setSourceTab('search');
+    setSearchFocusKey((current) => current + 1);
+  }
+
+  function revealShownFile() {
+    showFiles();
+    setSourceTab('files');
+    setRevealKey((current) => current + 1);
+  }
+
+  const onReveal = whenListed(debug.sources, shownUrl, revealShownFile);
+
+  usePageCommands(
+    debuggerCommands(debug, browser, { onQuickOpen: openQuickOpen, onCodeSearch: openCodeSearch, onReveal }),
+  );
   useDebuggerKeys(debug.step, {
-    onCodeSearch: () => {
-      showFiles();
-      setSourceTab('search');
-      setSearchFocusKey((current) => current + 1);
-    },
+    onQuickOpen: openQuickOpen,
+    onCodeSearch: openCodeSearch,
     onBack: files.goBack,
     onForward: files.goForward,
     onCloseTab: () => {
@@ -95,6 +124,15 @@ export default function DebuggerPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
+      {isQuickOpen && (
+        <QuickOpen
+          sources={debug.sources}
+          recentUrls={recent}
+          project={project}
+          onPick={(url) => diskFiles.pick({ url, line: undefined }, files.visitPinned)}
+          onClose={() => setIsQuickOpen(false)}
+        />
+      )}
       <DebugToolbar
         browser={browser}
         onBrowserChange={setBrowser}
@@ -121,7 +159,12 @@ export default function DebuggerPage() {
                 />
               </div>
               <div className="grid min-h-0 grid-cols-1 [grid-area:sidebar]">
-                <SidePanel debug={debug} onOpen={(url, line) => diskFiles.pick({ url, line })} />
+                <SidePanel
+                  debug={debug}
+                  onOpen={(url, line) => diskFiles.pick({ url, line })}
+                  ruleEditing={ruleEditing}
+                  onRuleEditingChange={setRuleEditing}
+                />
               </div>
             </>
           )}
@@ -140,6 +183,7 @@ export default function DebuggerPage() {
                 <SourceList
                   sources={debug.sources}
                   shownUrl={shownUrl}
+                  revealKey={revealKey}
                   tab={sourceTab}
                   onTabChange={setSourceTab}
                   searchBar={{
@@ -165,6 +209,7 @@ export default function DebuggerPage() {
                     onRestoreAll: debug.restoreEveryFile,
                   }}
                   onPick={(url, line) => diskFiles.pick({ url, line })}
+                  onPickPinned={(url) => diskFiles.pick({ url, line: undefined }, files.visitPinned)}
                 />
               </div>
             </>
@@ -172,13 +217,8 @@ export default function DebuggerPage() {
           <div className="grid min-h-0 grid-cols-1 [grid-area:code]">
             <SourceView
               source={diskFiles.sourceOf(shownUrl)}
-              tabBar={<SourceTabs files={files} unsavedUrls={unsavedUrls(debug.lineEdits)} />}
-              placeholder={
-                <NoSourceOpen
-                  recentUrls={recentUrls(files, (url) => debug.sources.has(url))}
-                  onOpen={(url) => files.visit({ url, line: undefined })}
-                />
-              }
+              tabBar={<SourceTabs files={files} unsavedUrls={unsavedUrls(debug.lineEdits)} onReveal={onReveal} />}
+              placeholder={<NoSourceOpen recentUrls={recent} onOpen={(url) => files.visit({ url, line: undefined })} />}
               pausedLine={frame?.sourceUrl === shownUrl ? frame?.line : undefined}
               revealLine={picked?.url === shownUrl ? picked?.line : undefined}
               revealCount={files.reveals}
@@ -186,6 +226,15 @@ export default function DebuggerPage() {
               breakpoints={debug.breakpoints}
               areBreakpointsActive={debug.areBreakpointsActive}
               onSwitchBreakpoint={debug.switchBreakpoint}
+              onEditBreakpointRule={(url, line, rule) => {
+                const key = breakpointKey({ sourceUrl: url, line });
+                if (!debug.breakpoints.some((breakpoint) => breakpointKey(breakpoint) === key)) {
+                  files.pin(url);
+                  debug.toggleBreakpoint(url, line);
+                }
+                showSidebar();
+                setRuleEditing({ key, rule });
+              }}
               onToggleBreakpoint={(url, line) => {
                 files.pin(url);
                 debug.toggleBreakpoint(url, line);

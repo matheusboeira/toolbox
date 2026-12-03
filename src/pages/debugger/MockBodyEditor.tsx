@@ -1,32 +1,23 @@
 import { cn } from 'cn';
-import { Braces, Maximize2, Minimize2, RotateCcw, Trash2 } from 'lucide-react';
-import { type KeyboardEvent, type ReactNode, useId } from 'react';
+import { Braces, Maximize2, Minimize2, Play, RotateCcw, Trash2 } from 'lucide-react';
+import { useId } from 'react';
+import { ToolButton } from '@/components/ToolButton.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Switch } from '@/components/ui/switch.tsx';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
-import { TAB_SIZE } from '@/lib/code-width.ts';
-import { HighlightedText } from '../search/HighlightedText.tsx';
-import { useSyntaxColors } from '../search/useSyntaxColors.ts';
-import { indentUnit } from './code-indent.ts';
-import { typeIndentKey, typeLineBreak, typePairKey } from './indent-keys.ts';
-import { BODY_MODES, type BodyMode, type MockRule, SCRIPT_TEMPLATE } from './mock-rules.ts';
+import { CodeArea } from './CodeArea.tsx';
+import { BODY_MODES, type MockRule, SCRIPT_TEMPLATE } from './mock-rules.ts';
 import { jsonErrorLine, scriptHeader } from './mock-script.ts';
 import { prettyBody } from './network-requests.ts';
 
 const HINT = 'text-[0.7rem] text-muted-foreground';
 
-const CODE_TEXT = 'col-start-1 row-start-1 m-0 whitespace-pre font-mono text-xs leading-5';
-
-/**
- * Only the extension matters: it picks the grammar the colors come from.
- */
-const LANGUAGE_FILES: Readonly<Record<BodyMode, string>> = { json: 'mock.json', javascript: 'mock.js' };
-
 export type MockBodyEditorProps = {
   draft: MockRule;
   onChange: (changed: Partial<MockRule>) => void;
   onCopyRealResponse: () => void;
+  onTest: () => void;
   scriptError: string | undefined;
   isExpanded: boolean;
   onToggleExpanded: () => void;
@@ -55,7 +46,13 @@ export function MockBodyEditor({ draft, onChange, isExpanded, ...rest }: MockBod
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <BodyTools draft={draft} onChange={onChange} isExpanded={isExpanded} onToggleExpanded={rest.onToggleExpanded} />
+        <BodyTools
+          draft={draft}
+          onChange={onChange}
+          isExpanded={isExpanded}
+          onToggleExpanded={rest.onToggleExpanded}
+          onTest={rest.onTest}
+        />
       </div>
       {isScript ? (
         <ScriptFields draft={draft} onChange={onChange} isExpanded={isExpanded} scriptError={rest.scriptError} />
@@ -71,9 +68,9 @@ export function MockBodyEditor({ draft, onChange, isExpanded, ...rest }: MockBod
   );
 }
 
-type ToolsProps = Pick<MockBodyEditorProps, 'draft' | 'onChange' | 'isExpanded' | 'onToggleExpanded'>;
+type ToolsProps = Pick<MockBodyEditorProps, 'draft' | 'onChange' | 'isExpanded' | 'onToggleExpanded' | 'onTest'>;
 
-function BodyTools({ draft, onChange, isExpanded, onToggleExpanded }: ToolsProps) {
+function BodyTools({ draft, onChange, isExpanded, onToggleExpanded, onTest }: ToolsProps) {
   const { t } = useTranslation();
   const canFormat = draft.body.trim() !== '' && jsonErrorLine(draft.body) === undefined;
 
@@ -93,9 +90,14 @@ function BodyTools({ draft, onChange, isExpanded, onToggleExpanded }: ToolsProps
           </ToolButton>
         </>
       ) : (
-        <ToolButton label={t('debugger.mocks.restoreTemplate')} onClick={() => onChange({ script: SCRIPT_TEMPLATE })}>
-          <RotateCcw aria-hidden />
-        </ToolButton>
+        <>
+          <ToolButton label={t('debugger.mocks.test.action')} onClick={onTest}>
+            <Play aria-hidden />
+          </ToolButton>
+          <ToolButton label={t('debugger.mocks.restoreTemplate')} onClick={() => onChange({ script: SCRIPT_TEMPLATE })}>
+            <RotateCcw aria-hidden />
+          </ToolButton>
+        </>
       )}
       <ToolButton
         label={t(isExpanded ? 'debugger.mocks.collapse' : 'debugger.mocks.expand')}
@@ -104,24 +106,6 @@ function BodyTools({ draft, onChange, isExpanded, onToggleExpanded }: ToolsProps
         {isExpanded ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
       </ToolButton>
     </div>
-  );
-}
-
-type ToolButtonProps = { label: string; isDisabled?: boolean; onClick: () => void; children: ReactNode };
-
-function ToolButton({ label, isDisabled = false, onClick, children }: ToolButtonProps) {
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      size="icon-xs"
-      aria-label={label}
-      title={label}
-      disabled={isDisabled}
-      onClick={onClick}
-    >
-      {children}
-    </Button>
   );
 }
 
@@ -192,91 +176,5 @@ function ScriptFields({ draft, onChange, isExpanded, scriptError }: ScriptFields
         </p>
       )}
     </>
-  );
-}
-
-type CodeAreaProps = {
-  value: string;
-  onChange: (value: string) => void;
-  label: string;
-  language: BodyMode;
-  prefix?: string;
-  suffix?: string;
-  errorLine?: number | undefined;
-  isExpanded: boolean;
-};
-
-/**
- * The gutter and the text scroll together, as one block, so the line numbers never drift from their lines. The
- * colored copy and the transparent textarea share one grid cell, as in the request body editor.
- */
-function CodeArea({ value, onChange, label, language, prefix, suffix, errorLine, isExpanded }: CodeAreaProps) {
-  const lines = value.split('\n');
-  const fixedBefore = prefix === undefined ? 0 : 1;
-  const lineCount = fixedBefore + lines.length + (suffix === undefined ? 0 : 1);
-  const lineNumbers = Array.from({ length: lineCount }, (_, at) => at + 1);
-  const errorAt = errorLine === undefined ? undefined : errorLine + fixedBefore;
-  const indent = indentUnit(lines);
-
-  function handleKey(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (typeIndentKey(event, indent) || typePairKey(event) || event.key !== 'Enter') return;
-    typeLineBreak(event, indent);
-  }
-
-  return (
-    <div
-      className={cn(
-        'overflow-auto rounded-lg border bg-muted/40 font-mono text-xs leading-5 focus-within:border-ring',
-        isExpanded ? 'min-h-0 flex-1' : 'max-h-80',
-      )}
-      style={{ tabSize: TAB_SIZE }}
-    >
-      <div className={cn('grid min-w-fit grid-cols-[auto_1fr] py-1.5', isExpanded ? 'min-h-full' : 'min-h-40')}>
-        <div aria-hidden className="select-none px-2 text-right text-muted-foreground/70 tabular-nums">
-          {lineNumbers.map((lineNumber) => (
-            <div key={lineNumber} className={cn(lineNumber === errorAt && 'text-destructive')}>
-              {lineNumber}
-            </div>
-          ))}
-        </div>
-        <div className="flex flex-col pr-2">
-          {prefix !== undefined && <div className="whitespace-pre text-muted-foreground">{prefix}</div>}
-          <div className={cn('grid', suffix === undefined && 'flex-1')}>
-            <ColoredLines lines={lines} language={language} />
-            <textarea
-              value={value}
-              onChange={(event) => onChange(event.target.value)}
-              onKeyDown={handleKey}
-              aria-label={label}
-              spellCheck={false}
-              wrap="off"
-              className={`${CODE_TEXT} resize-none overflow-hidden bg-transparent text-transparent caret-foreground outline-none selection:bg-primary/40 selection:text-transparent`}
-            />
-          </div>
-          {suffix !== undefined && <div className="text-muted-foreground">{suffix}</div>}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ColoredLines({ lines, language }: { lines: readonly string[]; language: BodyMode }) {
-  const colored = useSyntaxColors(LANGUAGE_FILES[language], lines);
-
-  return (
-    <pre aria-hidden className={CODE_TEXT}>
-      {lines.map((line, index) => {
-        const lineNumber = index + 1;
-        const tokens = colored?.[index];
-        const isCurrent = tokens?.map((token) => token.content).join('') === line;
-
-        return (
-          <div key={lineNumber}>
-            <HighlightedText text={line} ranges={[]} tokens={isCurrent ? tokens : undefined} />
-            {line === '' && '\n'}
-          </div>
-        );
-      })}
-    </pre>
   );
 }

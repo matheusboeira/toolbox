@@ -6,8 +6,8 @@ Guide for Claude (and humans) working in this repository. Read it all before wri
 
 Toolbox is an all-in-one Windows desktop app: a sidebar of utilities, each its own page. The first one is a global
 search over chosen folders, by file name (programs, documents, anything) and inside text files (code), with a preview
-and "Go to file" that opens the file in the right app for its extension. The next utilities are listed in
-`src/lib/app-pages.ts` and show what they will do until they are built.
+and "Go to file" that opens the file in the right app for its extension. A utility appears in the sidebar only once
+it is built: no placeholder pages for what is planned.
 
 It follows the conventions of `../battle-pilot-v2` (its `CLAUDE.md` and `frontend/CLAUDE.md`): same stack for the UI,
 same code style. Its colors are its own: the VS Code theme (below). Where this file says nothing, those files decide.
@@ -69,8 +69,8 @@ src-tauri/src/             # The Rust side
 - Limits that keep the UI fast are named constants (`MAX_CONTENT_FILES`, `MAX_LINE_BYTES`…).
 - A new way to open files is a new `Opener` in `open.rs`, detected in `Openers::detect` and placed in the order it
   should be offered; the first opener that handles a file is its default. Never an `if` on the extension elsewhere.
-- A new utility is a new entry in `APP_PAGES` / `PAGE_METAS` and a folder in `src/pages/`. Its Rust side, if any, is a
-  module of its own with its commands added to `commands.rs`.
+- A new utility is a new entry in `APP_PAGES` / `PAGE_ICONS`, its lazy page in `App.tsx`'s `PAGES`, and a folder in
+  `src/pages/`. Its Rust side, if any, is a module of its own with its commands added to `commands.rs`.
 
 ## Code principles
 

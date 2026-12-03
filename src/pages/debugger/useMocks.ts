@@ -154,6 +154,18 @@ export function useMocks(call: Call, setPatterns: SetFetchPatterns) {
       setHits(({ [id]: _removed, ...kept }) => kept);
       setEditing(undefined);
     },
+    add: (added: readonly MockRule[]) => changeRules((current) => [...current, ...added]),
+    /**
+     * The copy starts off, right below the rule, so it never answers before it is changed.
+     */
+    duplicate: (rule: MockRule) => {
+      const copy = { ...rule, id: crypto.randomUUID(), isOn: false };
+
+      changeRules((current) =>
+        withRuleMoved([...current, copy], copy.id, current.findIndex((kept) => kept.id === rule.id) + 1),
+      );
+      setEditing(copy);
+    },
     move: (id: string, targetIndex: number) => changeRules((current) => withRuleMoved(current, id, targetIndex)),
     switchRule: (id: string, isOn: boolean) =>
       changeRules((current) => current.map((kept) => (kept.id === id ? { ...kept, isOn } : kept))),

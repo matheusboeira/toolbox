@@ -1,13 +1,13 @@
 import { ChevronDown, ChevronLeft, ChevronUp, Copy, RotateCw } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { HighlightedText } from '@/components/HighlightedText.tsx';
 import { useIsPageActive } from '@/components/page-activity.ts';
 import { Badge } from '@/components/ui/badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { type MessageKey, t } from '@/i18n/translate.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { formatBytes } from '@/lib/format.ts';
-import { HighlightedText } from '../search/HighlightedText.tsx';
 import { useSyntaxColors } from '../search/useSyntaxColors.ts';
 import { BodyEditor } from './BodyEditor.tsx';
 import { CopyMenu, copyToClipboard } from './CopyMenu.tsx';

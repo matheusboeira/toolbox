@@ -4,6 +4,7 @@ import { useTranslation } from '@/i18n/useTranslation.ts';
 import { pathOf } from './scripts.ts';
 
 const SHORTCUTS = [
+  { action: 'quickOpen', keys: 'Ctrl+P' },
   { action: 'filterFiles', keys: 'Ctrl+F' },
   { action: 'searchCode', keys: 'Ctrl+Shift+F' },
 ] as const;

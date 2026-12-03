@@ -9,6 +9,7 @@ import {
   pin,
   recentUrls,
   visit,
+  visitPinned,
 } from './open-files.ts';
 
 const A = { url: 'http://x/a.ts', line: 1 };
@@ -32,6 +33,18 @@ describe('open files', () => {
 
     const pinned = visit(pin(visit(NO_OPEN_FILES, A), A.url), B);
     expect(urls(visit(pinned, C))).toEqual([A.url, C.url]);
+  });
+
+  it('opens a pinned tab beside the preview, without replacing it', () => {
+    const previewed = visit(NO_OPEN_FILES, A);
+    const opened = visitPinned(previewed, B);
+
+    expect(opened.tabs).toEqual([
+      { url: A.url, isPinned: false },
+      { url: B.url, isPinned: true },
+    ]);
+    expect(opened.current).toEqual(B);
+    expect(urls(visit(opened, C))).toEqual([C.url, B.url]);
   });
 
   it('goes back and forward through visits, and a new visit drops the forward ones', () => {

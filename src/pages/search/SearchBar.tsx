@@ -25,7 +25,8 @@ const SHORTCUT_GROUPS = [
   {
     group: 'search',
     shortcuts: [
-      { keys: ['Ctrl', 'K'], action: 'focus' },
+      { keys: ['Ctrl', 'K'], action: 'palette' },
+      { keys: ['Ctrl', 'L'], action: 'focus' },
       { keys: ['↓'], action: 'history' },
       { keys: ['Tab'], action: 'accept' },
       { keys: ['Ctrl', 'Enter'], action: 'openFavorite' },

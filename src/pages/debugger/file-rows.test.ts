@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { type FileRowOptions, fileRows, isInternalSource } from './file-rows.ts';
+import {
+  type FileRowOptions,
+  fileRows,
+  folderOfFile,
+  isHiddenByFilter,
+  isInternalSource,
+  isListedFile,
+} from './file-rows.ts';
 
 const options = (changes: Partial<FileRowOptions> = {}): FileRowOptions => ({
   filter: '',
@@ -65,5 +72,30 @@ describe('collapsed folders', () => {
     const rows = fileRows(urls, options({ collapsedFolders, filter: 'clipboard' }));
 
     expect(rows.some((row) => row.type === 'file' && row.name === 'ClipboardButton.tsx')).toBe(true);
+  });
+});
+
+describe('revealing a file', () => {
+  const app = 'http://localhost:5173/src/components/Form/Field.tsx';
+  const library = 'http://localhost:5173/node_modules/.vite/deps/react.js';
+  const sources = new Map([
+    [app, {}],
+    [library, {}],
+  ]);
+
+  it('reveals only files that have a row', () => {
+    expect(isListedFile(sources, app)).toBe(true);
+    expect(isListedFile(sources, library)).toBe(false);
+    expect(isListedFile(sources, 'http://localhost:5173/src/only-on-disk.ts')).toBe(false);
+    expect(isListedFile(sources, undefined)).toBe(false);
+  });
+
+  it('names the folder its row sits under', () => {
+    expect(folderOfFile(app)).toBe('src/components/Form');
+  });
+
+  it('tells when the name filter hides it', () => {
+    expect(isHiddenByFilter(' field ', app)).toBe(false);
+    expect(isHiddenByFilter('button', app)).toBe(true);
   });
 });

@@ -13,6 +13,7 @@ import {
   type Place,
   pin,
   visit,
+  visitPinned,
 } from './open-files.ts';
 import type { Source } from './scripts.ts';
 
@@ -33,6 +34,7 @@ export function useOpenFiles(sources: ReadonlyMap<string, Source>) {
   return {
     ...files,
     visit: (place: Place) => setFiles((current) => visit(current, place)),
+    visitPinned: (place: Place) => setFiles((current) => visitPinned(current, place)),
     follow: (place: Place) => setFiles((current) => follow(current, place)),
     pin: (url: string) => setFiles((current) => pin(current, url)),
     close: (url: string) => setFiles((current) => close(current, url)),

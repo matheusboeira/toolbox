@@ -1,6 +1,8 @@
 import { cn } from 'cn';
 import { useEffect, useId, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { VList, type VListHandle } from 'virtua';
+import { type FileKind, saveTextAs } from '@/api/files.ts';
 import { SearchInput } from '@/components/SearchInput.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
@@ -10,20 +12,29 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu.tsx';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx';
+import { errorText, t } from '@/i18n/translate.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { formatBytes } from '@/lib/format.ts';
+import { version } from '../../../package.json';
 import { CopyContextMenu } from './CopyMenu.tsx';
 import { FilterMenu } from './FilterMenu.tsx';
+import { harOf } from './har.ts';
 import { type Neighbors, NetworkDetail } from './NetworkDetail.tsx';
+import { NetworkMenu } from './NetworkMenu.tsx';
 import {
   durationMilliseconds,
   isFailed,
   type NetworkRequest,
   requestName,
   requestPath,
-  shownRequests,
+  STATUS_FILTERS,
+  type StatusFilter,
+  textMatches,
+  viewedRequests,
 } from './network-requests.ts';
 import { PANEL_FIELD, PANEL_FOOTER } from './panel-classes.ts';
+import { useBodySearch } from './useBodySearch.ts';
 import type { NetworkState } from './useNetwork.ts';
 
 const END_SLACK_PIXELS = 24;
@@ -40,10 +51,14 @@ export function NetworkPanel({ network, mockedIds, isPaused, onMock }: NetworkPa
   const [filter, setFilter] = useState('');
   const [isEveryTypeShown, setIsEveryTypeShown] = useState(false);
   const [isToolboxShown, setIsToolboxShown] = useState(false);
+  const [isBodySearched, setIsBodySearched] = useState(false);
+  const [status, setStatus] = useState<StatusFilter>('all');
   const [openId, setOpenId] = useState<string>();
   const keepId = useId();
   const opened = openId === undefined ? undefined : network.requests.get(openId);
-  const shown = shownRequests(network.requests, { filter, isEveryTypeShown, isToolboxShown });
+  const viewed = viewedRequests(network.requests, { isEveryTypeShown, isToolboxShown, status });
+  const bodySearch = useBodySearch(network, viewed, isBodySearched ? filter : '');
+  const shown = textMatches(viewed, filter, bodySearch.matches);
   const hiddenToolboxCount = isToolboxShown
     ? 0
     : [...network.requests.values()].filter((request) => request.isFromToolbox).length;
@@ -86,8 +101,32 @@ export function NetworkPanel({ network, mockedIds, isPaused, onMock }: NetworkPa
           <DropdownMenuCheckboxItem checked={isToolboxShown} onCheckedChange={setIsToolboxShown}>
             {t('debugger.network.toolboxShown')}
           </DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem checked={isBodySearched} onCheckedChange={setIsBodySearched}>
+            {t('debugger.network.searchBodies')}
+          </DropdownMenuCheckboxItem>
         </FilterMenu>
+        <NetworkMenu
+          network={network}
+          canExport={shown.length > 0}
+          onExport={() => exportHar(network, shown, bodySearch.bodies)}
+        />
       </div>
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        spacing={0}
+        value={status}
+        onValueChange={(value) => setStatus(STATUS_FILTERS.find((known) => known === value) ?? 'all')}
+        aria-label={t('debugger.network.status')}
+        className="self-start"
+      >
+        {STATUS_FILTERS.map((option) => (
+          <ToggleGroupItem key={option} value={option} className="h-6 px-2 text-xs data-[state=on]:bg-selected">
+            {t(`debugger.network.statuses.${option}`)}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
       <RequestList
         network={network}
         requests={shown}
@@ -168,6 +207,32 @@ function RequestList({ network, requests, hasAny, rowActions }: RequestListProps
       ))}
     </VList>
   );
+}
+
+const HAR_FILE: FileKind = { name: 'HAR', extensions: ['har'] };
+
+const HAR_FILE_NAME = 'rede.har';
+
+/**
+ * Bodies already read for the search go along; the others are asked of the browser now.
+ */
+function exportHar(network: NetworkState, requests: readonly NetworkRequest[], known: ReadonlyMap<string, string>) {
+  Promise.all(
+    requests.map((request) =>
+      known.has(request.requestId)
+        ? Promise.resolve([request.requestId, known.get(request.requestId)] as const)
+        : network
+            .responseBody(request)
+            .catch(() => undefined)
+            .then((body) => [request.requestId, body] as const),
+    ),
+  )
+    .then((found) => {
+      const bodies = new Map(found.flatMap(([id, body]) => (body === undefined ? [] : [[id, body] as const])));
+      return saveTextAs(HAR_FILE_NAME, HAR_FILE, JSON.stringify(harOf(requests, bodies, version), null, 2));
+    })
+    .then((path) => path !== undefined && toast.success(t('debugger.network.harExported'), { description: path }))
+    .catch((error: unknown) => toast.error(t('debugger.network.harFailed'), { description: errorText(error) }));
 }
 
 function neighborsOf(shown: readonly NetworkRequest[], requestId: string): Neighbors {

@@ -21,6 +21,8 @@ import { TOOLBOX_FRAGMENT } from './network-requests.ts';
 import type { CallFrame, EvaluateResult, Paused, PropertyDescriptor, ScriptParsed, TargetInfo } from './protocol.ts';
 import {
   type Breakpoint,
+  type BreakpointRule,
+  breakpointCondition,
   breakpointKey,
   breakpointTarget,
   describeValue,
@@ -32,6 +34,7 @@ import {
   type Source,
   sourceLine,
   sourceLines,
+  withBreakpointRule,
 } from './scripts.ts';
 import { inlineSourceMap, parseSourceMap, resolveSource } from './source-map.ts';
 import { type PauseReason, pauseReasonOf, type StepStart, shouldStepAgain } from './stepping.ts';
@@ -137,10 +140,14 @@ export function useDebugger() {
         continue;
       }
 
+      const condition = breakpointCondition(breakpoint);
       placing.current.add(key);
-      callOn(session.current, 'Debugger.setBreakpointByUrl', target)
+      callOn(session.current, 'Debugger.setBreakpointByUrl', {
+        ...target,
+        ...(condition === undefined ? {} : { condition }),
+      })
         .then((placed) => {
-          const placedAt = { sourceUrl: breakpoint.sourceUrl, line: target.line };
+          const placedAt = { ...breakpoint, line: target.line };
           const { breakpointId } = placed as { breakpointId: string };
 
           setPlacedIds((current) => new Map([...current, [breakpointKey(placedAt), breakpointId]]));
@@ -242,6 +249,7 @@ export function useDebugger() {
     await mocks.start().catch(showFailure);
     await lineEditing.restore(originOf(targetInfo.url)).catch(showFailure);
     await call('Network.enable');
+    await network.applySpeed();
     await call('Runtime.enable');
     await call('Log.enable');
     await call('Debugger.enable');
@@ -405,11 +413,7 @@ export function useDebugger() {
   async function switchBreakpoint(breakpoint: Breakpoint, isOn: boolean) {
     const key = breakpointKey(breakpoint);
 
-    updateBreakpoints((current) =>
-      current.map((kept) =>
-        breakpointKey(kept) === key ? { sourceUrl: kept.sourceUrl, line: kept.line, isOn } : kept,
-      ),
-    );
+    updateBreakpoints((current) => current.map((kept) => (breakpointKey(kept) === key ? { ...kept, isOn } : kept)));
     if (!isOn) await unplace([key]);
   }
 
@@ -421,6 +425,18 @@ export function useDebugger() {
     await call('Debugger.setBreakpointsActive', { active: isActive });
     setAreBreakpointsActive(isActive);
     writeStored(BREAKPOINTS_ACTIVE_KEY, String(isActive));
+  }
+
+  /**
+   * The browser cannot change a placed breakpoint's condition, so it is removed and the placement effect puts it back.
+   */
+  async function setBreakpointRule(breakpoint: Breakpoint, rule: BreakpointRule, text: string) {
+    const key = breakpointKey(breakpoint);
+
+    updateBreakpoints((current) =>
+      current.map((kept) => (breakpointKey(kept) === key ? withBreakpointRule(kept, rule, text) : kept)),
+    );
+    await unplace([key]);
   }
 
   async function removeAllBreakpoints() {
@@ -564,6 +580,8 @@ export function useDebugger() {
     switchBreakpoint: (breakpoint: Breakpoint, isOn: boolean) =>
       void switchBreakpoint(breakpoint, isOn).catch(showFailure),
     removeAllBreakpoints: () => void removeAllBreakpoints().catch(showFailure),
+    setBreakpointRule: (breakpoint: Breakpoint, rule: BreakpointRule, text: string) =>
+      void setBreakpointRule(breakpoint, rule, text).catch(showFailure),
     areBreakpointsActive,
     activateBreakpoints: (isActive: boolean) => void activateBreakpoints(isActive).catch(showFailure),
     step,

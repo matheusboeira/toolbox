@@ -8,6 +8,7 @@ import { editedLineCount, unsavedChanges } from './line-edit.ts';
 import { folderName, projectPath } from './project-folder.ts';
 import type { LineEditing } from './SourceView.tsx';
 import type { Source } from './scripts.ts';
+import type { FileEditing } from './useFileEditing.ts';
 
 /**
  * Saving into the project folder works but stays hidden until it has been tried on real projects;
@@ -18,9 +19,10 @@ const IS_SAVING_SHOWN = false;
 export type SourceActionsProps = {
   source: Source;
   lineEditing: LineEditing;
+  fileEditing: FileEditing;
 };
 
-export function SourceActions({ source, lineEditing }: SourceActionsProps) {
+export function SourceActions({ source, lineEditing, fileEditing }: SourceActionsProps) {
   const { t, errorText } = useTranslation();
   const editCount = editedLineCount(lineEditing.lineEdits.values(), source.url);
 
@@ -73,8 +75,38 @@ export function SourceActions({ source, lineEditing }: SourceActionsProps) {
       >
         <Copy aria-hidden />
       </Button>
+      <EditLock fileEditing={fileEditing} />
     </div>
   );
+}
+
+/**
+ * Locking again leaves the editor without applying, as Esc does.
+ */
+function EditLock({ fileEditing }: { fileEditing: FileEditing }) {
+  const { t } = useTranslation();
+  const isUnlocked = fileEditing.editing !== undefined;
+  const label = t(lockLabelKey(fileEditing.isEditingOn, isUnlocked));
+
+  return (
+    <Toggle
+      size="sm"
+      pressed={isUnlocked}
+      disabled={!fileEditing.isEditingOn}
+      onPressedChange={(isPressed) => (isPressed ? fileEditing.unlock() : fileEditing.cancel())}
+      aria-label={label}
+      title={label}
+      className="text-muted-foreground"
+    >
+      {isUnlocked ? <LockOpen aria-hidden /> : <Lock aria-hidden />}
+    </Toggle>
+  );
+}
+
+function lockLabelKey(isEditingOn: boolean, isUnlocked: boolean) {
+  if (!isEditingOn) return 'debugger.lineEdit.editingOff';
+
+  return isUnlocked ? 'debugger.lineEdit.lock' : 'debugger.lineEdit.unlock';
 }
 
 function SaveToProject({ source, lineEditing }: Pick<SourceActionsProps, 'source' | 'lineEditing'>) {

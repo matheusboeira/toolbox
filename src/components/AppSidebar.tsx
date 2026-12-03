@@ -5,13 +5,8 @@ import { Button } from '@/components/ui/button.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
 import { useSidebarCollapse } from '@/components/useSidebarCollapse.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
-import { APP_PAGES, type AppPage, PAGE_METAS } from '@/lib/app-pages.ts';
+import { APP_PAGES, type AppPage, PAGE_ICONS } from '@/lib/app-pages.ts';
 import { version } from '../../package.json';
-
-const SIDEBAR_GROUPS = [
-  { label: 'app.utilities', isBuilt: true },
-  { label: 'app.soon', isBuilt: false },
-] as const;
 
 export type AppSidebarProps = {
   page: AppPage;
@@ -25,16 +20,11 @@ type SidebarLinkProps = {
   isLive: boolean;
 };
 
-function linkLabel(title: string, isBuilt: boolean, isLive: boolean, t: ReturnType<typeof useTranslation>['t']) {
-  if (!isBuilt) return `${title} (${t('app.soon').toLowerCase()})`;
-  return isLive ? `${title} · ${t('app.live')}` : title;
-}
-
 function SidebarLink({ page, isCurrent, isCollapsed, isLive }: SidebarLinkProps) {
   const { t } = useTranslation();
-  const { icon: Icon, isBuilt } = PAGE_METAS[page];
+  const Icon = PAGE_ICONS[page];
   const title = t(`pages.${page}.title`);
-  const label = linkLabel(title, isBuilt, isLive, t);
+  const label = isLive ? `${title} · ${t('app.live')}` : title;
 
   const link = (
     <a
@@ -47,7 +37,6 @@ function SidebarLink({ page, isCurrent, isCollapsed, isLive }: SidebarLinkProps)
         isCurrent
           ? 'bg-card font-medium text-card-foreground ring-1 ring-primary/40'
           : 'text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground',
-        !isBuilt && !isCurrent && 'opacity-70',
       )}
     >
       <span className="relative flex size-7 shrink-0 items-center justify-center">
@@ -95,24 +84,16 @@ export function AppSidebar({ page, livePages }: AppSidebarProps) {
           </div>
         )}
       </div>
-      <nav aria-label={t('app.utilities')} className="flex flex-1 flex-col gap-5">
-        {SIDEBAR_GROUPS.map(({ label, isBuilt }) => (
-          <div key={label} className="flex flex-col gap-0.5">
-            {isCollapsed ? (
-              <span aria-hidden className={cn('mx-auto mb-1.5 h-px w-6 bg-border', isBuilt && 'hidden')} />
-            ) : (
-              <p className="px-2 pb-1.5 text-muted-foreground text-xs">{t(label)}</p>
-            )}
-            {APP_PAGES.filter((option) => PAGE_METAS[option].isBuilt === isBuilt).map((option) => (
-              <SidebarLink
-                key={option}
-                page={option}
-                isCurrent={option === page}
-                isCollapsed={isCollapsed}
-                isLive={livePages.has(option)}
-              />
-            ))}
-          </div>
+      <nav aria-label={t('app.utilities')} className="flex flex-1 flex-col gap-0.5">
+        {!isCollapsed && <p className="px-2 pb-1.5 text-muted-foreground text-xs">{t('app.utilities')}</p>}
+        {APP_PAGES.map((option) => (
+          <SidebarLink
+            key={option}
+            page={option}
+            isCurrent={option === page}
+            isCollapsed={isCollapsed}
+            isLive={livePages.has(option)}
+          />
         ))}
       </nav>
       <div className={cn('flex items-center gap-2', isCollapsed ? 'flex-col' : 'justify-between px-1')}>

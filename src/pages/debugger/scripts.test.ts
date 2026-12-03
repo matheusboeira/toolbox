@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  breakpointCondition,
   breakpointKey,
   breakpointTarget,
   describeValue,
@@ -9,6 +10,7 @@ import {
   scriptUrlPattern,
   sourceLine,
   sourceLines,
+  withBreakpointRule,
 } from './scripts.ts';
 
 const LOGIN = 'http://localhost:9090/src/Login.tsx';
@@ -86,6 +88,25 @@ describe('saved breakpoints', () => {
 
   it('tells breakpoints apart by file and line', () => {
     expect(breakpointKey({ sourceUrl: LOGIN, line: 3 })).not.toBe(breakpointKey({ sourceUrl: LOGIN, line: 4 }));
+  });
+});
+
+describe('breakpoint rules', () => {
+  const plain = { sourceUrl: LOGIN, line: 3, isOn: false };
+
+  it('keeps one rule at a time and drops it for empty text', () => {
+    const conditional = withBreakpointRule(plain, 'condition', ' user.id === 3 ');
+    const logpoint = withBreakpointRule(conditional, 'logMessage', "'id', user.id");
+
+    expect(conditional).toEqual({ ...plain, condition: 'user.id === 3' });
+    expect(logpoint).toEqual({ ...plain, logMessage: "'id', user.id" });
+    expect(withBreakpointRule(logpoint, 'logMessage', '  ')).toEqual(plain);
+  });
+
+  it('turns a logpoint into a condition that logs and keeps running', () => {
+    expect(breakpointCondition(plain)).toBeUndefined();
+    expect(breakpointCondition({ ...plain, condition: 'isAdmin' })).toBe('isAdmin');
+    expect(breakpointCondition({ ...plain, logMessage: "'id', user.id" })).toBe("console.log('id', user.id), false");
   });
 });
 

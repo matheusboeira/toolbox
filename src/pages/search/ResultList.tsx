@@ -4,12 +4,12 @@ import { useEffect, useRef } from 'react';
 import { VList, type VListHandle } from 'virtua';
 import type { FoundFile } from '@/api/search.ts';
 import type { SearchState } from '@/api/useSearch.ts';
+import { HighlightedText } from '@/components/HighlightedText.tsx';
 import type { MessageKey } from '@/i18n/translate.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { formatBytes } from '@/lib/format.ts';
 import { FileBadge } from './FileBadge.tsx';
 import { UNKNOWN_SIZE } from './favorites.ts';
-import { HighlightedText } from './HighlightedText.tsx';
 import { OpenFileButton } from './OpenFileButton.tsx';
 import { placeOf, type ResultRow } from './result-rows.ts';
 

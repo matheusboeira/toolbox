@@ -1,3 +1,4 @@
+import { parsedBody, type ScriptInput } from './mock-script.ts';
 import type { NetworkRequest } from './network-requests.ts';
 import { exactUrlPattern } from './script-overrides.ts';
 import type { FetchPattern } from './useFetchPatterns.ts';
@@ -84,6 +85,34 @@ export const completeRule = (rule: StoredMockRule): MockRule => ({
   bodyMode: rule.bodyMode ?? 'json',
   script: rule.script ?? SCRIPT_TEMPLATE,
   isCallingApi: rule.isCallingApi ?? true,
+});
+
+const EXPORT_VERSION = 1;
+
+export const exportedRules = (rules: readonly MockRule[]): string =>
+  JSON.stringify({ toolboxMocks: EXPORT_VERSION, rules }, null, 2);
+
+/**
+ * The rules of an exported file, or a bare list of them, each with a new id so they never replace the ones kept.
+ * Entries that are not rules are left out; text that is not JSON throws.
+ */
+export function importedRules(text: string, newId: () => string): MockRule[] {
+  const parsed: unknown = JSON.parse(text);
+  const list: unknown = Array.isArray(parsed) ? parsed : Reflect.get(Object(parsed), 'rules');
+
+  return Array.isArray(list) ? list.filter(isMockRule).map((rule) => completeRule({ ...rule, id: newId() })) : [];
+}
+
+/**
+ * The input a script gets, from a request the page made, to try it without waiting for the next call.
+ */
+export const scriptInputOf = (request: NetworkRequest, responseBody: string | undefined): ScriptInput => ({
+  method: request.method,
+  url: request.url,
+  requestHeaders: request.requestHeaders,
+  requestBody: parsedBody(request.postData),
+  responseHeaders: request.responseHeaders,
+  responseBody: parsedBody(responseBody),
 });
 
 /**

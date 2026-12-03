@@ -2,7 +2,7 @@ import { cn } from 'cn';
 import { type CSSProperties, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { type ContentOptions, existingPaths, type FoundFile, SEARCH_MODES, type SearchMode } from '@/api/search.ts';
 import { type SearchState, useSearch } from '@/api/useSearch.ts';
-import { useIsPageActive } from '@/components/page-activity.ts';
+import { useIsPageActive, usePageCommands } from '@/components/page-activity.ts';
 import { SEARCH_DELAY_MILLISECONDS } from '@/components/SearchInput.tsx';
 import { useDebouncedValue } from '@/components/useDebouncedValue.ts';
 import { useStoredList } from '@/components/useStoredList.ts';
@@ -29,6 +29,7 @@ import { SearchBar } from './SearchBar.tsx';
 import { SearchStart } from './SearchStart.tsx';
 import { SearchSuggestions } from './SearchSuggestions.tsx';
 import { SplitHandle } from './SplitHandle.tsx';
+import { searchCommands } from './search-commands.ts';
 import { storedSplit } from './split.ts';
 import { useSearchRoots } from './useSearchRoots.ts';
 
@@ -106,7 +107,7 @@ export default function SearchPage() {
     if (!isActive) return;
 
     function focusSearch(event: globalThis.KeyboardEvent) {
-      if (!(event.ctrlKey && event.key.toLowerCase() === 'k')) return;
+      if (!(event.ctrlKey && event.key.toLowerCase() === 'l')) return;
 
       event.preventDefault();
       inputRef.current?.select();
@@ -123,6 +124,8 @@ export default function SearchPage() {
     setSelected(0);
     setHighlighted(undefined);
   }
+
+  usePageCommands(searchCommands(mode, { onFocus: () => inputRef.current?.select(), onModeChange: changeMode }));
 
   function changeMode(next: SearchMode) {
     setMode(next);

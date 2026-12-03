@@ -1,5 +1,5 @@
 import { cn } from 'cn';
-import { ArrowLeft, ArrowRight, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, LocateFixed, X } from 'lucide-react';
 import { Button } from '@/components/ui/button.tsx';
 import { Kbd } from '@/components/ui/kbd.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
@@ -8,7 +8,14 @@ import type { FileTab } from './open-files.ts';
 import { pathOf } from './scripts.ts';
 import type { OpenFilesState } from './useOpenFiles.ts';
 
-export type SourceTabsProps = { files: OpenFilesState; unsavedUrls: ReadonlySet<string> };
+/**
+ * `onReveal` is undefined while the shown file has no row in the file list.
+ */
+export type SourceTabsProps = {
+  files: OpenFilesState;
+  unsavedUrls: ReadonlySet<string>;
+  onReveal: (() => void) | undefined;
+};
 
 const TOOLTIP_GAP = 8;
 
@@ -19,7 +26,7 @@ const HISTORY_BUTTONS = [
   { direction: 'forward', Icon: ArrowRight, keys: 'Alt+→' },
 ] as const;
 
-export function SourceTabs({ files, unsavedUrls }: SourceTabsProps) {
+export function SourceTabs({ files, unsavedUrls, onReveal }: SourceTabsProps) {
   const { t } = useTranslation();
   const actions = { back: files.goBack, forward: files.goForward };
   const hasPlaces = { back: files.back.length > 0, forward: files.forward.length > 0 };
@@ -48,6 +55,23 @@ export function SourceTabs({ files, unsavedUrls }: SourceTabsProps) {
             </TooltipContent>
           </Tooltip>
         ))}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              disabled={onReveal === undefined}
+              aria-label={t('debugger.tabs.reveal')}
+              onClick={onReveal}
+            >
+              <LocateFixed aria-hidden />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={TOOLTIP_GAP}>
+            {t('debugger.tabs.reveal')}
+          </TooltipContent>
+        </Tooltip>
       </div>
       <div role="tablist" aria-label={t('debugger.tabs.label')} className="flex min-w-0 flex-1 overflow-x-auto">
         {files.tabs.map((tab) => (

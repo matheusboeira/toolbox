@@ -1,16 +1,12 @@
-import { Braces, Bug, ClipboardList, type LucideIcon, Network, Search } from 'lucide-react';
+import { Braces, Bug, type LucideIcon, Search } from 'lucide-react';
 
-export const APP_PAGES = ['debugger', 'search', 'clipboard', 'ports', 'json'] as const;
+export const APP_PAGES = ['debugger', 'search', 'json'] as const;
 
-export const PAGE_METAS: Readonly<Record<AppPage, { readonly icon: LucideIcon; readonly isBuilt: boolean }>> = {
-  search: { icon: Search, isBuilt: true },
-  debugger: { icon: Bug, isBuilt: true },
-  clipboard: { icon: ClipboardList, isBuilt: false },
-  ports: { icon: Network, isBuilt: false },
-  json: { icon: Braces, isBuilt: false },
+export const PAGE_ICONS: Readonly<Record<AppPage, LucideIcon>> = {
+  search: Search,
+  debugger: Bug,
+  json: Braces,
 };
-
-export const isUpcomingPage = (page: AppPage): page is UpcomingPage => !PAGE_METAS[page].isBuilt;
 
 const isAppPage = (value: string): value is AppPage => APP_PAGES.some((page) => page === value);
 
@@ -21,4 +17,3 @@ export function pageFromHash(hash: string): AppPage {
 }
 
 export type AppPage = (typeof APP_PAGES)[number];
-export type UpcomingPage = Exclude<AppPage, 'search' | 'debugger'>;

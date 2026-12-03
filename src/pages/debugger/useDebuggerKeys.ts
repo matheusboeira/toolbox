@@ -15,6 +15,9 @@ const STEP_KEYS: Readonly<Record<string, (typeof STEPS)[number]>> = {
 const isCodeSearchKey = (event: KeyboardEvent): boolean =>
   event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'f';
 
+const isQuickOpenKey = (event: KeyboardEvent): boolean =>
+  event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'p';
+
 const isBackKey = (event: KeyboardEvent): boolean => event.altKey && event.key === 'ArrowLeft';
 
 const isForwardKey = (event: KeyboardEvent): boolean => event.altKey && event.key === 'ArrowRight';
@@ -25,6 +28,7 @@ const isCloseTabKey = (event: KeyboardEvent): boolean => event.ctrlKey && event.
 
 export type DebuggerShortcuts = {
   onCodeSearch: () => void;
+  onQuickOpen: () => void;
   onBack: () => void;
   onForward: () => void;
   onCloseTab: () => void;
@@ -42,6 +46,7 @@ export function useDebuggerKeys(step: (kind: (typeof STEPS)[number]) => void, ha
       [isForwardKey, handlers.onForward],
       [isCloseTabKey, handlers.onCloseTab],
       [isCodeSearchKey, handlers.onCodeSearch],
+      [isQuickOpenKey, handlers.onQuickOpen],
       [isActivateBreakpointsKey, handlers.onActivateBreakpoints],
     ];
 

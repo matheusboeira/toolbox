@@ -11,6 +11,7 @@ use crate::open::{OpenerInfo, Openers};
 use crate::preview::{self, Preview};
 use crate::search::{self, ContentQuery, NameQuery, SearchEvent, SearchGeneration, SearchSummary};
 use crate::source_file::{self, LineChange};
+use crate::text_file;
 
 #[tauri::command]
 pub fn default_roots() -> Vec<String> {
@@ -191,6 +192,30 @@ pub async fn write_stored_edits(
     let folder = edits_folder(&app)?;
 
     spawn_blocking(move || edit_store::write(&folder, &origin, text.as_deref()))
+        .await
+        .map_err(|_| "unknown".to_owned())?
+        .map_err(|_| "write-failed".to_owned())
+}
+
+#[tauri::command]
+pub async fn read_text_file(path: String) -> Result<String, String> {
+    let path = checked_path(&path)?;
+
+    spawn_blocking(move || text_file::read(&path))
+        .await
+        .map_err(|_| "unknown".to_owned())?
+        .map_err(|_| "read-failed".to_owned())
+}
+
+/// The path comes from the save dialog, so the file may not exist yet, but its folder must.
+#[tauri::command]
+pub async fn write_text_file(path: String, text: String) -> Result<(), String> {
+    let path = PathBuf::from(path);
+    if !path.is_absolute() || !path.parent().is_some_and(Path::exists) {
+        return Err("path-not-found".to_owned());
+    }
+
+    spawn_blocking(move || text_file::write(&path, &text))
         .await
         .map_err(|_| "unknown".to_owned())?
         .map_err(|_| "write-failed".to_owned())

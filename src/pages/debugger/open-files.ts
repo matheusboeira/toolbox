@@ -84,6 +84,11 @@ export function visit(files: OpenFiles, place: Place): OpenFiles {
 }
 
 /**
+ * Opens a place in a tab of its own, which no later visit replaces; the preview tab stays as it was.
+ */
+export const visitPinned = (files: OpenFiles, place: Place): OpenFiles => visit(pin(files, place.url), place);
+
+/**
  * Opens a place without a history entry, for following the paused line through steps.
  */
 export function follow(files: OpenFiles, place: Place): OpenFiles {
