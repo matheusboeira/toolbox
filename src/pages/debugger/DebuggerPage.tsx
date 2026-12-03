@@ -68,7 +68,7 @@ export default function DebuggerPage() {
                   onChange={layout.sidebar.onChange}
                 />
               </div>
-              <div className="grid min-h-0 [grid-area:sidebar]">
+              <div className="grid min-h-0 grid-cols-1 [grid-area:sidebar]">
                 <SidePanel debug={debug} onOpen={(url, line) => setPicked({ url, line })} />
               </div>
             </>
@@ -84,7 +84,7 @@ export default function DebuggerPage() {
                   onChange={layout.files.onChange}
                 />
               </div>
-              <div className="grid min-h-0 [grid-area:files]">
+              <div className="grid min-h-0 grid-cols-1 [grid-area:files]">
                 <SourceList
                   sources={debug.sources}
                   shownUrl={shownUrl}
@@ -102,7 +102,7 @@ export default function DebuggerPage() {
               </div>
             </>
           )}
-          <div className="grid min-h-0 [grid-area:code]">
+          <div className="grid min-h-0 grid-cols-1 [grid-area:code]">
             <SourceView
               source={debug.sources.get(shownUrl ?? '')}
               pausedLine={frame?.sourceUrl === shownUrl ? frame?.line : undefined}
