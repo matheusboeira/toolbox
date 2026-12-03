@@ -15,7 +15,7 @@ const isAppPage = (value: string): value is AppPage => APP_PAGES.some((page) => 
 export function pageFromHash(hash: string): AppPage {
   const name = hash.replace(/^#/, '');
 
-  return isAppPage(name) ? name : 'search';
+  return isAppPage(name) ? name : 'debugger';
 }
 
 export type AppPage = (typeof APP_PAGES)[number];

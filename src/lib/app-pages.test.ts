@@ -6,8 +6,8 @@ describe('pageFromHash', () => {
     expect(pageFromHash('#ports')).toBe('ports');
   });
 
-  it('opens the search for an empty or unknown hash', () => {
-    expect(pageFromHash('')).toBe('search');
-    expect(pageFromHash('#nowhere')).toBe('search');
+  it('opens the debugger for an empty or unknown hash', () => {
+    expect(pageFromHash('')).toBe('debugger');
+    expect(pageFromHash('#nowhere')).toBe('debugger');
   });
 });
