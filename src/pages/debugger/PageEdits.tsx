@@ -1,7 +1,7 @@
+import { cn } from 'cn';
 import { Pencil, PencilOff, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button.tsx';
-import { Toggle } from '@/components/ui/toggle.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import type { DebuggerState } from './useDebugger.ts';
 
@@ -32,15 +32,20 @@ export function PageEdits({ debug }: PageEditsProps) {
 
   return (
     <>
-      <Toggle
+      <Button
+        type="button"
         variant="outline"
-        pressed={debug.isEditingOn}
-        onPressedChange={changeEditingOn}
+        aria-pressed={debug.isEditingOn}
+        onClick={() => changeEditingOn(!debug.isEditingOn)}
         title={t(debug.isEditingOn ? 'debugger.storedEdits.on' : 'debugger.storedEdits.off')}
       >
         {debug.isEditingOn ? <Pencil aria-hidden /> : <PencilOff aria-hidden />}
         {t('debugger.storedEdits.label')}
-      </Toggle>
+        <span
+          aria-hidden
+          className={cn('size-2 shrink-0 rounded-full', debug.isEditingOn ? 'bg-success' : 'bg-destructive')}
+        />
+      </Button>
       {debug.isReloadPending && (
         <Button type="button" title={t('debugger.lineEdit.reloadPending')} onClick={reload}>
           <RefreshCw aria-hidden />
