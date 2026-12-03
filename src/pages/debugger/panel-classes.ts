@@ -5,7 +5,8 @@ export const PANEL_CARD = 'flex min-h-0 flex-col gap-0 overflow-hidden rounded-x
 
 export const PANEL_TABS = 'w-full shrink-0 justify-start gap-0.5 border-b px-1.5 py-0 group-data-horizontal/tabs:h-10';
 
-export const PANEL_TAB = 'relative h-full flex-none rounded-none px-2.5 group-data-horizontal/tabs:after:bottom-0';
+export const PANEL_TAB =
+  'relative h-full flex-none rounded-none px-2.5 group-data-horizontal/tabs:after:bottom-0 after:bg-primary';
 
 export const PANEL_CONTENT = 'flex min-h-0 flex-1 flex-col gap-2 p-2 text-xs outline-none';
 
