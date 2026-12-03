@@ -7,10 +7,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { PageEdits } from './PageEdits.tsx';
 import { PanelToggles, type PanelTogglesProps } from './PanelToggles.tsx';
+import { ProjectFolderMenu } from './ProjectFolderMenu.tsx';
 import { RunControls } from './RunControls.tsx';
 import { ShortcutsHelp } from './ShortcutsHelp.tsx';
 import { TargetMenu } from './TargetMenu.tsx';
 import type { DebuggerState } from './useDebugger.ts';
+import type { ProjectFolderState } from './useProjectFolder.ts';
 
 export type DebugToolbarProps = {
   browser: Browser;
@@ -18,9 +20,17 @@ export type DebugToolbarProps = {
   debug: DebuggerState;
   onRevealPaused: () => void;
   panels: PanelTogglesProps;
+  projectFolder: ProjectFolderState;
 };
 
-export function DebugToolbar({ browser, onBrowserChange, debug, onRevealPaused, panels }: DebugToolbarProps) {
+export function DebugToolbar({
+  browser,
+  onBrowserChange,
+  debug,
+  onRevealPaused,
+  panels,
+  projectFolder,
+}: DebugToolbarProps) {
   const { t } = useTranslation();
 
   return (
@@ -28,7 +38,12 @@ export function DebugToolbar({ browser, onBrowserChange, debug, onRevealPaused, 
       {debug.status === 'connected' ? (
         <>
           <TargetMenu browser={browser} debug={debug} />
-          {debug.tabId !== undefined && <PageEdits debug={debug} />}
+          {debug.tabId !== undefined && (
+            <>
+              <ProjectFolderMenu projectFolder={projectFolder} />
+              <PageEdits debug={debug} />
+            </>
+          )}
         </>
       ) : (
         <ConnectControls browser={browser} onBrowserChange={onBrowserChange} debug={debug} />
@@ -47,7 +62,11 @@ export function DebugToolbar({ browser, onBrowserChange, debug, onRevealPaused, 
   );
 }
 
-function ConnectControls({ browser, onBrowserChange, debug }: Omit<DebugToolbarProps, 'onRevealPaused' | 'panels'>) {
+function ConnectControls({
+  browser,
+  onBrowserChange,
+  debug,
+}: Pick<DebugToolbarProps, 'browser' | 'onBrowserChange' | 'debug'>) {
   const { t } = useTranslation();
 
   function changeBrowser(value: string) {

@@ -32,5 +32,11 @@ export function useProjectFolder(origin: string | undefined) {
     store({ ...project, isEditable: !project.isEditable });
   }
 
-  return { project, choose, toggleEditable };
+  function forget() {
+    update((current) => current.filter((known) => known.origin !== origin));
+  }
+
+  return { project, choose, toggleEditable, forget };
 }
+
+export type ProjectFolderState = ReturnType<typeof useProjectFolder>;

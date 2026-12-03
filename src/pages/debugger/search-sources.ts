@@ -15,12 +15,15 @@ export const EVERY_FILE: FileScope = { include: '', exclude: '' };
  */
 export type SourceHit = { line: number; text: string; ranges: [number, number][] };
 
-export type SourceHits = { url: string; hits: SourceHit[] };
+/**
+ * `diskPath` is set for a file found in the project folder that the page has not loaded yet.
+ */
+export type SourceHits = { url: string; hits: SourceHit[]; diskPath: string | undefined };
 
 export type SourceSearch = { query: string; files: SourceHits[]; hitCount: number; isTruncated: boolean };
 
 export type HitRow =
-  | { type: 'file'; url: string; count: number; firstLine: number; isOpen: boolean }
+  | { type: 'file'; url: string; count: number; firstLine: number; isOpen: boolean; isOnDisk: boolean }
   | { type: 'hit'; url: string; hit: SourceHit };
 
 function unindented(text: string, ranges: readonly [number, number][]): Pick<SourceHit, 'text' | 'ranges'> {
@@ -101,7 +104,7 @@ export function searchSources(sources: Iterable<Source>, query: string, scope: F
   for (const source of searched) {
     const hits = hitsIn(source, wanted).slice(0, MAX_SOURCE_HITS - hitCount);
 
-    if (hits.length > 0) files.push({ url: source.url, hits });
+    if (hits.length > 0) files.push({ url: source.url, hits, diskPath: undefined });
     hitCount += hits.length;
     if (hitCount >= MAX_SOURCE_HITS) return { query: wanted, files, hitCount, isTruncated: true };
   }
@@ -113,9 +116,17 @@ export function searchSources(sources: Iterable<Source>, query: string, scope: F
  * A collapsed file keeps its header, with the count, and hides its lines.
  */
 export function hitRows(files: readonly SourceHits[], collapsedUrls: ReadonlySet<string>): HitRow[] {
-  return files.flatMap(({ url, hits }) => {
+  return files.flatMap(({ url, hits, diskPath }) => {
     const isOpen = !collapsedUrls.has(url);
-    const header: HitRow = { type: 'file', url, count: hits.length, firstLine: hits[0]?.line ?? 0, isOpen };
+    const firstLine = hits[0]?.line ?? 0;
+    const header: HitRow = {
+      type: 'file',
+      url,
+      count: hits.length,
+      firstLine,
+      isOpen,
+      isOnDisk: diskPath !== undefined,
+    };
 
     return [header, ...(isOpen ? hits.map((hit) => ({ type: 'hit' as const, url, hit })) : [])];
   });

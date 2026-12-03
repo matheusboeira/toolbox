@@ -16,6 +16,7 @@ import { isLineChanged, type LineEdit, type LineRange } from './line-edit.ts';
 import { SourceActions } from './SourceActions.tsx';
 import { type Breakpoint, isBreakpointOn, pathOf, type Source } from './scripts.ts';
 import { type FileEditing, useFileEditing } from './useFileEditing.ts';
+import type { ProjectFolderState } from './useProjectFolder.ts';
 import { columnAt, useValueHover, type ValueSource } from './useValueHover.ts';
 import { ValueHover } from './ValueHover.tsx';
 
@@ -58,7 +59,7 @@ export type LineEditing = {
    */
   isEditingOn: boolean;
   changeEditingOn: (isOn: boolean) => Promise<void>;
-  origin: string | undefined;
+  projectFolder: ProjectFolderState;
 };
 
 /**

@@ -301,6 +301,9 @@
       "includePlaceholder": "ex.: *.tsx, src/components",
       "exclude": "Arquivos a excluir",
       "excludePlaceholder": "ex.: *.test.ts, **/mocks",
+      "onDisk": "A página ainda não carregou este arquivo: o resultado vem da pasta do projeto",
+      "diskFailed": "Não foi possível pesquisar na pasta do projeto",
+      "readFailed": "Não foi possível ler o arquivo da pasta do projeto",
       "scopeChip": {
         "include": "só {globs}",
         "exclude": "sem {globs}",
@@ -354,6 +357,10 @@
     },
     "project": {
       "pick": "Escolher a pasta do projeto",
+      "label": "Pasta do projeto",
+      "pickTitle": "Escolher a pasta onde ficam os arquivos desta página, para pesquisar também os que ela ainda não carregou",
+      "changeAction": "Trocar pasta",
+      "forget": "Esquecer pasta",
       "change": "Trocar a pasta do projeto ({folder})",
       "unlock": "Pasta somente leitura: clique para permitir salvar",
       "lock": "Pasta editável: clique para deixar somente leitura",

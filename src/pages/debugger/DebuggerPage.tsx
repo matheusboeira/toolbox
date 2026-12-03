@@ -1,21 +1,26 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { BROWSERS, type Browser } from '@/api/debugger.ts';
+import type { FoundFile } from '@/api/search.ts';
 import { useDebouncedValue } from '@/components/useDebouncedValue.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { ColumnHandle } from './ColumnHandle.tsx';
 import { FILES_COLUMN, SIDEBAR_COLUMN } from './column-widths.ts';
 import { DebugToolbar } from './DebugToolbar.tsx';
+import { type ProjectPlace, withDiskHits } from './disk-hits.ts';
 import { type Place, unsavedUrls } from './open-files.ts';
 import { SidePanel } from './SidePanel.tsx';
 import { SourceList, type SourceTab } from './SourceList.tsx';
 import { SourceTabs } from './SourceTabs.tsx';
 import { SourceView } from './SourceView.tsx';
-import { EVERY_FILE, type FileScope, type SourceSearch, searchSources } from './search-sources.ts';
+import { EVERY_FILE, type FileScope, type SourceSearch, scopeMatcher, searchSources } from './search-sources.ts';
 import { type DebuggerState, useDebugger } from './useDebugger.ts';
 import { useDebuggerKeys } from './useDebuggerKeys.ts';
+import { useDiskFiles } from './useDiskFiles.ts';
+import { useDiskSearch } from './useDiskSearch.ts';
 import { useOpenFiles } from './useOpenFiles.ts';
 import { usePanelLayout } from './usePanelLayout.ts';
 import { usePanelOpen } from './usePanelOpen.ts';
+import { useProjectFolder } from './useProjectFolder.ts';
 import type { ValueSource } from './useValueHover.ts';
 
 const SEARCH_PAUSE_MILLISECONDS = 200;
@@ -37,7 +42,11 @@ export default function DebuggerPage() {
   const picked = files.current;
   const shownUrl = picked?.url ?? frame?.sourceUrl;
   const valueSource = valueSourceOf(debug, shownUrl);
-  const search = settledSearch(debug.sources, settledQuery, settledScope);
+  const projectFolder = useProjectFolder(debug.tabOrigin);
+  const { project } = projectFolder;
+  const diskFound = useDiskSearch(project?.folder, settledQuery);
+  const search = settledSearch(debug.sources, settledQuery, settledScope, { project, found: diskFound });
+  const diskFiles = useDiskFiles(project?.folder, debug.sources, files.visit);
   const layout = usePanelLayout({ isFilesOpen, isSidebarOpen });
 
   const followFrame = useEffectEvent(files.follow);
@@ -67,6 +76,7 @@ export default function DebuggerPage() {
         debug={debug}
         onRevealPaused={() => revealPaused(debug, files.visit)}
         panels={{ isFilesOpen, onToggleFiles: toggleFiles, isSidebarOpen, onToggleSidebar: toggleSidebar }}
+        projectFolder={projectFolder}
       />
       {debug.status === 'connected' ? (
         <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]" style={layout.style}>
@@ -82,7 +92,7 @@ export default function DebuggerPage() {
                 />
               </div>
               <div className="grid min-h-0 grid-cols-1 [grid-area:sidebar]">
-                <SidePanel debug={debug} onOpen={(url, line) => files.visit({ url, line })} />
+                <SidePanel debug={debug} onOpen={(url, line) => diskFiles.pick({ url, line })} />
               </div>
             </>
           )}
@@ -107,19 +117,19 @@ export default function DebuggerPage() {
                     query,
                     onQueryChange: setQuery,
                     focusKey: searchFocusKey,
-                    onSubmit: () => pickFirstHit(search, files.visit),
+                    onSubmit: () => pickFirstHit(search, diskFiles.pick),
                   }}
                   scope={scope}
                   onScopeChange={setScope}
                   search={search}
-                  onPick={(url, line) => files.visit({ url, line })}
+                  onPick={(url, line) => diskFiles.pick({ url, line })}
                 />
               </div>
             </>
           )}
           <div className="grid min-h-0 grid-cols-1 [grid-area:code]">
             <SourceView
-              source={debug.sources.get(shownUrl ?? '')}
+              source={diskFiles.sourceOf(shownUrl)}
               tabBar={<SourceTabs files={files} unsavedUrls={unsavedUrls(debug.lineEdits)} />}
               pausedLine={frame?.sourceUrl === shownUrl ? frame?.line : undefined}
               revealLine={picked?.url === shownUrl ? picked?.line : undefined}
@@ -148,7 +158,7 @@ export default function DebuggerPage() {
                 isReloadPending: debug.isReloadPending,
                 isEditingOn: debug.isEditingOn,
                 changeEditingOn: debug.changeEditingOn,
-                origin: debug.tabOrigin,
+                projectFolder,
               }}
             />
           </div>
@@ -163,8 +173,18 @@ export default function DebuggerPage() {
 /**
  * Undefined while there is no query, so nothing counts zero results before a search has run.
  */
-function settledSearch(sources: DebuggerState['sources'], query: string, scope: FileScope): SourceSearch | undefined {
-  return query.trim() === '' ? undefined : searchSources(sources.values(), query, scope);
+function settledSearch(
+  sources: DebuggerState['sources'],
+  query: string,
+  scope: FileScope,
+  disk: { project: ProjectPlace | undefined; found: readonly FoundFile[] },
+): SourceSearch | undefined {
+  if (query.trim() === '') return undefined;
+
+  const search = searchSources(sources.values(), query, scope);
+  if (disk.project === undefined) return search;
+
+  return withDiskHits(search, disk.found, disk.project, { sources: sources.values(), isInScope: scopeMatcher(scope) });
 }
 
 function pickFirstHit(search: SourceSearch | undefined, pick: (place: Place) => void) {

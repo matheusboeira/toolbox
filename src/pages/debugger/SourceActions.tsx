@@ -8,7 +8,6 @@ import { editedLineCount, unsavedChanges } from './line-edit.ts';
 import { folderName, projectPath } from './project-folder.ts';
 import type { LineEditing } from './SourceView.tsx';
 import type { Source } from './scripts.ts';
-import { useProjectFolder } from './useProjectFolder.ts';
 
 /**
  * Saving into the project folder works but stays hidden until it has been tried on real projects;
@@ -80,7 +79,7 @@ export function SourceActions({ source, lineEditing }: SourceActionsProps) {
 
 function SaveToProject({ source, lineEditing }: Pick<SourceActionsProps, 'source' | 'lineEditing'>) {
   const { t, errorText } = useTranslation();
-  const { project, choose, toggleEditable } = useProjectFolder(lineEditing.origin);
+  const { project, choose, toggleEditable } = lineEditing.projectFolder;
   const changes = unsavedChanges(lineEditing.lineEdits.values(), source);
   const relative = projectPath(source.url);
   const isEditable = project?.isEditable === true;

@@ -1,5 +1,5 @@
 import { cn } from 'cn';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, HardDrive } from 'lucide-react';
 import { useState } from 'react';
 import { VList } from 'virtua';
 import { useTranslation } from '@/i18n/useTranslation.ts';
@@ -96,6 +96,15 @@ function FileHeader({ row, isFirst, onToggle, onPick }: FileHeaderProps) {
           <span className="shrink-0 font-semibold">{path.slice(cut)}</span>
           <span className="truncate text-muted-foreground">{path.slice(0, cut)}</span>
         </button>
+        {row.isOnDisk && (
+          <HardDrive
+            role="img"
+            aria-label={t('debugger.codeSearch.onDisk')}
+            className="size-3.5 shrink-0 text-muted-foreground"
+          >
+            <title>{t('debugger.codeSearch.onDisk')}</title>
+          </HardDrive>
+        )}
         <span className="shrink-0 rounded-full bg-muted px-1.5 text-muted-foreground text-xs tabular-nums">
           {row.count}
         </span>
