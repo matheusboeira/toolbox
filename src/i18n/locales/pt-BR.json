@@ -231,6 +231,11 @@
     "files": {
       "label": "Arquivos",
       "filter": "Filtrar pelo nome…",
+      "tabTitle": {
+        "zero": "Arquivos: nenhum carregado (Ctrl+F filtra pelo nome)",
+        "one": "Arquivos: {count} carregado (Ctrl+F filtra pelo nome)",
+        "other": "Arquivos: {count} carregados (Ctrl+F filtra pelo nome)"
+      },
       "hide": "Esconder os arquivos",
       "show": "Mostrar os arquivos",
       "internal": {
@@ -249,6 +254,11 @@
       "tabTitle": "Pesquisar no código de todos os arquivos (Ctrl+Shift+F)",
       "hint": "Pesquise um texto em todos os arquivos carregados. Enter abre o primeiro resultado.",
       "tab": "Pesquisar",
+      "scope": "Escolher os arquivos da pesquisa",
+      "include": "Arquivos a incluir",
+      "includePlaceholder": "ex.: *.tsx, src/components",
+      "exclude": "Arquivos a excluir",
+      "excludePlaceholder": "ex.: *.test.ts, **/mocks",
       "summary": {
         "zero": "Nenhum resultado",
         "one": "{count} resultado em {files} arquivo",

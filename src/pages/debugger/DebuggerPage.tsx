@@ -10,7 +10,7 @@ import { SidePanel } from './SidePanel.tsx';
 import { SourceList, type SourceTab } from './SourceList.tsx';
 import { SourceTabs } from './SourceTabs.tsx';
 import { SourceView } from './SourceView.tsx';
-import { type SourceSearch, searchSources } from './search-sources.ts';
+import { EVERY_FILE, type FileScope, type SourceSearch, searchSources } from './search-sources.ts';
 import { type DebuggerState, useDebugger } from './useDebugger.ts';
 import { useDebuggerKeys } from './useDebuggerKeys.ts';
 import { useOpenFiles } from './useOpenFiles.ts';
@@ -24,18 +24,20 @@ export default function DebuggerPage() {
   const { t } = useTranslation();
   const [browser, setBrowser] = useState<Browser>(BROWSERS[0]);
   const [query, setQuery] = useState('');
+  const [scope, setScope] = useState<FileScope>(EVERY_FILE);
   const [searchFocusKey, setSearchFocusKey] = useState(-1);
   const [sourceTab, setSourceTab] = useState<SourceTab>('files');
   const [isFilesOpen, toggleFiles, showFiles] = usePanelOpen('toolbox.debugger.isFilesOpen');
   const [isSidebarOpen, toggleSidebar] = usePanelOpen('toolbox.debugger.isSidebarOpen');
   const settledQuery = useDebouncedValue(query, SEARCH_PAUSE_MILLISECONDS);
+  const settledScope = useDebouncedValue(scope, SEARCH_PAUSE_MILLISECONDS);
   const debug = useDebugger();
   const { frame } = debug;
   const files = useOpenFiles(debug.sources);
   const picked = files.current;
   const shownUrl = picked?.url ?? frame?.sourceUrl;
   const valueSource = valueSourceOf(debug, shownUrl);
-  const search = settledSearch(debug.sources, settledQuery);
+  const search = settledSearch(debug.sources, settledQuery, settledScope);
   const layout = usePanelLayout({ isFilesOpen, isSidebarOpen });
 
   const followFrame = useEffectEvent(files.follow);
@@ -107,6 +109,8 @@ export default function DebuggerPage() {
                     focusKey: searchFocusKey,
                     onSubmit: () => pickFirstHit(search, files.visit),
                   }}
+                  scope={scope}
+                  onScopeChange={setScope}
                   search={search}
                   onPick={(url, line) => files.visit({ url, line })}
                 />
@@ -158,8 +162,8 @@ export default function DebuggerPage() {
 /**
  * Undefined while there is no query, so nothing counts zero results before a search has run.
  */
-function settledSearch(sources: DebuggerState['sources'], query: string): SourceSearch | undefined {
-  return query.trim() === '' ? undefined : searchSources(sources.values(), query);
+function settledSearch(sources: DebuggerState['sources'], query: string, scope: FileScope): SourceSearch | undefined {
+  return query.trim() === '' ? undefined : searchSources(sources.values(), query, scope);
 }
 
 function pickFirstHit(search: SourceSearch | undefined, pick: (place: Place) => void) {

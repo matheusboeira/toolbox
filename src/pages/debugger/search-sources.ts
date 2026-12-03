@@ -1,7 +1,14 @@
 import { findInLines, rangesByLine } from '../search/find-in-lines.ts';
-import { isLibrarySource, type Source } from './scripts.ts';
+import { isLibrarySource, pathOf, type Source } from './scripts.ts';
 
 export const MAX_SOURCE_HITS = 150;
+
+/**
+ * Comma-separated globs, as VS Code takes them: `*.css, src/components`. Empty includes every file.
+ */
+export type FileScope = { include: string; exclude: string };
+
+export const EVERY_FILE: FileScope = { include: '', exclude: '' };
 
 /**
  * `line` counts from 0; `text` is the line without its indentation, and `ranges` are offsets in that text.
@@ -29,15 +36,66 @@ function hitsIn(source: Source, query: string): SourceHit[] {
   return [...byLine].map(([line, ranges]) => ({ line, ...unindented(source.lines[line] ?? '', ranges) }));
 }
 
-export function searchSources(sources: Iterable<Source>, query: string): SourceSearch {
+const WILDCARD_PATTERNS: Readonly<Record<string, string>> = {
+  '**/': '(.*/)?',
+  '**': '.*',
+  '*': '[^/]*',
+  '?': '[^/]',
+};
+
+function globPattern(glob: string): string {
+  const escaped = glob.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+
+  return escaped.replace(/\*\*\/?|\*|\?/g, (wildcard) => WILDCARD_PATTERNS[wildcard] ?? wildcard);
+}
+
+/**
+ * A glob without `/` matches any folder or file name in the path; one with `/` matches from the root, and a folder
+ * matches everything inside it.
+ */
+function globMatcher(glob: string): (path: string) => boolean {
+  const pattern = globPattern(glob.replace(/^\.?\/+|\/+$/g, ''));
+
+  if (!glob.includes('/')) {
+    const name = new RegExp(`^${pattern}$`, 'i');
+    return (path) => path.split('/').some((part) => name.test(part));
+  }
+  const full = new RegExp(`^${pattern}(/.*)?$`, 'i');
+
+  return (path) => full.test(path);
+}
+
+function globsOf(list: string): ((path: string) => boolean)[] {
+  return list
+    .split(',')
+    .map((glob) => glob.trim())
+    .filter((glob) => glob !== '')
+    .map(globMatcher);
+}
+
+export function scopeMatcher({ include, exclude }: FileScope): (url: string) => boolean {
+  const included = globsOf(include);
+  const excluded = globsOf(exclude);
+
+  return (url) => {
+    const path = pathOf(url).replace(/^\/+/, '');
+
+    return (
+      (included.length === 0 || included.some((matches) => matches(path))) && !excluded.some((matches) => matches(path))
+    );
+  };
+}
+
+export function searchSources(sources: Iterable<Source>, query: string, scope: FileScope = EVERY_FILE): SourceSearch {
   const wanted = query.trim();
   const files: SourceHits[] = [];
   let hitCount = 0;
 
   if (wanted === '') return { query: wanted, files, hitCount, isTruncated: false };
 
+  const isInScope = scopeMatcher(scope);
   const searched = [...sources]
-    .filter((source) => !isLibrarySource(source.url))
+    .filter((source) => !isLibrarySource(source.url) && isInScope(source.url))
     .sort((left, right) => left.url.localeCompare(right.url));
 
   for (const source of searched) {

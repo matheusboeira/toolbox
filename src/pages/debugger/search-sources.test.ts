@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Source } from './scripts.ts';
-import { hitRows, MAX_SOURCE_HITS, searchSources } from './search-sources.ts';
+import { hitRows, MAX_SOURCE_HITS, scopeMatcher, searchSources } from './search-sources.ts';
 
 const source = (url: string, lines: string[]): Source => ({ url, scriptId: url, sourceIndex: 0, lines });
 
@@ -66,5 +66,43 @@ describe('hitRows', () => {
 
     expect(rows.map((row) => row.type)).toEqual(['file', 'hit', 'file']);
     expect(rows[2]).toMatchObject({ type: 'file', url: LOGIN.url, count: 2, isOpen: false });
+  });
+});
+
+describe('scopeMatcher', () => {
+  const url = (path: string) => `http://localhost:9090/${path}`;
+  const matches = (include: string, exclude: string, path: string) => scopeMatcher({ include, exclude })(url(path));
+
+  it('takes every file when both lists are empty', () => {
+    expect(matches('', '', 'src/App.tsx')).toBe(true);
+  });
+
+  it('matches a name glob in any folder', () => {
+    expect(matches('*.css, *.html', '', 'src/styles/index.css')).toBe(true);
+    expect(matches('*.css, *.html', '', 'src/App.tsx')).toBe(false);
+  });
+
+  it('matches a folder name anywhere and a path from the root with everything inside', () => {
+    expect(matches('components', '', 'src/components/Form/Form.tsx')).toBe(true);
+    expect(matches('src/components', '', 'src/components/Form/Form.tsx')).toBe(true);
+    expect(matches('components/Form', '', 'src/components/Form/Form.tsx')).toBe(false);
+    expect(matches('**/Form/*.tsx', '', 'src/components/Form/Form.tsx')).toBe(true);
+  });
+
+  it('drops excluded files even when included', () => {
+    expect(matches('*.tsx', '*.test.tsx', 'src/App.test.tsx')).toBe(false);
+    expect(matches('*.tsx', '*.test.tsx', 'src/App.tsx')).toBe(true);
+  });
+
+  it('ignores case and a leading ./', () => {
+    expect(matches('./SRC/app.TSX', '', 'src/App.tsx')).toBe(true);
+  });
+});
+
+describe('searchSources with a scope', () => {
+  it('searches only the files in scope', () => {
+    const search = searchSources([LOGIN, AUTH], 'setToken', { include: '*.ts', exclude: '' });
+
+    expect(search.files.map((file) => file.url)).toEqual([AUTH.url]);
   });
 });
