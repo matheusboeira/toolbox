@@ -1,4 +1,4 @@
-import { ChevronDown, Copy } from 'lucide-react';
+import { ChevronDown, Copy, FlaskConical } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button.tsx';
@@ -100,12 +100,12 @@ export function CopyMenu({ network, request }: CopyMenuProps) {
   );
 }
 
-export type CopyContextMenuProps = CopyMenuProps & { children: ReactNode };
+export type CopyContextMenuProps = CopyMenuProps & { onMock: () => void; children: ReactNode };
 
 /**
- * The same choices as the detail's copy menu, on a right click over the row.
+ * The same choices as the detail's copy menu, on a right click over the row, under a way to mock the response.
  */
-export function CopyContextMenu({ network, request, children }: CopyContextMenuProps) {
+export function CopyContextMenu({ network, request, onMock, children }: CopyContextMenuProps) {
   const { t } = useTranslation();
   const copy = (choice: CopyChoice) => copyLoaded(choiceText(network, request, choice));
 
@@ -113,6 +113,11 @@ export function CopyContextMenu({ network, request, children }: CopyContextMenuP
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent className="w-max">
+        <ContextMenuItem onSelect={onMock}>
+          <FlaskConical aria-hidden />
+          {t('debugger.network.mock')}
+        </ContextMenuItem>
+        <ContextMenuSeparator />
         {COPY_FORMATS.map((format) => (
           <ContextMenuItem key={format} onSelect={() => copy(format)}>
             {t(`debugger.network.copyFormats.${format}`)}

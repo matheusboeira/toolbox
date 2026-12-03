@@ -428,7 +428,8 @@
     "panel": {
       "debug": "Depuração",
       "network": "Rede",
-      "logs": "Logs"
+      "logs": "Logs",
+      "mocks": "Simulações"
     },
     "console": {
       "filter": "Filtrar logs…",
@@ -503,7 +504,9 @@
       "invalidJson": "O corpo não é um JSON válido.",
       "send": "Enviar",
       "cancel": "Cancelar",
-      "bodyCut": "Mostrando só as primeiras {count} linhas: copie para ver tudo."
+      "bodyCut": "Mostrando só as primeiras {count} linhas: copie para ver tudo.",
+      "mock": "Simular resposta",
+      "mocked": "simulada"
     },
     "tabs": {
       "label": "Arquivos abertos",
@@ -539,6 +542,62 @@
       "edge": "Conectar ao aberto: no seu Edge, abra edge://inspect/#remote-debugging uma vez e permita o debug remoto.",
       "chrome": "Conectar ao aberto: no seu Chrome 144 ou mais novo, abra chrome://inspect/#remote-debugging uma vez e permita o debug remoto.",
       "allow": "Nesse modo, a cada conexão o navegador pergunta se você permite: aceite lá."
+    },
+    "mocks": {
+      "filter": "Filtrar regras…",
+      "new": "Nova regra",
+      "global": "Valem em todas as páginas conectadas. Uma chamada que contém o trecho recebe a resposta da regra.",
+      "empty": "Nenhuma regra ainda. Crie uma aqui ou clique com o botão direito numa chamada da aba Rede.",
+      "noMatch": "Nenhuma regra com esse filtro.",
+      "turnOn": "Ligar regra",
+      "turnOff": "Desligar regra",
+      "anyMethod": "Qualquer",
+      "hits": {
+        "zero": "ainda não respondeu",
+        "one": "1 resposta",
+        "other": "{count} respostas"
+      },
+      "off": "desligada",
+      "delay": "{milliseconds} ms de atraso",
+      "bodySize": "corpo de {size}",
+      "emptyBody": "corpo vazio",
+      "onSummary": "{on} de {total} ligadas",
+      "hitsSummary": {
+        "zero": "nenhuma resposta trocada",
+        "one": "1 resposta trocada",
+        "other": "{count} respostas trocadas"
+      },
+      "mocking": "Simular",
+      "mockingTitle": "Ligar ou pausar todas as regras",
+      "onCount": {
+        "one": "1 regra ligada",
+        "other": "{count} regras ligadas"
+      },
+      "back": "Voltar à lista",
+      "untitled": "Nova regra",
+      "method": "Método",
+      "urlPart": "Trecho da URL",
+      "urlPartPlaceholder": "/api/auth/sign-in",
+      "urlPartHint": "Qualquer chamada cuja URL contém esse texto, em qualquer site.",
+      "matches": "Chamadas recentes que ela pega",
+      "noMatches": "Nenhuma chamada desta aba contém o trecho ainda.",
+      "status": "Status",
+      "invalidStatus": "Use um status entre 100 e 599.",
+      "delayLabel": "Atraso (ms)",
+      "headers": "Cabeçalhos",
+      "addHeader": "Adicionar cabeçalho",
+      "headerName": "Nome do cabeçalho",
+      "headerValue": "Valor do cabeçalho",
+      "removeHeader": "Remover cabeçalho",
+      "body": "Corpo",
+      "useRealResponse": "Usar a última resposta real",
+      "noRealResponse": "Nenhuma chamada desta aba com esse trecho tem uma resposta para copiar.",
+      "save": "Salvar regra",
+      "cancel": "Cancelar",
+      "remove": "Excluir regra",
+      "confirmRemove": "Confirmar exclusão",
+      "keep": "Manter a regra",
+      "saved": "Regra salva. Ela vale a partir da próxima chamada que contém o trecho."
     }
   },
   "errors": {

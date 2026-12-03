@@ -1,0 +1,142 @@
+import { cn } from 'cn';
+import { Globe, Plus } from 'lucide-react';
+import { useId, useState } from 'react';
+import { SearchInput } from '@/components/SearchInput.tsx';
+import { Button } from '@/components/ui/button.tsx';
+import { Switch } from '@/components/ui/switch.tsx';
+import { useTranslation } from '@/i18n/useTranslation.ts';
+import { formatBytes } from '@/lib/format.ts';
+import { MockEditor } from './MockEditor.tsx';
+import { isValidStatus, type MockRule, methodLabel, newMockRule } from './mock-rules.ts';
+import { PANEL_FIELD, PANEL_FOOTER } from './panel-classes.ts';
+import type { MocksState } from './useMocks.ts';
+import type { NetworkState } from './useNetwork.ts';
+
+const FIRST_ERROR_STATUS = 400;
+
+export type MocksPanelProps = { mocks: MocksState; network: NetworkState };
+
+export function MocksPanel({ mocks, network }: MocksPanelProps) {
+  const { t } = useTranslation();
+  const [filter, setFilter] = useState('');
+  const mockingId = useId();
+
+  if (mocks.editing !== undefined) {
+    return <MockEditor key={mocks.editing.id} rule={mocks.editing} mocks={mocks} network={network} />;
+  }
+
+  const shown = mocks.rules.filter((rule) => rule.urlPart.toLowerCase().includes(filter.toLowerCase()));
+  const onCount = mocks.rules.filter((rule) => rule.isOn).length;
+  const hitCount = Object.values(mocks.hits).reduce((sum, count) => sum + count, 0);
+
+  return (
+    <>
+      <div className="flex gap-2">
+        <SearchInput
+          value={filter}
+          onValueChange={setFilter}
+          placeholder={t('debugger.mocks.filter')}
+          aria-label={t('debugger.mocks.filter')}
+          className={PANEL_FIELD}
+        />
+        <Button type="button" size="sm" onClick={() => mocks.edit(newMockRule(crypto.randomUUID()))}>
+          <Plus aria-hidden />
+          {t('debugger.mocks.new')}
+        </Button>
+      </div>
+      <p className="flex items-start gap-2 rounded-lg bg-edited/10 p-2 leading-relaxed">
+        <Globe aria-hidden className="mt-0.5 size-3.5 shrink-0 text-edited" />
+        {t('debugger.mocks.global')}
+      </p>
+      <RuleList mocks={mocks} rules={shown} hasAny={mocks.rules.length > 0} />
+      <footer className={PANEL_FOOTER}>
+        <span className="truncate tabular-nums">
+          {t('debugger.mocks.onSummary', { on: onCount, total: mocks.rules.length })} ·{' '}
+          {t('debugger.mocks.hitsSummary', { count: hitCount })}
+        </span>
+        <label
+          htmlFor={mockingId}
+          className="ml-auto flex shrink-0 items-center gap-1.5"
+          title={t('debugger.mocks.mockingTitle')}
+        >
+          <Switch id={mockingId} size="sm" checked={mocks.isMocking} onCheckedChange={mocks.changeMocking} />
+          {t('debugger.mocks.mocking')}
+        </label>
+      </footer>
+    </>
+  );
+}
+
+type RuleListProps = { mocks: MocksState; rules: readonly MockRule[]; hasAny: boolean };
+
+function RuleList({ mocks, rules, hasAny }: RuleListProps) {
+  const { t } = useTranslation();
+
+  if (rules.length === 0) {
+    return (
+      <p className="flex-1 p-2 text-muted-foreground">
+        {t(hasAny ? 'debugger.mocks.noMatch' : 'debugger.mocks.empty')}
+      </p>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-px overflow-auto">
+      {rules.map((rule) => (
+        <RuleRow key={rule.id} rule={rule} mocks={mocks} />
+      ))}
+    </div>
+  );
+}
+
+type RuleRowProps = { rule: MockRule; mocks: MocksState };
+
+function RuleRow({ rule, mocks }: RuleRowProps) {
+  const { t } = useTranslation();
+  const isError = !isValidStatus(rule.status) || rule.status >= FIRST_ERROR_STATUS;
+  const switchLabel = t(rule.isOn ? 'debugger.mocks.turnOff' : 'debugger.mocks.turnOn');
+
+  return (
+    <div className="grid grid-cols-[auto_2.75rem_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-1.5 hover:bg-accent">
+      <Switch
+        size="sm"
+        checked={rule.isOn}
+        onCheckedChange={(isOn) => mocks.switchRule(rule.id, isOn)}
+        aria-label={switchLabel}
+        title={switchLabel}
+      />
+      <button
+        type="button"
+        title={rule.urlPart}
+        onClick={() => mocks.edit(rule)}
+        className={cn('col-span-3 grid grid-cols-subgrid text-left', !rule.isOn && 'opacity-55')}
+      >
+        <span className="font-mono text-muted-foreground">{methodLabel(rule, t('debugger.mocks.anyMethod'))}</span>
+        <span className="truncate font-medium font-mono">{rule.urlPart || t('debugger.mocks.untitled')}</span>
+        <span className={cn('font-mono tabular-nums', isError && 'text-destructive')}>{rule.status}</span>
+      </button>
+      <span className="col-span-3 col-start-2 flex gap-2.5 text-muted-foreground tabular-nums">
+        <RuleHits rule={rule} count={mocks.hits[rule.id] ?? 0} />
+        <RuleDetail rule={rule} />
+      </span>
+    </div>
+  );
+}
+
+function RuleHits({ rule, count }: { rule: MockRule; count: number }) {
+  const { t } = useTranslation();
+
+  if (!rule.isOn) return <span>{t('debugger.mocks.off')}</span>;
+  return <span className={cn(count > 0 && 'text-edited')}>{t('debugger.mocks.hits', { count })}</span>;
+}
+
+function RuleDetail({ rule }: { rule: MockRule }) {
+  const { t } = useTranslation();
+  const size = formatBytes(new TextEncoder().encode(rule.body).length);
+  const detail =
+    rule.delayMilliseconds > 0
+      ? t('debugger.mocks.delay', { milliseconds: rule.delayMilliseconds })
+      : t(rule.body === '' ? 'debugger.mocks.emptyBody' : 'debugger.mocks.bodySize', { size });
+
+  return <span className="truncate">{detail}</span>;
+}

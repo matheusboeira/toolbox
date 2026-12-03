@@ -23,9 +23,14 @@ import type { NetworkState } from './useNetwork.ts';
 
 const END_SLACK_PIXELS = 24;
 
-export type NetworkPanelProps = { network: NetworkState; isPaused: boolean };
+export type NetworkPanelProps = {
+  network: NetworkState;
+  mockedIds: ReadonlySet<string>;
+  isPaused: boolean;
+  onMock: (request: NetworkRequest) => void;
+};
 
-export function NetworkPanel({ network, isPaused }: NetworkPanelProps) {
+export function NetworkPanel({ network, mockedIds, isPaused, onMock }: NetworkPanelProps) {
   const { t } = useTranslation();
   const [filter, setFilter] = useState('');
   const [isEveryTypeShown, setIsEveryTypeShown] = useState(false);
@@ -70,7 +75,12 @@ export function NetworkPanel({ network, isPaused }: NetworkPanelProps) {
           </DropdownMenuRadioGroup>
         </FilterMenu>
       </div>
-      <RequestList network={network} requests={shown} hasAny={network.requests.size > 0} onOpen={setOpenId} />
+      <RequestList
+        network={network}
+        requests={shown}
+        hasAny={network.requests.size > 0}
+        rowActions={{ mockedIds, onOpen: setOpenId, onMock }}
+      />
       <footer className={PANEL_FOOTER}>
         <span className="truncate tabular-nums">
           {t('debugger.network.summary', {
@@ -99,17 +109,23 @@ export function NetworkPanel({ network, isPaused }: NetworkPanelProps) {
   );
 }
 
+type RowActions = {
+  mockedIds: ReadonlySet<string>;
+  onOpen: (requestId: string) => void;
+  onMock: (request: NetworkRequest) => void;
+};
+
 type RequestListProps = {
   network: NetworkState;
   requests: readonly NetworkRequest[];
   hasAny: boolean;
-  onOpen: (requestId: string) => void;
+  rowActions: RowActions;
 };
 
 /**
  * Follows new requests at the end until the user scrolls up to read.
  */
-function RequestList({ network, requests, hasAny, onOpen }: RequestListProps) {
+function RequestList({ network, requests, hasAny, rowActions }: RequestListProps) {
   const { t } = useTranslation();
   const listRef = useRef<VListHandle>(null);
   const isAtEnd = useRef(true);
@@ -134,7 +150,7 @@ function RequestList({ network, requests, hasAny, onOpen }: RequestListProps) {
   return (
     <VList ref={listRef} className="min-h-0 flex-1" onScroll={followEnd}>
       {requests.map((request) => (
-        <RequestRow key={request.requestId} network={network} request={request} onOpen={onOpen} />
+        <RequestRow key={request.requestId} network={network} request={request} actions={rowActions} />
       ))}
     </VList>
   );
@@ -147,19 +163,19 @@ function neighborsOf(shown: readonly NetworkRequest[], requestId: string): Neigh
   return { previousId: shown[index - 1]?.requestId, nextId: shown[index + 1]?.requestId };
 }
 
-type RequestRowProps = { network: NetworkState; request: NetworkRequest; onOpen: (requestId: string) => void };
+type RequestRowProps = { network: NetworkState; request: NetworkRequest; actions: RowActions };
 
-function RequestRow({ network, request, onOpen }: RequestRowProps) {
+function RequestRow({ network, request, actions }: RequestRowProps) {
   const { t } = useTranslation();
   const isError = isFailed(request);
   const milliseconds = durationMilliseconds(request);
 
   return (
-    <CopyContextMenu network={network} request={request}>
+    <CopyContextMenu network={network} request={request} onMock={() => actions.onMock(request)}>
       <button
         type="button"
         title={request.url}
-        onClick={() => onOpen(request.requestId)}
+        onClick={() => actions.onOpen(request.requestId)}
         className="grid w-full grid-cols-[2.75rem_minmax(0,1fr)_auto] gap-x-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
       >
         <span className="pt-px font-mono text-xs text-muted-foreground">{request.method}</span>
@@ -167,6 +183,9 @@ function RequestRow({ network, request, onOpen }: RequestRowProps) {
           {requestName(request.url)}
           {network.replayedIds.has(request.requestId) && (
             <span className="ml-1.5 font-normal text-xs text-primary-ink">{t('debugger.network.replayed')}</span>
+          )}
+          {actions.mockedIds.has(request.requestId) && (
+            <span className="ml-1.5 font-normal text-xs text-edited">{t('debugger.network.mocked')}</span>
           )}
         </span>
         <span className={cn('font-mono tabular-nums', isError && 'text-destructive')}>

@@ -1,13 +1,15 @@
 import { cn } from 'cn';
 import { type CSSProperties, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { type ContentOptions, existingPaths, type FoundFile, type SearchMode } from '@/api/search.ts';
+import { type ContentOptions, existingPaths, type FoundFile, SEARCH_MODES, type SearchMode } from '@/api/search.ts';
 import { type SearchState, useSearch } from '@/api/useSearch.ts';
 import { SEARCH_DELAY_MILLISECONDS } from '@/components/SearchInput.tsx';
 import { useDebouncedValue } from '@/components/useDebouncedValue.ts';
 import { useStoredList } from '@/components/useStoredList.ts';
+import { useStoredValue } from '@/components/useStoredValue.ts';
 import { readStored, writeStored } from '@/lib/browser-storage.ts';
 import { EVERY_FILE, type FileScope, filterOf } from '@/lib/file-scope.ts';
 import { folderOf } from '@/lib/format.ts';
+import { hasShapeOf, isOneOf, isString } from '@/lib/stored-value.ts';
 import { FilePreview } from './FilePreview.tsx';
 import { type FavoriteFile, favoriteAsFound, isFavoriteFile, matchingFavorites, toggleFavorite } from './favorites.ts';
 import { goToFile } from './go-to-file.ts';
@@ -53,10 +55,10 @@ const shownRoots = (searched: string[], viewed: FavoriteFile | undefined): strin
   viewed === undefined ? searched : [folderOf(viewed.path)];
 
 export default function SearchPage() {
-  const [text, setText] = useState('');
-  const [mode, setMode] = useState<SearchMode>('content');
-  const [options, setOptions] = useState(NO_OPTIONS);
-  const [scope, setScope] = useState<FileScope>(EVERY_FILE);
+  const [text, setText] = useStoredValue('toolbox.search.text', '', isString);
+  const [mode, setMode] = useStoredValue<SearchMode>('toolbox.search.mode', 'content', isOneOf(SEARCH_MODES));
+  const [options, setOptions] = useStoredValue('toolbox.search.options', NO_OPTIONS, hasShapeOf(NO_OPTIONS));
+  const [scope, setScope] = useStoredValue<FileScope>('toolbox.search.scope', EVERY_FILE, hasShapeOf(EVERY_FILE));
   const [viewed, setViewed] = useState<FavoriteFile>();
   const [split, setSplit] = useState(() => storedSplit(readStored(SPLIT_KEY)));
   const [selected, setSelected] = useState(0);

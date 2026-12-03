@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import { toast } from 'sonner';
+import { useStoredValue } from '@/components/useStoredValue.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { definitionOf, type Word } from './definitions.ts';
 import {
@@ -7,6 +7,7 @@ import {
   follow,
   goBack,
   goForward,
+  isOpenFiles,
   NO_OPEN_FILES,
   type OpenFiles,
   type Place,
@@ -17,7 +18,7 @@ import type { Source } from './scripts.ts';
 
 export function useOpenFiles(sources: ReadonlyMap<string, Source>) {
   const { t } = useTranslation();
-  const [files, setFiles] = useState<OpenFiles>(NO_OPEN_FILES);
+  const [files, setFiles] = useStoredValue<OpenFiles>('toolbox.debugger.openFiles', NO_OPEN_FILES, isOpenFiles);
 
   function goToDefinition(url: string, line: number, word: Word) {
     const definition = definitionOf(sources, url, line, word);

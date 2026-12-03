@@ -1,3 +1,4 @@
+import { hasShapeOf, isListOf } from '@/lib/stored-value.ts';
 import { hasChanges, type LineEdit } from './line-edit.ts';
 
 export type Place = { url: string; line: number | undefined };
@@ -19,6 +20,28 @@ export type OpenFiles = {
 };
 
 const MAX_HISTORY = 50;
+
+const hasUrl = hasShapeOf({ url: '' });
+
+const isPlace = (value: unknown): value is Place =>
+  hasUrl(value) && ['number', 'undefined'].includes(typeof Reflect.get(value, 'line'));
+
+const isPlaceList = isListOf(isPlace);
+
+const isTabList = isListOf(hasShapeOf<FileTab>({ url: '', isPinned: false }));
+
+export function isOpenFiles(value: unknown): value is OpenFiles {
+  if (!hasShapeOf({ reveals: 0 })(value)) return false;
+
+  const current: unknown = Reflect.get(value, 'current');
+
+  return (
+    isTabList(Reflect.get(value, 'tabs')) &&
+    isPlaceList(Reflect.get(value, 'back')) &&
+    isPlaceList(Reflect.get(value, 'forward')) &&
+    (current === undefined || isPlace(current))
+  );
+}
 
 export const NO_OPEN_FILES: OpenFiles = { tabs: [], current: undefined, back: [], forward: [], reveals: 0 };
 

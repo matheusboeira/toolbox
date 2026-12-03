@@ -25,6 +25,7 @@ import { externalMapUrl } from './script-overrides.ts';
 import { type LoadedScript, mappingsOf, pathOf, type Source } from './scripts.ts';
 import { mapWithMappings, servedScript } from './served-script.ts';
 import { type BuiltScript, builtScriptOf, parsedStoredEdits, storedEdits } from './stored-edits.ts';
+import type { SetFetchPatterns } from './useFetchPatterns.ts';
 import { useScriptOverrides } from './useScriptOverrides.ts';
 
 const EDITING_KEY = 'toolbox.debugger.isEditingOn';
@@ -34,6 +35,7 @@ export type LineEditsContext = {
   fetchInPage: (url: string) => Promise<string>;
   scripts: RefObject<Map<string, LoadedScript>>;
   setSources: Dispatch<SetStateAction<ReadonlyMap<string, Source>>>;
+  setFetchPatterns: SetFetchPatterns;
 };
 
 const servedUrls = (scriptUrl: string, { mapUrl }: BuiltScript): string[] =>
@@ -47,7 +49,7 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
   const [isEditingOn, setIsEditingOn] = useState(readStored(EDITING_KEY) !== 'false');
   const lineEditsRef = useRef(lineEdits);
   const origin = useRef<string>(undefined);
-  const overrides = useScriptOverrides(context.call, dropStale);
+  const overrides = useScriptOverrides(context.call, context.setFetchPatterns, dropStale);
   const builtScripts = useRef(new Map<string, BuiltScript>());
   const builtLines = useRef(new Map<string, readonly string[]>());
   const mapUrls = useRef(new Map<string, string>());

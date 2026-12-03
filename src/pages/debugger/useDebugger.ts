@@ -35,7 +35,9 @@ import {
 import { inlineSourceMap, parseSourceMap, resolveSource } from './source-map.ts';
 import { type PauseReason, pauseReasonOf, type StepStart, shouldStepAgain } from './stepping.ts';
 import { useConsole } from './useConsole.ts';
+import { type FetchPaused, isPausedBeforeSending, useFetchPatterns } from './useFetchPatterns.ts';
 import { useLineEdits } from './useLineEdits.ts';
+import { useMocks } from './useMocks.ts';
 import { useNetwork } from './useNetwork.ts';
 
 const SOURCES_FLUSH_MILLISECONDS = 150;
@@ -151,7 +153,15 @@ export function useDebugger() {
   const call = (method: string, params: object = {}): Promise<unknown> => callOn(session.current, method, params);
   const network = useNetwork(call);
   const browserConsole = useConsole();
-  const lineEditing = useLineEdits(sources, { call, fetchInPage, scripts, setSources });
+  const fetchPatterns = useFetchPatterns(call);
+  const lineEditing = useLineEdits(sources, {
+    call,
+    fetchInPage,
+    scripts,
+    setSources,
+    setFetchPatterns: fetchPatterns.set,
+  });
+  const mocks = useMocks(call, fetchPatterns.set);
 
   async function connect(browser: Browser, profile: Profile) {
     const client = createCdpClient(sendToBrowser, handleEvent);
@@ -193,6 +203,8 @@ export function useDebugger() {
     setFrames(undefined);
     lineEditing.reset();
     browserConsole.clear();
+    fetchPatterns.clear();
+    mocks.stop();
   }
 
   async function refreshTabs(): Promise<Tab[]> {
@@ -226,6 +238,7 @@ export function useDebugger() {
       targetInfo: TargetInfo;
     };
     writeStored(LAST_ORIGIN_KEY, originOf(targetInfo.url) ?? '');
+    await mocks.start().catch(showFailure);
     await lineEditing.restore(originOf(targetInfo.url)).catch(showFailure);
     await call('Network.enable');
     await call('Runtime.enable');
@@ -248,8 +261,10 @@ export function useDebugger() {
       'Debugger.scriptParsed': (params: ScriptParsed) => void loadScript(params).catch(showFailure),
       'Debugger.paused': paused,
       'Debugger.resumed': () => setFrames(undefined),
-      'Fetch.requestPaused': (params: Parameters<typeof lineEditing.serveRequest>[0]) =>
-        void lineEditing.serveRequest(params).catch(showFailure),
+      'Fetch.requestPaused': (params: FetchPaused) =>
+        void (isPausedBeforeSending(params) ? mocks.serve(params) : lineEditing.serveRequest(params)).catch(
+          showFailure,
+        ),
     };
 
     handlers[event.method]?.(event.params as never);
@@ -549,6 +564,7 @@ export function useDebugger() {
     activateBreakpoints: (isActive: boolean) => void activateBreakpoints(isActive).catch(showFailure),
     step,
     network,
+    mocks,
     logs: {
       ...browserConsole,
       sourceOf: logSource,

@@ -1,8 +1,10 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { BROWSERS, type Browser } from '@/api/debugger.ts';
 import type { ContentOptions, FoundFile } from '@/api/search.ts';
+import { useStoredValue } from '@/components/useStoredValue.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { EVERY_FILE, type FileScope } from '@/lib/file-scope.ts';
+import { hasShapeOf, isOneOf, isString } from '@/lib/stored-value.ts';
 import { ColumnHandle } from './ColumnHandle.tsx';
 import { FILES_COLUMN, SIDEBAR_COLUMN } from './column-widths.ts';
 import { DebugToolbar } from './DebugToolbar.tsx';
@@ -10,7 +12,7 @@ import { type ProjectPlace, withDiskHits } from './disk-hits.ts';
 import { editedFiles } from './edited-files.ts';
 import { type Place, unsavedUrls } from './open-files.ts';
 import { SidePanel } from './SidePanel.tsx';
-import { SourceList, type SourceTab } from './SourceList.tsx';
+import { SOURCE_TABS, SourceList, type SourceTab } from './SourceList.tsx';
 import { SourceTabs } from './SourceTabs.tsx';
 import { SourceView } from './SourceView.tsx';
 import {
@@ -33,12 +35,24 @@ import type { ValueSource } from './useValueHover.ts';
 
 export default function DebuggerPage() {
   const { t } = useTranslation();
-  const [browser, setBrowser] = useState<Browser>(BROWSERS[0]);
-  const [query, setQuery] = useState('');
-  const [scope, setScope] = useState<FileScope>(EVERY_FILE);
-  const [options, setOptions] = useState<ContentOptions>(PLAIN_TEXT);
+  const [browser, setBrowser] = useStoredValue<Browser>('toolbox.debugger.browser', BROWSERS[0], isOneOf(BROWSERS));
+  const [query, setQuery] = useStoredValue('toolbox.debugger.search.query', '', isString);
+  const [scope, setScope] = useStoredValue<FileScope>(
+    'toolbox.debugger.search.scope',
+    EVERY_FILE,
+    hasShapeOf(EVERY_FILE),
+  );
+  const [options, setOptions] = useStoredValue<ContentOptions>(
+    'toolbox.debugger.search.options',
+    PLAIN_TEXT,
+    hasShapeOf(PLAIN_TEXT),
+  );
   const [searchFocusKey, setSearchFocusKey] = useState(-1);
-  const [sourceTab, setSourceTab] = useState<SourceTab>('files');
+  const [sourceTab, setSourceTab] = useStoredValue<SourceTab>(
+    'toolbox.debugger.sourceTab',
+    'files',
+    isOneOf(SOURCE_TABS),
+  );
   const [isFilesOpen, toggleFiles, showFiles] = usePanelOpen('toolbox.debugger.isFilesOpen');
   const [isSidebarOpen, toggleSidebar] = usePanelOpen('toolbox.debugger.isSidebarOpen');
   const debug = useDebugger();

@@ -1,22 +1,22 @@
 import { useEffect, useRef } from 'react';
 import { base64Of, exactUrlPattern, textOfBase64 } from './script-overrides.ts';
+import type { FetchPaused, SetFetchPatterns } from './useFetchPatterns.ts';
 
 /**
  * `original` is the file as the server sent it when the edit was made; only that file takes `served` in its place.
  */
 export type Override = { original: string; served: string };
 
-type RequestPaused = { requestId: string; request: { url: string }; responseStatusCode?: number };
-
 const HTTP_OK = 200;
 
 /**
  * Browsers no longer swap a running script's code, so an edited script is served in place of the original on the
  * next load, checked against the server's response first: a file that changed since keeps its own code, and
- * `onStale` hears of it. The cache stays off meanwhile, or a cached copy would skip the interception.
+ * `onStale` hears of it.
  */
 export function useScriptOverrides(
   call: (method: string, params?: object) => Promise<unknown>,
+  setPatterns: SetFetchPatterns,
   onStale: (url: string) => void,
 ) {
   const overrides = useRef(new Map<string, Override>());
@@ -26,17 +26,13 @@ export function useScriptOverrides(
     onStaleRef.current = onStale;
   });
 
-  async function sync() {
+  function sync() {
     const urls = [...overrides.current.keys()];
 
-    await call('Network.setCacheDisabled', { cacheDisabled: urls.length > 0 });
-    if (urls.length === 0) {
-      await call('Fetch.disable');
-      return;
-    }
-    await call('Fetch.enable', {
-      patterns: urls.map((url) => ({ urlPattern: exactUrlPattern(url), requestStage: 'Response' })),
-    });
+    return setPatterns(
+      'scriptOverrides',
+      urls.map((url) => ({ urlPattern: exactUrlPattern(url), requestStage: 'Response' })),
+    );
   }
 
   async function responseText(requestId: string): Promise<string> {
@@ -48,7 +44,7 @@ export function useScriptOverrides(
     return base64Encoded ? textOfBase64(body) : body;
   }
 
-  async function serve({ requestId, request, responseStatusCode }: RequestPaused) {
+  async function serve({ requestId, request, responseStatusCode }: FetchPaused) {
     const override = overrides.current.get(request.url);
     const isServed = override !== undefined && responseStatusCode === HTTP_OK;
     const isCurrent = isServed && (await responseText(requestId)) === override.original;

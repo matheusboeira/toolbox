@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import {
+  isMockRule,
+  type MockRule,
+  mockPatterns,
+  mockRuleFrom,
+  newMockRule,
+  partRanges,
+  responseHeadersOf,
+  ruleFor,
+} from './mock-rules.ts';
+import type { NetworkRequest } from './network-requests.ts';
+
+const rule = (overrides: Partial<MockRule>): MockRule => ({ ...newMockRule('rule'), ...overrides });
+
+const request = (overrides: Partial<NetworkRequest>): NetworkRequest => ({
+  requestId: '1',
+  method: 'GET',
+  url: 'http://localhost:9090/api/workspaces/66f1/members?page=2',
+  resourceType: 'Fetch',
+  startedAt: 0,
+  requestHeaders: {},
+  postData: undefined,
+  hasPostData: false,
+  status: 200,
+  statusText: 'OK',
+  responseHeaders: { 'content-type': 'application/json; charset=utf-8' },
+  mimeType: 'application/json',
+  finishedAt: 1,
+  encodedBytes: 10,
+  failure: undefined,
+  ...overrides,
+});
+
+describe('ruleFor', () => {
+  const signIn = rule({ id: 'sign-in', method: 'POST', urlPart: 'auth/sign-in' });
+  const anyMembers = rule({ id: 'members', urlPart: '/members' });
+
+  it('matches a piece of the URL on any site, with the method asked for', () => {
+    expect(ruleFor([signIn], 'POST', 'https://app.example.com/v2/auth/sign-in?remember=1')).toBe(signIn);
+    expect(ruleFor([signIn], 'GET', 'http://localhost:9090/api/auth/sign-in')).toBeUndefined();
+    expect(ruleFor([anyMembers], 'DELETE', 'http://localhost:9090/api/x/members')).toBe(anyMembers);
+  });
+
+  it('skips rules that are off or have no piece, and takes the first that matches', () => {
+    const off = rule({ id: 'off', isOn: false, urlPart: '/members' });
+    const empty = rule({ id: 'empty', urlPart: '' });
+
+    expect(ruleFor([off, empty], 'GET', 'http://localhost/members')).toBeUndefined();
+    expect(ruleFor([off, anyMembers, rule({ id: 'later', urlPart: 'members' })], 'GET', '/members')).toBe(anyMembers);
+  });
+});
+
+describe('mockPatterns', () => {
+  it('pauses each piece once at the request stage, escaping the browser wildcards', () => {
+    const rules = [
+      rule({ urlPart: '/members' }),
+      rule({ urlPart: '/members', method: 'POST' }),
+      rule({ urlPart: 'search?q=*' }),
+      rule({ urlPart: 'off', isOn: false }),
+      rule({ urlPart: '' }),
+    ];
+
+    expect(mockPatterns(rules)).toEqual([
+      { urlPattern: '*/members*', requestStage: 'Request' },
+      { urlPattern: '*search\\?q=\\**', requestStage: 'Request' },
+    ]);
+  });
+});
+
+describe('responseHeadersOf', () => {
+  it('lets a cross-origin page read the response unless the rule says otherwise', () => {
+    const json = rule({
+      headers: [
+        { name: 'Content-Type', value: 'application/json' },
+        { name: ' ', value: 'x' },
+      ],
+    });
+
+    expect(responseHeadersOf(json, undefined)).toEqual([{ name: 'Content-Type', value: 'application/json' }]);
+    expect(responseHeadersOf(json, 'http://localhost:9090')).toEqual([
+      { name: 'Content-Type', value: 'application/json' },
+      { name: 'Access-Control-Allow-Origin', value: 'http://localhost:9090' },
+      { name: 'Access-Control-Allow-Credentials', value: 'true' },
+    ]);
+
+    const own = rule({ headers: [{ name: 'access-control-allow-origin', value: '*' }] });
+    expect(responseHeadersOf(own, 'http://localhost:9090')).toEqual(own.headers);
+  });
+});
+
+describe('mockRuleFrom', () => {
+  it('starts from the real call: its path, method, status, type and body', () => {
+    expect(mockRuleFrom('new', request({ method: 'POST', status: 401 }), '{"error":1}')).toEqual({
+      ...newMockRule('new'),
+      method: 'POST',
+      urlPart: '/api/workspaces/66f1/members',
+      status: 401,
+      headers: [{ name: 'Content-Type', value: 'application/json; charset=utf-8' }],
+      body: '{"error":1}',
+    });
+  });
+
+  it('falls back to any method, 200 and an empty body', () => {
+    const made = mockRuleFrom('new', request({ method: 'OPTIONS', status: undefined }), undefined);
+
+    expect([made.method, made.status, made.body]).toEqual(['ANY', 200, '']);
+  });
+});
+
+describe('isMockRule', () => {
+  it('keeps only well-formed stored rules', () => {
+    expect(isMockRule(newMockRule('a'))).toBe(true);
+    expect(isMockRule({ ...newMockRule('a'), status: 42 })).toBe(false);
+    expect(isMockRule({ ...newMockRule('a'), method: 'TRACE' })).toBe(false);
+    expect(isMockRule({ ...newMockRule('a'), headers: [{ name: 1 }] })).toBe(false);
+    expect(isMockRule(null)).toBe(false);
+  });
+});
+
+describe('partRanges', () => {
+  it('marks where the piece sits in the URL', () => {
+    expect(partRanges('http://x/api/auth/sign-in', 'auth/sign-in')).toEqual([[13, 25]]);
+    expect(partRanges('http://x/api', 'nope')).toEqual([]);
+    expect(partRanges('http://x/api', '')).toEqual([]);
+  });
+});
