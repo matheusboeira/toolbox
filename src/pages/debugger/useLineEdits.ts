@@ -268,13 +268,16 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
     apply(next, shown);
   }
 
-  async function restoreFile(sourceUrl: string) {
+  /**
+   * Every file at once, since each restore starts from the edits of this render.
+   */
+  async function restoreFiles(sourceUrls: ReadonlySet<string>) {
     const all = [...lineEdits.values()];
     const restored = all
-      .filter((edit) => edit.sourceUrl === sourceUrl)
+      .filter((edit) => sourceUrls.has(edit.sourceUrl))
       .map((edit) => ({ ...edit, text: edit.compiledLines.join('\n') }));
     const next = [
-      ...all.filter((edit) => edit.sourceUrl !== sourceUrl),
+      ...all.filter((edit) => !sourceUrls.has(edit.sourceUrl)),
       ...restored.filter((edit) => !isSettled(edit)),
     ];
 
@@ -334,7 +337,8 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
     lineEdits,
     editBlock,
     editFile,
-    restoreFile,
+    restoreFile: (sourceUrl: string) => restoreFiles(new Set([sourceUrl])),
+    restoreEveryFile: () => restoreFiles(new Set([...lineEdits.values()].map((edit) => edit.sourceUrl))),
     markSaved,
     noteScript,
     sourcesLoaded,

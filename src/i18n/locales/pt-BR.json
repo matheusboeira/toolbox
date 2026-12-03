@@ -314,6 +314,23 @@
     "sources": {
       "empty": "Nenhum arquivo com source map ainda. Escolha a aba ou recarregue a página."
     },
+    "edited": {
+      "tab": "Editados",
+      "tabTitle": "Arquivos editados",
+      "empty": "Nenhum arquivo editado. Dê duplo clique numa linha para editar.",
+      "lines": {
+        "one": "{count} linha",
+        "other": "{count} linhas"
+      },
+      "summary": {
+        "one": "{count} arquivo editado",
+        "other": "{count} arquivos editados"
+      },
+      "restore": "Desfazer as edições deste arquivo",
+      "restoreAll": "Desfazer todas as edições",
+      "confirm": "Confirmar",
+      "cancel": "Cancelar"
+    },
     "files": {
       "label": "Arquivos",
       "filter": "Filtrar pelo nome…",

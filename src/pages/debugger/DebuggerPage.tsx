@@ -7,6 +7,7 @@ import { ColumnHandle } from './ColumnHandle.tsx';
 import { FILES_COLUMN, SIDEBAR_COLUMN } from './column-widths.ts';
 import { DebugToolbar } from './DebugToolbar.tsx';
 import { type ProjectPlace, withDiskHits } from './disk-hits.ts';
+import { editedFiles } from './edited-files.ts';
 import { type Place, unsavedUrls } from './open-files.ts';
 import { SidePanel } from './SidePanel.tsx';
 import { SourceList, type SourceTab } from './SourceList.tsx';
@@ -136,6 +137,11 @@ export default function DebuggerPage() {
                   scope={scope}
                   onScopeChange={setScope}
                   search={search}
+                  edited={{
+                    files: editedFiles(debug.lineEdits.values()),
+                    onRestore: debug.restoreFile,
+                    onRestoreAll: debug.restoreEveryFile,
+                  }}
                   onPick={(url, line) => diskFiles.pick({ url, line })}
                 />
               </div>

@@ -1,12 +1,10 @@
 import { cn } from 'cn';
-import { Check, CircleOff, Trash2, X } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
-import { Button } from '@/components/ui/button.tsx';
+import { CircleOff, Trash2 } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
 import { Toggle } from '@/components/ui/toggle.tsx';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { type BreakpointGroup, type BreakpointRow, breakpointGroups } from './breakpoint-groups.ts';
+import { ConfirmAction, HeaderTip } from './ConfirmAction.tsx';
 import { SidebarSection } from './SidebarSection.tsx';
 import { type Breakpoint, breakpointKey, isBreakpointOn, pathOf, type Source } from './scripts.ts';
 
@@ -44,7 +42,14 @@ export function BreakpointList({
           <CircleOff aria-hidden className="size-3.5" />
         </Toggle>
       </HeaderTip>
-      <RemoveAll count={breakpoints.length} onRemoveAll={onRemoveAll} />
+      <ConfirmAction
+        label={t('debugger.breakpoints.removeAll')}
+        confirmLabel={t('debugger.breakpoints.confirmRemoveAll')}
+        cancelLabel={t('debugger.breakpoints.cancelRemoveAll')}
+        icon={<Trash2 aria-hidden className="size-3.5" />}
+        isDisabled={breakpoints.length === 0}
+        onConfirm={onRemoveAll}
+      />
     </>
   );
 
@@ -119,81 +124,5 @@ function BreakpointItem({ row: { breakpoint, preview }, areActive, onSwitch, onO
         <span className="shrink-0 text-muted-foreground tabular-nums">{number}</span>
       </button>
     </li>
-  );
-}
-
-const TOOLTIP_GAP = 8;
-
-/**
- * The span keeps the tip on a disabled button, which gets no pointer events of its own.
- */
-function HeaderTip({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="inline-flex">{children}</span>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={TOOLTIP_GAP}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
-/**
- * Removing every breakpoint cannot be undone, so the trash asks once more in place: check removes, X keeps them.
- */
-function RemoveAll({ count, onRemoveAll }: { count: number; onRemoveAll: () => void }) {
-  const { t } = useTranslation();
-  const [isConfirming, setIsConfirming] = useState(false);
-
-  if (isConfirming && count === 0) setIsConfirming(false);
-
-  if (!isConfirming) {
-    return (
-      <HeaderTip label={t('debugger.breakpoints.removeAll')}>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('debugger.breakpoints.removeAll')}
-          disabled={count === 0}
-          onClick={() => setIsConfirming(true)}
-        >
-          <Trash2 aria-hidden className="size-3.5" />
-        </Button>
-      </HeaderTip>
-    );
-  }
-
-  return (
-    <>
-      <HeaderTip label={t('debugger.breakpoints.confirmRemoveAll')}>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('debugger.breakpoints.confirmRemoveAll')}
-          onClick={() => {
-            setIsConfirming(false);
-            onRemoveAll();
-          }}
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-        >
-          <Check aria-hidden className="size-3.5" />
-        </Button>
-      </HeaderTip>
-      <HeaderTip label={t('debugger.breakpoints.cancelRemoveAll')}>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t('debugger.breakpoints.cancelRemoveAll')}
-          onClick={() => setIsConfirming(false)}
-        >
-          <X aria-hidden className="size-3.5" />
-        </Button>
-      </HeaderTip>
-    </>
   );
 }

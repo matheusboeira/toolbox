@@ -1,5 +1,5 @@
 import { cn } from 'cn';
-import { Ellipsis, Files, Search } from 'lucide-react';
+import { Ellipsis, Files, Pencil, Search } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { FileScopeChip, FileScopeFields } from '@/components/FileScopeFields.tsx';
 import { SearchInput } from '@/components/SearchInput.tsx';
@@ -8,13 +8,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.t
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { EVERY_FILE, type FileScope, isScoped } from '@/lib/file-scope.ts';
 import { CodeSearch } from './CodeSearch.tsx';
+import { EditedFiles, type EditedFilesProps } from './EditedFiles.tsx';
 import { FileList } from './FileList.tsx';
 import { PANEL_CARD, PANEL_CONTENT, PANEL_FIELD, PANEL_TAB, PANEL_TABS, TAB_COUNT } from './panel-classes.ts';
 import { SourceSearchBar, type SourceSearchBarProps } from './SourceSearchBar.tsx';
 import { isLibrarySource, type Source } from './scripts.ts';
 import type { SourceSearch } from './search-sources.ts';
 
-export const SOURCE_TABS = ['files', 'search'] as const;
+export const SOURCE_TABS = ['files', 'search', 'edited'] as const;
 
 export type SourceListProps = {
   sources: ReadonlyMap<string, Source>;
@@ -25,13 +26,14 @@ export type SourceListProps = {
   scope: FileScope;
   onScopeChange: (scope: FileScope) => void;
   search: SourceSearch | undefined;
+  edited: Omit<EditedFilesProps, 'onPick'>;
   onPick: (url: string, line: number | undefined) => void;
 };
 
 const isFindKey = (event: KeyboardEvent): boolean =>
   event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'f';
 
-export function SourceList({ sources, tab, onTabChange, search, ...props }: SourceListProps) {
+export function SourceList({ sources, tab, onTabChange, search, edited, ...props }: SourceListProps) {
   const { t } = useTranslation();
   const fileCount = [...sources.keys()].filter((url) => !isLibrarySource(url)).length;
 
@@ -61,10 +63,24 @@ export function SourceList({ sources, tab, onTabChange, search, ...props }: Sour
             <span className={cn(TAB_COUNT, 'bg-primary text-primary-foreground')}>{search.hitCount}</span>
           )}
         </TabsTrigger>
+        <TabsTrigger
+          value="edited"
+          className={PANEL_TAB}
+          title={t('debugger.edited.tabTitle')}
+          aria-label={t('debugger.edited.tab')}
+        >
+          <Pencil aria-hidden className="size-[18px]" />
+          {edited.files.length > 0 && (
+            <span className={cn(TAB_COUNT, 'bg-edited text-background')}>{edited.files.length}</span>
+          )}
+        </TabsTrigger>
       </TabsList>
       <FilesTab sources={sources} shownUrl={props.shownUrl} onPick={(url) => props.onPick(url, undefined)} />
       <TabsContent value="search" className={PANEL_CONTENT}>
         <SearchTab search={search} {...props} />
+      </TabsContent>
+      <TabsContent value="edited" className={PANEL_CONTENT}>
+        <EditedFiles {...edited} onPick={props.onPick} />
       </TabsContent>
     </Tabs>
   );

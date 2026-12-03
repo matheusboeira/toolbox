@@ -529,6 +529,7 @@ export function useDebugger() {
     editFile: lineEditing.editFile,
     markSaved: (sourceUrl: string) => void lineEditing.markSaved(sourceUrl).catch(showFailure),
     restoreFile: lineEditing.restoreFile,
+    restoreEveryFile: lineEditing.restoreEveryFile,
     isReloadPending: lineEditing.isReloadPending,
     isEditingOn: lineEditing.isEditingOn,
     changeEditingOn: lineEditing.changeEditingOn,
