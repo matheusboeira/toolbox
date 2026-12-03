@@ -195,6 +195,7 @@
     "callStack": "Pilha de chamadas",
     "anonymous": "(anônima)",
     "steps": {
+      "label": "Execução",
       "pause": "Pausar",
       "resume": "Continuar",
       "stepOver": "Próxima linha",

@@ -1,6 +1,6 @@
 import { ArrowDownToDot, ArrowUpFromDot, LocateFixed, Pause, Play, RedoDot } from 'lucide-react';
 import { Button } from '@/components/ui/button.tsx';
-import { Kbd } from '@/components/ui/kbd.tsx';
+import { ButtonGroup } from '@/components/ui/button-group.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import type { DebuggerState } from './useDebugger.ts';
 
@@ -21,32 +21,45 @@ export function RunControls({ debug, onRevealPaused }: RunControlsProps) {
   return (
     <div className="ml-auto flex items-center gap-1">
       {hasTab && <RunStatus debug={debug} onRevealPaused={onRevealPaused} />}
-      {isPaused ? (
-        <Button type="button" title={`${t('debugger.steps.resume')} (F5)`} onClick={() => debug.step('resume')}>
-          <Play aria-hidden />
-          {t('debugger.steps.resume')}
-          <Kbd className="bg-primary-foreground/15 text-primary-foreground max-xl:hidden">F5</Kbd>
-        </Button>
-      ) : (
-        <Button type="button" variant="outline" disabled={!hasTab} onClick={debug.pause}>
-          <Pause aria-hidden />
-          {t('debugger.steps.pause')}
-        </Button>
-      )}
-      {STEP_BUTTONS.map(({ kind, icon: Icon, key }) => (
-        <Button
-          key={kind}
-          type="button"
-          variant="outline"
-          disabled={!isPaused}
-          aria-label={t(`debugger.steps.${kind}`)}
-          title={`${t(`debugger.steps.${kind}`)} (${key})`}
-          onClick={() => debug.step(kind)}
-        >
-          <Icon aria-hidden />
-          <Kbd className="max-xl:hidden">{key}</Kbd>
-        </Button>
-      ))}
+      <ButtonGroup aria-label={t('debugger.steps.label')}>
+        {isPaused ? (
+          <Button
+            type="button"
+            size="icon"
+            aria-label={t('debugger.steps.resume')}
+            title={`${t('debugger.steps.resume')} (F5)`}
+            onClick={() => debug.step('resume')}
+          >
+            <Play aria-hidden />
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            disabled={!hasTab}
+            aria-label={t('debugger.steps.pause')}
+            title={t('debugger.steps.pause')}
+            onClick={debug.pause}
+          >
+            <Pause aria-hidden />
+          </Button>
+        )}
+        {STEP_BUTTONS.map(({ kind, icon: Icon, key }) => (
+          <Button
+            key={kind}
+            type="button"
+            variant="outline"
+            size="icon"
+            disabled={!isPaused}
+            aria-label={t(`debugger.steps.${kind}`)}
+            title={`${t(`debugger.steps.${kind}`)} (${key})`}
+            onClick={() => debug.step(kind)}
+          >
+            <Icon aria-hidden />
+          </Button>
+        ))}
+      </ButtonGroup>
     </div>
   );
 }
