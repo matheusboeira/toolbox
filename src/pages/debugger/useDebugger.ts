@@ -512,15 +512,6 @@ export function useDebugger() {
   /**
    * The disk now has the edits, so the dev server serves them itself, along with any other change made since.
    */
-  /**
-   * One line at a time: each edit starts from the script the previous one left.
-   */
-  async function restoreFile(sourceUrl: string) {
-    for (const lineEdit of lineEdits.values()) {
-      if (lineEdit.sourceUrl === sourceUrl) await editLine(sourceUrl, lineEdit.line, lineEdit.compiledText);
-    }
-  }
-
   function markSaved(sourceUrl: string) {
     const scriptUrls = [...lineEdits.values()].flatMap((lineEdit) =>
       lineEdit.sourceUrl === sourceUrl ? [lineEdit.scriptUrl] : [],
@@ -577,7 +568,6 @@ export function useDebugger() {
     lineEdits,
     editLine,
     markSaved,
-    restoreFile,
     restoreFile,
     reloadPage: async () => {
       if (frames !== undefined) await call('Debugger.resume');
