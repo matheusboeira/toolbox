@@ -35,7 +35,7 @@ export function DebugToolbar({ browser, onBrowserChange, debug, onRevealPaused, 
       <RunControls debug={debug} onRevealPaused={onRevealPaused} />
       {debug.status === 'connected' && (
         <>
-          <Separator orientation="vertical" className="mx-1 h-5 self-center" />
+          <Separator orientation="vertical" className="mx-1 h-5 data-vertical:self-center" />
           <PanelToggles {...panels} />
         </>
       )}
