@@ -55,7 +55,7 @@
     "filter": {
       "label": "Filtro de arquivos",
       "placeholder": "*.html, *.css",
-      "hint": "Padrões separados por vírgula; ! na frente exclui (!*.min.js). Vazio busca em tudo."
+      "hint": "Padrões separados por vírgula. Um ! na frente exclui (!*.min.js). Vazio busca em tudo."
     },
     "options": {
       "label": "Opções de texto",
@@ -175,7 +175,7 @@
     "profiles": {
       "dedicated": {
         "action": "Abrir navegador de depuração",
-        "tip": "Abre um {browser} só do Toolbox, já pronto para depurar: conecta sem pedir permissão e abre no último endereço usado. É um perfil separado do seu: na primeira vez, entre no sistema nele; depois a sessão fica salva."
+        "tip": "Abre um {browser} só do Toolbox, já pronto para depurar: conecta sem pedir permissão e abre no último endereço usado. É um perfil separado do seu. Na primeira vez, entre no sistema nele, e depois a sessão fica salva."
       },
       "main": {
         "action": "Conectar ao aberto",
@@ -384,12 +384,12 @@
       "errors": "Erros",
       "warnings": "Avisos",
       "others": "Outros",
-      "empty": "Nenhum log ainda. Eles aparecem aqui conforme a página escreve no console; os erros do carregamento aparecem ao recarregar a página com o app conectado.",
+      "empty": "Nenhum log ainda. Eles aparecem aqui conforme a página escreve no console. Os erros do carregamento aparecem ao recarregar a página com o app conectado.",
       "noMatch": "Nenhum log com esse filtro.",
       "summary": "{shown} de {total}",
       "clear": "Limpar os logs",
       "openSource": "Abrir {file}, linha {line}",
-      "run": "Rodar JavaScript na página (Enter; ↑ ↓ para os anteriores)",
+      "run": "Rodar JavaScript na página (Enter roda, ↑ ↓ trazem os anteriores)",
       "runPaused": "Rodar no ponto pausado, com as variáveis dele (Enter)",
       "runLabel": "Comando para rodar na página",
       "errorCount": {
@@ -402,7 +402,7 @@
       "types": "Tipos de chamada",
       "fetchOnly": "Fetch/XHR",
       "everyType": "Tudo",
-      "empty": "Nenhuma chamada ainda. Elas aparecem aqui conforme a página faz; para ver as do carregamento, recarregue a página com o app conectado.",
+      "empty": "Nenhuma chamada ainda. Elas aparecem aqui conforme a página faz. Para ver as do carregamento, recarregue a página com o app conectado.",
       "noMatch": "Nenhuma chamada com esse filtro.",
       "summary": "{shown} de {total} · {size}",
       "keepOnLoad": "Manter ao recarregar",
@@ -483,7 +483,7 @@
     },
     "setup": {
       "title": "Duas formas de conectar",
-      "dedicated": "Abrir navegador de depuração: o Toolbox abre um {browser} só dele, que conecta sem pedir permissão. Na primeira vez, entre no sistema nele; a sessão fica salva para as próximas.",
+      "dedicated": "Abrir navegador de depuração: o Toolbox abre um {browser} só dele, que conecta sem pedir permissão. Na primeira vez, entre no sistema nele. A sessão fica salva para as próximas.",
       "edge": "Conectar ao aberto: no seu Edge, abra edge://inspect/#remote-debugging uma vez e permita o debug remoto.",
       "chrome": "Conectar ao aberto: no seu Chrome 144 ou mais novo, abra chrome://inspect/#remote-debugging uma vez e permita o debug remoto.",
       "allow": "Nesse modo, a cada conexão o navegador pergunta se você permite: aceite lá."
