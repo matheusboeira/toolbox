@@ -2,6 +2,7 @@ import { cn } from 'cn';
 import { type CSSProperties, type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { type ContentOptions, existingPaths, type FoundFile, SEARCH_MODES, type SearchMode } from '@/api/search.ts';
 import { type SearchState, useSearch } from '@/api/useSearch.ts';
+import { useIsPageActive } from '@/components/page-activity.ts';
 import { SEARCH_DELAY_MILLISECONDS } from '@/components/SearchInput.tsx';
 import { useDebouncedValue } from '@/components/useDebouncedValue.ts';
 import { useStoredList } from '@/components/useStoredList.ts';
@@ -67,6 +68,7 @@ export default function SearchPage() {
   const [highlighted, setHighlighted] = useState<number | undefined>();
   const [existing, setExisting] = useState<ReadonlySet<string>>();
   const inputRef = useRef<HTMLInputElement>(null);
+  const isActive = useIsPageActive();
   const gridRef = useRef<HTMLDivElement>(null);
   const { roots, searched, toggle, remove, add } = useSearchRoots();
   const recentSearches = useStoredList('toolbox.search.recentSearches', isRecentSearch);
@@ -101,6 +103,8 @@ export default function SearchPage() {
   }, []);
 
   useEffect(() => {
+    if (!isActive) return;
+
     function focusSearch(event: globalThis.KeyboardEvent) {
       if (!(event.ctrlKey && event.key.toLowerCase() === 'k')) return;
 
@@ -111,7 +115,7 @@ export default function SearchPage() {
     window.addEventListener('keydown', focusSearch);
 
     return () => window.removeEventListener('keydown', focusSearch);
-  }, []);
+  }, [isActive]);
 
   function changeText(next: string) {
     setText(next);

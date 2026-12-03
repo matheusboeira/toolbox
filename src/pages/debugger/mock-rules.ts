@@ -101,6 +101,35 @@ export const ruleFor = (rules: readonly MockRule[], method: string, url: string)
   rules.find((rule) => rule.isOn && doesRuleMatch(rule, method, url));
 
 /**
+ * An earlier rule that is on answers every call this one would, so this one never answers.
+ */
+export function shadowingRule(rules: readonly MockRule[], rule: MockRule): MockRule | undefined {
+  const earlier = rules.slice(
+    0,
+    Math.max(
+      rules.findIndex((kept) => kept.id === rule.id),
+      0,
+    ),
+  );
+
+  return earlier.find(
+    (candidate) =>
+      candidate.isOn &&
+      candidate.urlPart !== '' &&
+      rule.urlPart.includes(candidate.urlPart) &&
+      (candidate.method === 'ANY' || candidate.method === rule.method),
+  );
+}
+
+export function withRuleMoved(rules: readonly MockRule[], id: string, targetIndex: number): MockRule[] {
+  const moved = rules.find((rule) => rule.id === id);
+  if (moved === undefined) return [...rules];
+
+  const kept = rules.filter((rule) => rule.id !== id);
+  return kept.toSpliced(Math.min(Math.max(targetIndex, 0), kept.length), 0, moved);
+}
+
+/**
  * The browser pauses only these requests; the method is checked when one arrives.
  */
 export function mockPatterns(rules: readonly MockRule[]): FetchPattern[] {

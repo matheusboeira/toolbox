@@ -9,6 +9,8 @@ import {
   partRanges,
   responseHeadersOf,
   ruleFor,
+  shadowingRule,
+  withRuleMoved,
 } from './mock-rules.ts';
 import type { NetworkRequest } from './network-requests.ts';
 
@@ -30,7 +32,39 @@ const request = (overrides: Partial<NetworkRequest>): NetworkRequest => ({
   finishedAt: 1,
   encodedBytes: 10,
   failure: undefined,
+  isFromToolbox: false,
   ...overrides,
+});
+
+describe('shadowingRule', () => {
+  const members = rule({ id: 'members', urlPart: '/members' });
+  const page = rule({ id: 'page', method: 'GET', urlPart: '/members?page=2' });
+  const post = rule({ id: 'post', method: 'POST', urlPart: '/members/new' });
+
+  it('finds an earlier rule that is on and takes every call of this one', () => {
+    expect(shadowingRule([members, page], page)?.id).toBe('members');
+    expect(shadowingRule([page, members], page)).toBeUndefined();
+    expect(shadowingRule([{ ...members, isOn: false }, page], page)).toBeUndefined();
+  });
+
+  it('lets a narrower method through', () => {
+    const getMembers = { ...members, method: 'GET' as const };
+
+    expect(shadowingRule([getMembers, post], post)).toBeUndefined();
+    expect(shadowingRule([getMembers, page], page)?.id).toBe('members');
+  });
+});
+
+describe('withRuleMoved', () => {
+  const ids = (rules: readonly MockRule[]) => rules.map((kept) => kept.id);
+  const rules = ['a', 'b', 'c'].map((id) => rule({ id }));
+
+  it('moves a rule to the index given, clamped to the list', () => {
+    expect(ids(withRuleMoved(rules, 'c', 0))).toEqual(['c', 'a', 'b']);
+    expect(ids(withRuleMoved(rules, 'a', 2))).toEqual(['b', 'c', 'a']);
+    expect(ids(withRuleMoved(rules, 'b', -1))).toEqual(['b', 'a', 'c']);
+    expect(ids(withRuleMoved(rules, 'b', 9))).toEqual(['a', 'c', 'b']);
+  });
 });
 
 describe('ruleFor', () => {

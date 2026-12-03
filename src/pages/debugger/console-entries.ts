@@ -96,6 +96,35 @@ export function valueText(value: PreviewedValue): string {
 const argumentText = (value: PreviewedValue): string =>
   value.type === 'string' ? String(value.value) : valueText(value);
 
+const numberOf = (value: PreviewedValue): number => Number(value.value ?? value.description);
+
+const SUBSTITUTIONS: Readonly<Record<string, (value: PreviewedValue) => string>> = {
+  s: argumentText,
+  d: (value) => String(Math.trunc(numberOf(value))),
+  i: (value) => String(Math.trunc(numberOf(value))),
+  f: (value) => String(numberOf(value)),
+  o: valueText,
+  O: valueText,
+  c: () => '',
+};
+
+/**
+ * A first string argument is a format, as in the browser's console: `%s`, `%d`, `%o`… take the next arguments in
+ * turn and `%c` drops its style. Arguments left over follow it.
+ */
+export function formattedText(args: readonly PreviewedValue[]): string {
+  const [first, ...rest] = args;
+  if (first?.type !== 'string') return args.map(argumentText).join(' ');
+
+  const remaining = [...rest];
+  const text = String(first.value).replace(/%[sdifoOc]/g, (token) => {
+    const value = remaining.shift();
+    return value === undefined ? token : (SUBSTITUTIONS[token.slice(1)]?.(value) ?? token);
+  });
+
+  return [text, ...remaining.map(argumentText)].join(' ');
+}
+
 function topPlace(stackTrace: StackTrace | undefined): LogPlace | undefined {
   const top = stackTrace?.callFrames[0];
 
@@ -104,13 +133,10 @@ function topPlace(stackTrace: StackTrace | undefined): LogPlace | undefined {
     : { scriptId: top.scriptId, url: top.url, line: top.lineNumber, column: top.columnNumber };
 }
 
-/**
- * shortcut: `%s`/`%o` format strings print as written, followed by their arguments; fill them in if logs need it.
- */
 export function entryOf(event: ConsoleEvent, id: number): LogEntry {
   if (event.method === 'Runtime.consoleAPICalled') {
     const { type, args, timestamp, stackTrace } = event.params;
-    return { id, level: levelOf(type), text: args.map(argumentText).join(' '), place: topPlace(stackTrace), timestamp };
+    return { id, level: levelOf(type), text: formattedText(args), place: topPlace(stackTrace), timestamp };
   }
   if (event.method === 'Runtime.exceptionThrown') {
     const { exceptionDetails: details, timestamp } = event.params;

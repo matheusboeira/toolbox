@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { LineHit } from '@/api/search.ts';
+import { useIsPageActive } from '@/components/page-activity.ts';
 import { findInLines, rangesByLine } from './find-in-lines.ts';
 
 export function useFileFind(lines: readonly string[] | undefined, hits: readonly LineHit[], line: number | undefined) {
@@ -8,6 +9,7 @@ export function useFileFind(lines: readonly string[] | undefined, hits: readonly
   const [index, setIndex] = useState(0);
   const [openings, setOpenings] = useState(0);
   const isAvailable = lines !== undefined;
+  const isActive = useIsPageActive();
   const matches = isOpen && lines !== undefined ? findInLines(lines, query) : [];
   const current = matches.length === 0 ? undefined : Math.min(index, matches.length - 1);
   const isFinding = isOpen && query !== '';
@@ -19,6 +21,8 @@ export function useFileFind(lines: readonly string[] | undefined, hits: readonly
     : new Map(hits.map((hit) => [hit.line, hit.ranges]));
 
   useEffect(() => {
+    if (!isActive) return;
+
     function openOnShortcut(event: KeyboardEvent) {
       if (!(event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'f')) return;
 
@@ -32,7 +36,7 @@ export function useFileFind(lines: readonly string[] | undefined, hits: readonly
     window.addEventListener('keydown', openOnShortcut);
 
     return () => window.removeEventListener('keydown', openOnShortcut);
-  }, [isAvailable]);
+  }, [isActive, isAvailable]);
 
   function changeQuery(next: string) {
     setQuery(next);

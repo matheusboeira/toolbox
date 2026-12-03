@@ -7,6 +7,12 @@ const BODY_TYPES = ['Fetch', 'XHR', 'Document'];
 const FIRST_ERROR_STATUS = 400;
 
 /**
+ * Added to the address of what the Toolbox fetches through the page (source maps): the browser does not send a
+ * fragment, and reports it apart, so those requests can be told from the page's own.
+ */
+export const TOOLBOX_FRAGMENT = 'toolbox-internal';
+
+/**
  * Times are the browser's own clock, in seconds; sizes are bytes as they came over the wire.
  */
 export type NetworkRequest = {
@@ -25,6 +31,7 @@ export type NetworkRequest = {
   finishedAt: number | undefined;
   encodedBytes: number | undefined;
   failure: string | undefined;
+  isFromToolbox: boolean;
 };
 
 export type RequestSent = {
@@ -35,6 +42,7 @@ export type RequestSent = {
   type?: string;
   request: {
     url: string;
+    urlFragment?: string;
     method: string;
     headers: Record<string, string>;
     postData?: string;
@@ -136,6 +144,7 @@ function sentRequest({ requestId, timestamp, type, request }: RequestSent): Netw
     finishedAt: undefined,
     encodedBytes: undefined,
     failure: undefined,
+    isFromToolbox: request.urlFragment === `#${TOOLBOX_FRAGMENT}`,
   };
 }
 
@@ -145,12 +154,16 @@ function sentRequest({ requestId, timestamp, type, request }: RequestSent): Netw
 export const isPageLoad = ({ type, frameId }: RequestSent, targetId: string | undefined): boolean =>
   type === 'Document' && frameId !== undefined && frameId === targetId;
 
-export function shownRequests(requests: Requests, filter: string, isEveryTypeShown: boolean): NetworkRequest[] {
-  const needle = filter.trim().toLowerCase();
+export type RequestView = { filter: string; isEveryTypeShown: boolean; isToolboxShown: boolean };
+
+export function shownRequests(requests: Requests, view: RequestView): NetworkRequest[] {
+  const needle = view.filter.trim().toLowerCase();
 
   return [...requests.values()].filter(
     (request) =>
-      (isEveryTypeShown || FETCH_TYPES.includes(request.resourceType)) && request.url.toLowerCase().includes(needle),
+      (view.isToolboxShown || !request.isFromToolbox) &&
+      (view.isEveryTypeShown || FETCH_TYPES.includes(request.resourceType)) &&
+      request.url.toLowerCase().includes(needle),
   );
 }
 

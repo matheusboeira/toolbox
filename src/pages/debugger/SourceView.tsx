@@ -23,6 +23,7 @@ import { ValueHover } from './ValueHover.tsx';
 export type SourceViewProps = {
   source: Source | undefined;
   tabBar: ReactNode;
+  placeholder: ReactNode;
   pausedLine: number | undefined;
   revealLine: number | undefined;
   /**
@@ -81,7 +82,7 @@ const INACTIVE_BREAKPOINT_DOTS: Readonly<Record<keyof typeof BREAKPOINT_DOTS, st
   off: 'border border-destructive/40',
 };
 
-export function SourceView({ source, tabBar, ...lines }: SourceViewProps) {
+export function SourceView({ source, tabBar, placeholder, ...lines }: SourceViewProps) {
   const { t } = useTranslation();
 
   return (
@@ -96,16 +97,12 @@ export function SourceView({ source, tabBar, ...lines }: SourceViewProps) {
           <SourceActions source={source} lineEditing={lines.lineEditing} />
         </header>
       )}
-      {source === undefined ? (
-        <p className="grid flex-1 place-items-center p-10 text-muted-foreground text-sm">{t('debugger.pickSource')}</p>
-      ) : (
-        <CodeLines key={source.url} source={source} {...lines} />
-      )}
+      {source === undefined ? placeholder : <CodeLines key={source.url} source={source} {...lines} />}
     </section>
   );
 }
 
-type CodeLinesProps = Omit<SourceViewProps, 'source' | 'tabBar'> & { source: Source };
+type CodeLinesProps = Omit<SourceViewProps, 'source' | 'tabBar' | 'placeholder'> & { source: Source };
 
 function CodeLines({
   source,

@@ -17,6 +17,16 @@ import type { DebuggerState } from './useDebugger.ts';
 
 const MENU_GAP = 8;
 
+/**
+ * A tab with no title of its own reports its address as the title, which the origin next to it already shows.
+ */
+function tabName(tab: { title: string; url: string }): string {
+  if (tab.title !== '' && tab.title !== tab.url) return tab.title;
+
+  const path = URL.parse(tab.url)?.pathname ?? tab.url;
+  return path === '/' ? '' : path;
+}
+
 export type TargetMenuProps = { browser: Browser; debug: DebuggerState };
 
 /**
@@ -26,6 +36,7 @@ export function TargetMenu({ browser, debug }: TargetMenuProps) {
   const { t } = useTranslation();
   const tab = debug.tabs.find((known) => known.targetId === debug.tabId);
   const origin = tab === undefined ? undefined : originOf(tab.url)?.replace(/^https?:\/\//, '');
+  const name = tab === undefined ? t('debugger.pickTab') : tabName(tab);
 
   return (
     <DropdownMenu>
@@ -33,7 +44,7 @@ export function TargetMenu({ browser, debug }: TargetMenuProps) {
         <Button type="button" variant="outline" className="max-w-[28rem]" title={tab?.url}>
           <span aria-hidden className="size-2 shrink-0 rounded-full bg-running" />
           <span className="shrink-0">{t(`debugger.browsers.${browser}`)}</span>
-          <span className="truncate">· {tab === undefined ? t('debugger.pickTab') : tab.title || tab.url}</span>
+          {name !== '' && <span className="truncate">· {name}</span>}
           {origin !== undefined && <span className="shrink-0 text-muted-foreground">{origin}</span>}
           <ChevronDown aria-hidden className="shrink-0 text-muted-foreground" />
         </Button>

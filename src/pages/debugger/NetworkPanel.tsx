@@ -4,7 +4,12 @@ import { VList, type VListHandle } from 'virtua';
 import { SearchInput } from '@/components/SearchInput.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Checkbox } from '@/components/ui/checkbox.tsx';
-import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu.tsx';
+import {
+  DropdownMenuCheckboxItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+} from '@/components/ui/dropdown-menu.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { formatBytes } from '@/lib/format.ts';
 import { CopyContextMenu } from './CopyMenu.tsx';
@@ -34,10 +39,14 @@ export function NetworkPanel({ network, mockedIds, isPaused, onMock }: NetworkPa
   const { t } = useTranslation();
   const [filter, setFilter] = useState('');
   const [isEveryTypeShown, setIsEveryTypeShown] = useState(false);
+  const [isToolboxShown, setIsToolboxShown] = useState(false);
   const [openId, setOpenId] = useState<string>();
   const keepId = useId();
   const opened = openId === undefined ? undefined : network.requests.get(openId);
-  const shown = shownRequests(network.requests, filter, isEveryTypeShown);
+  const shown = shownRequests(network.requests, { filter, isEveryTypeShown, isToolboxShown });
+  const hiddenToolboxCount = isToolboxShown
+    ? 0
+    : [...network.requests.values()].filter((request) => request.isFromToolbox).length;
 
   if (opened !== undefined) {
     return (
@@ -73,6 +82,10 @@ export function NetworkPanel({ network, mockedIds, isPaused, onMock }: NetworkPa
             <DropdownMenuRadioItem value="fetch">{t('debugger.network.fetchOnly')}</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="every">{t('debugger.network.everyType')}</DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuCheckboxItem checked={isToolboxShown} onCheckedChange={setIsToolboxShown}>
+            {t('debugger.network.toolboxShown')}
+          </DropdownMenuCheckboxItem>
         </FilterMenu>
       </div>
       <RequestList
@@ -88,6 +101,7 @@ export function NetworkPanel({ network, mockedIds, isPaused, onMock }: NetworkPa
             total: network.requests.size,
             size: formatBytes(bytes),
           })}
+          {hiddenToolboxCount > 0 && ` · ${t('debugger.network.toolboxHidden', { count: hiddenToolboxCount })}`}
         </span>
         <label
           htmlFor={keepId}

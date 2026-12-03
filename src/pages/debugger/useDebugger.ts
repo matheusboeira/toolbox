@@ -17,6 +17,7 @@ import {
   type VariableOwner,
 } from './edit-value.ts';
 import { localTab, originOf } from './local-tab.ts';
+import { TOOLBOX_FRAGMENT } from './network-requests.ts';
 import type { CallFrame, EvaluateResult, Paused, PropertyDescriptor, ScriptParsed, TargetInfo } from './protocol.ts';
 import {
   type Breakpoint,
@@ -291,7 +292,9 @@ export function useDebugger() {
    * The page fetches its own maps, so the dev server's CORS rules never come into play.
    */
   async function fetchInPage(url: string): Promise<string> {
-    const expression = `fetch(${JSON.stringify(url)}).then((response) => (response.ok ? response.text() : ''))`;
+    const marked = new URL(url);
+    marked.hash = TOOLBOX_FRAGMENT;
+    const expression = `fetch(${JSON.stringify(marked.href)}).then((response) => (response.ok ? response.text() : ''))`;
     const { result } = (await call('Runtime.evaluate', {
       expression,
       awaitPromise: true,

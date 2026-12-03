@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { close, follow, goBack, goForward, NO_OPEN_FILES, type OpenFiles, pin, visit } from './open-files.ts';
+import {
+  close,
+  follow,
+  goBack,
+  goForward,
+  NO_OPEN_FILES,
+  type OpenFiles,
+  pin,
+  recentUrls,
+  visit,
+} from './open-files.ts';
 
 const A = { url: 'http://x/a.ts', line: 1 };
 const B = { url: 'http://x/b.ts', line: 2 };
@@ -47,5 +57,16 @@ describe('open files', () => {
     expect(close(files, B.url).current).toEqual({ url: C.url, line: undefined });
     expect(close(close(files, C.url), B.url).current).toEqual({ url: A.url, line: undefined });
     expect(close(files, A.url).current).toEqual(B);
+  });
+});
+
+describe('recentUrls', () => {
+  it('lists the files left, newest first, once each, among those still loaded', () => {
+    const files = ['a', 'b', 'a', 'gone', 'c'].reduce<OpenFiles>(
+      (current, url) => visit(current, { url, line: undefined }),
+      NO_OPEN_FILES,
+    );
+
+    expect(recentUrls(close(files, 'c'), (url) => url !== 'gone')).toEqual(['a', 'b']);
   });
 });

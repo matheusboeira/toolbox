@@ -3,9 +3,9 @@ import { folderOf, formatBytes } from './format.ts';
 
 describe('formatBytes', () => {
   it('picks the unit that keeps the number short', () => {
-    expect(formatBytes(512)).toMatch(/^512 ?byte/);
-    expect(formatBytes(2867)).toMatch(/^2[.,]8 ?kB$/);
-    expect(formatBytes(190_840_832)).toMatch(/^182 ?MB$/);
+    expect(formatBytes(127)).toBe('127 B');
+    expect(formatBytes(2867)).toMatch(/^2[.,]8 kB$/);
+    expect(formatBytes(190_840_832)).toBe('182 MB');
   });
 });
 

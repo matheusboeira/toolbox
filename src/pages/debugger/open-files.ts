@@ -21,6 +21,8 @@ export type OpenFiles = {
 
 const MAX_HISTORY = 50;
 
+const MAX_RECENT_FILES = 5;
+
 const hasUrl = hasShapeOf({ url: '' });
 
 const isPlace = (value: unknown): value is Place =>
@@ -56,6 +58,15 @@ function withTab(tabs: readonly FileTab[], url: string): FileTab[] {
 
 const isSamePlace = (place: Place | undefined, other: Place): boolean =>
   place?.url === other.url && place.line === other.line;
+
+/**
+ * The files visited last, newest first, among those the page still loads.
+ */
+export function recentUrls(files: OpenFiles, isLoaded: (url: string) => boolean): string[] {
+  const urls = [...files.back, ...files.forward.toReversed()].map((place) => place.url).toReversed();
+
+  return [...new Set(urls)].filter(isLoaded).slice(0, MAX_RECENT_FILES);
+}
 
 /**
  * Opens a place and remembers the one left, for going back.

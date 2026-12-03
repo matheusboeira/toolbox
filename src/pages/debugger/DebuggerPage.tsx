@@ -1,16 +1,19 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { BROWSERS, type Browser } from '@/api/debugger.ts';
 import type { ContentOptions, FoundFile } from '@/api/search.ts';
+import { useLiveIndicator } from '@/components/page-activity.ts';
 import { useStoredValue } from '@/components/useStoredValue.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { EVERY_FILE, type FileScope } from '@/lib/file-scope.ts';
 import { hasShapeOf, isOneOf, isString } from '@/lib/stored-value.ts';
 import { ColumnHandle } from './ColumnHandle.tsx';
+import { ConnectChoices } from './ConnectChoices.tsx';
 import { FILES_COLUMN, SIDEBAR_COLUMN } from './column-widths.ts';
 import { DebugToolbar } from './DebugToolbar.tsx';
 import { type ProjectPlace, withDiskHits } from './disk-hits.ts';
 import { editedFiles } from './edited-files.ts';
-import { type Place, unsavedUrls } from './open-files.ts';
+import { NoSourceOpen } from './NoSourceOpen.tsx';
+import { type Place, recentUrls, unsavedUrls } from './open-files.ts';
 import { SidePanel } from './SidePanel.tsx';
 import { SOURCE_TABS, SourceList, type SourceTab } from './SourceList.tsx';
 import { SourceTabs } from './SourceTabs.tsx';
@@ -56,6 +59,7 @@ export default function DebuggerPage() {
   const [isFilesOpen, toggleFiles, showFiles] = usePanelOpen('toolbox.debugger.isFilesOpen');
   const [isSidebarOpen, toggleSidebar] = usePanelOpen('toolbox.debugger.isSidebarOpen');
   const debug = useDebugger();
+  useLiveIndicator(debug.status === 'connected');
   const { frame } = debug;
   const files = useOpenFiles(debug.sources);
   const picked = files.current;
@@ -98,6 +102,10 @@ export default function DebuggerPage() {
         onRevealPaused={() => revealPaused(debug, files.visit)}
         panels={{ isFilesOpen, onToggleFiles: toggleFiles, isSidebarOpen, onToggleSidebar: toggleSidebar }}
         projectFolder={projectFolder}
+        onShowEdited={() => {
+          showFiles();
+          setSourceTab('edited');
+        }}
       />
       {debug.status === 'connected' ? (
         <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]" style={layout.style}>
@@ -165,6 +173,12 @@ export default function DebuggerPage() {
             <SourceView
               source={diskFiles.sourceOf(shownUrl)}
               tabBar={<SourceTabs files={files} unsavedUrls={unsavedUrls(debug.lineEdits)} />}
+              placeholder={
+                <NoSourceOpen
+                  recentUrls={recentUrls(files, (url) => debug.sources.has(url))}
+                  onOpen={(url) => files.visit({ url, line: undefined })}
+                />
+              }
               pausedLine={frame?.sourceUrl === shownUrl ? frame?.line : undefined}
               revealLine={picked?.url === shownUrl ? picked?.line : undefined}
               revealCount={files.reveals}
@@ -200,7 +214,7 @@ export default function DebuggerPage() {
           </div>
         </div>
       ) : (
-        <DebugSetup browser={browser} />
+        <ConnectChoices browser={browser} debug={debug} />
       )}
     </div>
   );
@@ -248,19 +262,4 @@ function valueSourceOf(debug: DebuggerState, shownUrl: string | undefined): Valu
     evaluate: debug.evaluate,
     actions: { loadChildren: debug.loadChildren, editValue: debug.editValue },
   };
-}
-
-function DebugSetup({ browser }: { browser: Browser }) {
-  const { t } = useTranslation();
-
-  return (
-    <section className="flex flex-col gap-2 rounded-xl border border-dashed p-8 text-sm">
-      <p className="font-medium">{t('debugger.setup.title')}</p>
-      <p className="text-muted-foreground">
-        {t('debugger.setup.dedicated', { browser: t(`debugger.browsers.${browser}`) })}
-      </p>
-      <p className="text-muted-foreground">{t(`debugger.setup.${browser}`)}</p>
-      <p className="text-muted-foreground">{t('debugger.setup.allow')}</p>
-    </section>
-  );
 }

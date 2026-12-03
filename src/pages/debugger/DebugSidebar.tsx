@@ -21,13 +21,15 @@ const SHARE_STORAGE_KEY = 'toolbox.debugger.breakpointsShare';
 export type DebugSidebarProps = { debug: DebuggerState; onOpen: (sourceUrl: string, line: number) => void };
 
 /**
- * Breakpoints stay at the foot at all times; the watched expressions, and while paused the stack and variables, fill the space above.
+ * Breakpoints stay at the foot at all times. While running, the watched expressions take only their height and the
+ * breakpoints the rest; while paused, the stack and variables fill the space above a split that can be dragged.
  */
 export function DebugSidebar({ debug, onOpen }: DebugSidebarProps) {
   const { t } = useTranslation();
   const { frames, scopes } = debug;
   const actions = { loadChildren: debug.loadChildren, editValue: debug.editValue };
   const asideRef = useRef<HTMLElement>(null);
+  const isPaused = frames !== undefined;
   const [breakpointsShare, setBreakpointsShare] = useState(() => storedShare(readStored(SHARE_STORAGE_KEY)));
 
   function changeBreakpointsShare(share: number) {
@@ -37,7 +39,9 @@ export function DebugSidebar({ debug, onOpen }: DebugSidebarProps) {
 
   return (
     <aside ref={asideRef} className="flex min-h-0 flex-1 flex-col overflow-hidden text-xs">
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+      <div
+        className={cn('flex min-h-0 flex-col gap-3 overflow-y-auto p-3', isPaused ? 'flex-1' : 'max-h-1/2 shrink-0')}
+      >
         {frames === undefined ? (
           <p className="text-muted-foreground">
             {t(debug.tabId === undefined ? 'debugger.pickTab' : 'debugger.running')}
@@ -61,14 +65,19 @@ export function DebugSidebar({ debug, onOpen }: DebugSidebarProps) {
           </SidebarSection>
         ))}
       </div>
-      <RowHandle
-        label={t('debugger.breakpoints.resize')}
-        containerRef={asideRef}
-        share={breakpointsShare}
-        limits={BREAKPOINTS_SHARE}
-        onChange={changeBreakpointsShare}
-      />
-      <div style={{ height: `${breakpointsShare * 100}%` }} className="min-h-20 shrink-0 overflow-y-auto p-3 pt-1">
+      {isPaused && (
+        <RowHandle
+          label={t('debugger.breakpoints.resize')}
+          containerRef={asideRef}
+          share={breakpointsShare}
+          limits={BREAKPOINTS_SHARE}
+          onChange={changeBreakpointsShare}
+        />
+      )}
+      <div
+        style={isPaused ? { height: `${breakpointsShare * 100}%` } : undefined}
+        className={cn('min-h-20 overflow-y-auto p-3 pt-1', isPaused ? 'shrink-0' : 'flex-1')}
+      >
         <BreakpointList
           breakpoints={debug.breakpoints}
           sources={debug.sources}

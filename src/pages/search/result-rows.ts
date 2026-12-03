@@ -1,4 +1,5 @@
 import type { FoundFile } from '@/api/search.ts';
+import { folderOf } from '@/lib/format.ts';
 
 export type ResultRow = { fileIndex: number; hitIndex: number | undefined };
 
@@ -7,4 +8,30 @@ export function resultRows(files: readonly FoundFile[]): ResultRow[] {
     { fileIndex, hitIndex: undefined },
     ...file.hits.map((_, hitIndex) => ({ fileIndex, hitIndex })),
   ]);
+}
+
+/**
+ * `folder` is relative to the search folder holding the file, the deepest when they nest; `rootName` names that
+ * folder, or is undefined when none holds it.
+ */
+export type FilePlace = { rootName: string | undefined; folder: string };
+
+const withoutTrailingSlash = (path: string): string => path.replace(/\\+$/, '');
+
+const isInside = (folder: string, root: string): boolean => {
+  const lowerFolder = folder.toLowerCase();
+  const lowerRoot = withoutTrailingSlash(root).toLowerCase();
+
+  return lowerFolder === lowerRoot || lowerFolder.startsWith(`${lowerRoot}\\`);
+};
+
+export function placeOf(path: string, roots: readonly string[]): FilePlace {
+  const folder = folderOf(path);
+  const root = roots
+    .map(withoutTrailingSlash)
+    .filter((candidate) => isInside(folder, candidate))
+    .sort((left, right) => right.length - left.length)[0];
+
+  if (root === undefined) return { rootName: undefined, folder };
+  return { rootName: root.split('\\').at(-1), folder: folder.slice(root.length + 1) };
 }

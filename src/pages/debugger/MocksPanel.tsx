@@ -1,13 +1,13 @@
 import { cn } from 'cn';
-import { Globe, Plus } from 'lucide-react';
-import { useId, useState } from 'react';
+import { Globe, GripVertical, Plus } from 'lucide-react';
+import { type KeyboardEvent, type PointerEvent, useId, useState } from 'react';
 import { SearchInput } from '@/components/SearchInput.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { Switch } from '@/components/ui/switch.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { formatBytes } from '@/lib/format.ts';
 import { MockEditor } from './MockEditor.tsx';
-import { isValidStatus, type MockRule, methodLabel, newMockRule } from './mock-rules.ts';
+import { isValidStatus, type MockRule, methodLabel, newMockRule, shadowingRule } from './mock-rules.ts';
 import { PANEL_FIELD, PANEL_FOOTER } from './panel-classes.ts';
 import type { MocksState } from './useMocks.ts';
 import type { NetworkState } from './useNetwork.ts';
@@ -69,8 +69,41 @@ export function MocksPanel({ mocks, network }: MocksPanelProps) {
 
 type RuleListProps = { mocks: MocksState; rules: readonly MockRule[]; hasAny: boolean };
 
+const MOVE_KEYS: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 };
+
+const ruleIdAt = (x: number, y: number): string | undefined =>
+  document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-rule-id]')?.dataset.ruleId;
+
+/**
+ * Dragging follows the pointer rather than HTML drag and drop, which the app window keeps for files dropped on it.
+ */
 function RuleList({ mocks, rules, hasAny }: RuleListProps) {
   const { t } = useTranslation();
+  const [dragged, setDragged] = useState<string>();
+  const [target, setTarget] = useState<string>();
+  const indexOf = (id: string) => mocks.rules.findIndex((rule) => rule.id === id);
+
+  const grip: RuleGrip = {
+    onPointerDown: (id, event) => {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      setDragged(id);
+    },
+    onPointerMove: (event) => {
+      if (dragged !== undefined) setTarget(ruleIdAt(event.clientX, event.clientY));
+    },
+    onPointerUp: () => {
+      if (dragged !== undefined && target !== undefined && target !== dragged) mocks.move(dragged, indexOf(target));
+      setDragged(undefined);
+      setTarget(undefined);
+    },
+    onKeyDown: (id, event) => {
+      const offset = MOVE_KEYS[event.key];
+      if (!event.altKey || offset === undefined) return;
+
+      event.preventDefault();
+      mocks.move(id, indexOf(id) + offset);
+    },
+  };
 
   if (rules.length === 0) {
     return (
@@ -83,21 +116,53 @@ function RuleList({ mocks, rules, hasAny }: RuleListProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-px overflow-auto">
       {rules.map((rule) => (
-        <RuleRow key={rule.id} rule={rule} mocks={mocks} />
+        <RuleRow
+          key={rule.id}
+          rule={rule}
+          mocks={mocks}
+          grip={grip}
+          isDropTarget={target === rule.id && target !== dragged}
+        />
       ))}
     </div>
   );
 }
 
-type RuleRowProps = { rule: MockRule; mocks: MocksState };
+type RuleGrip = {
+  onPointerDown: (id: string, event: PointerEvent<HTMLButtonElement>) => void;
+  onPointerMove: (event: PointerEvent<HTMLButtonElement>) => void;
+  onPointerUp: () => void;
+  onKeyDown: (id: string, event: KeyboardEvent<HTMLButtonElement>) => void;
+};
 
-function RuleRow({ rule, mocks }: RuleRowProps) {
+type RuleRowProps = { rule: MockRule; mocks: MocksState; grip: RuleGrip; isDropTarget: boolean };
+
+function RuleRow({ rule, mocks, grip, isDropTarget }: RuleRowProps) {
   const { t } = useTranslation();
+  const shadowing = rule.isOn ? shadowingRule(mocks.rules, rule) : undefined;
   const isError = !isValidStatus(rule.status) || rule.status >= FIRST_ERROR_STATUS;
   const switchLabel = t(rule.isOn ? 'debugger.mocks.turnOff' : 'debugger.mocks.turnOn');
 
   return (
-    <div className="grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-1.5 hover:bg-accent">
+    <div
+      data-rule-id={rule.id}
+      className={cn(
+        'grid grid-cols-[auto_auto_auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md py-1.5 pr-2 pl-0.5 hover:bg-accent',
+        isDropTarget && 'bg-accent ring-1 ring-primary/40',
+      )}
+    >
+      <button
+        type="button"
+        aria-label={t('debugger.mocks.move')}
+        title={t('debugger.mocks.move')}
+        className="row-span-2 cursor-grab touch-none self-stretch rounded-sm px-0.5 text-muted-foreground hover:text-foreground active:cursor-grabbing"
+        onPointerDown={(event) => grip.onPointerDown(rule.id, event)}
+        onPointerMove={grip.onPointerMove}
+        onPointerUp={grip.onPointerUp}
+        onKeyDown={(event) => grip.onKeyDown(rule.id, event)}
+      >
+        <GripVertical aria-hidden className="size-3.5" />
+      </button>
       <Switch
         size="sm"
         checked={rule.isOn}
@@ -115,9 +180,13 @@ function RuleRow({ rule, mocks }: RuleRowProps) {
         <span className="truncate font-medium font-mono">{rule.urlPart || t('debugger.mocks.untitled')}</span>
         <span className={cn('font-mono tabular-nums', isError && 'text-destructive')}>{rule.status}</span>
       </button>
-      <span className="col-span-3 col-start-2 flex gap-2 text-muted-foreground tabular-nums">
+      <span className="col-span-3 col-start-3 flex gap-2 text-muted-foreground tabular-nums">
         <RuleHits rule={rule} count={mocks.hits[rule.id] ?? 0} />
-        <RuleDetail rule={rule} scriptError={mocks.scriptErrors.get(rule.id)} />
+        {shadowing === undefined ? (
+          <RuleDetail rule={rule} scriptError={mocks.scriptErrors.get(rule.id)} />
+        ) : (
+          <span className="truncate text-destructive">{t('debugger.mocks.shadowed', { rule: shadowing.urlPart })}</span>
+        )}
       </span>
     </div>
   );

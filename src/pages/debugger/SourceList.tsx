@@ -10,7 +10,15 @@ import { EVERY_FILE, type FileScope, isScoped } from '@/lib/file-scope.ts';
 import { CodeSearch } from './CodeSearch.tsx';
 import { EditedFiles, type EditedFilesProps } from './EditedFiles.tsx';
 import { FileList } from './FileList.tsx';
-import { PANEL_CARD, PANEL_CONTENT, PANEL_FIELD, PANEL_TAB, PANEL_TABS, TAB_COUNT } from './panel-classes.ts';
+import {
+  PANEL_CARD,
+  PANEL_CONTENT,
+  PANEL_FIELD,
+  PANEL_TAB,
+  PANEL_TABS,
+  TAB_COUNT,
+  TAB_LABEL,
+} from './panel-classes.ts';
 import { SourceSearchBar, type SourceSearchBarProps } from './SourceSearchBar.tsx';
 import { isLibrarySource, type Source } from './scripts.ts';
 import type { SourceSearch } from './search-sources.ts';
@@ -51,6 +59,7 @@ export function SourceList({ sources, tab, onTabChange, search, edited, ...props
           aria-label={t('debugger.files.label')}
         >
           <Files aria-hidden className="size-[18px]" />
+          <span className={TAB_LABEL}>{t('debugger.files.label')}</span>
         </TabsTrigger>
         <TabsTrigger
           value="search"
@@ -59,6 +68,7 @@ export function SourceList({ sources, tab, onTabChange, search, edited, ...props
           aria-label={t('debugger.codeSearch.tab')}
         >
           <Search aria-hidden className="size-[18px]" />
+          <span className={TAB_LABEL}>{t('debugger.codeSearch.tab')}</span>
           {search !== undefined && (
             <span className={cn(TAB_COUNT, 'bg-primary text-primary-foreground')}>{search.hitCount}</span>
           )}
@@ -70,6 +80,7 @@ export function SourceList({ sources, tab, onTabChange, search, edited, ...props
           aria-label={t('debugger.edited.tab')}
         >
           <Pencil aria-hidden className="size-[18px]" />
+          <span className={TAB_LABEL}>{t('debugger.edited.tab')}</span>
           {edited.files.length > 0 && (
             <span className={cn(TAB_COUNT, 'bg-edited text-background')}>{edited.files.length}</span>
           )}

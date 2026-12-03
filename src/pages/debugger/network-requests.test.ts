@@ -92,8 +92,30 @@ describe('shownRequests', () => {
       sent('teams', { type: 'XHR' }),
     ]);
 
-    expect(shownRequests(requests, '', false).map((request) => request.requestId)).toEqual(['users', 'teams']);
-    expect(shownRequests(requests, ' LOGO ', true).map((request) => request.requestId)).toEqual(['logo']);
+    const ids = (filter: string, isEveryTypeShown: boolean) =>
+      shownRequests(requests, { filter, isEveryTypeShown, isToolboxShown: false }).map((request) => request.requestId);
+
+    expect(ids('', false)).toEqual(['users', 'teams']);
+    expect(ids(' LOGO ', true)).toEqual(['logo']);
+  });
+
+  it('hides what the Toolbox fetched through the page unless asked', () => {
+    const map = sent('map', {
+      request: {
+        url: 'http://localhost:9090/app.js.map',
+        urlFragment: '#toolbox-internal',
+        method: 'GET',
+        headers: {},
+      },
+    });
+    const requests = withNetworkEvents(new Map(), [sent('users'), map]);
+    const ids = (isToolboxShown: boolean) =>
+      shownRequests(requests, { filter: '', isEveryTypeShown: false, isToolboxShown }).map(
+        (request) => request.requestId,
+      );
+
+    expect(ids(false)).toEqual(['users']);
+    expect(ids(true)).toEqual(['users', 'map']);
   });
 });
 

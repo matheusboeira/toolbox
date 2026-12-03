@@ -10,6 +10,8 @@ export const PAGE_METAS: Readonly<Record<AppPage, { readonly icon: LucideIcon; r
   json: { icon: Braces, isBuilt: false },
 };
 
+export const isUpcomingPage = (page: AppPage): page is UpcomingPage => !PAGE_METAS[page].isBuilt;
+
 const isAppPage = (value: string): value is AppPage => APP_PAGES.some((page) => page === value);
 
 export function pageFromHash(hash: string): AppPage {
@@ -19,3 +21,4 @@ export function pageFromHash(hash: string): AppPage {
 }
 
 export type AppPage = (typeof APP_PAGES)[number];
+export type UpcomingPage = Exclude<AppPage, 'search' | 'debugger'>;

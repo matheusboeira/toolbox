@@ -13,6 +13,7 @@ import {
   mockPatterns,
   responseHeadersOf,
   ruleFor,
+  withRuleMoved,
 } from './mock-rules.ts';
 import { headerRecord, parsedBody, runMockScript } from './mock-script.ts';
 import { base64Of } from './script-overrides.ts';
@@ -153,6 +154,7 @@ export function useMocks(call: Call, setPatterns: SetFetchPatterns) {
       setHits(({ [id]: _removed, ...kept }) => kept);
       setEditing(undefined);
     },
+    move: (id: string, targetIndex: number) => changeRules((current) => withRuleMoved(current, id, targetIndex)),
     switchRule: (id: string, isOn: boolean) =>
       changeRules((current) => current.map((kept) => (kept.id === id ? { ...kept, isOn } : kept))),
     changeMocking: (isOn: boolean) => {

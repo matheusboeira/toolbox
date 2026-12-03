@@ -6,12 +6,12 @@ import type { FoundFile } from '@/api/search.ts';
 import type { SearchState } from '@/api/useSearch.ts';
 import type { MessageKey } from '@/i18n/translate.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
-import { folderOf, formatBytes } from '@/lib/format.ts';
+import { formatBytes } from '@/lib/format.ts';
 import { FileBadge } from './FileBadge.tsx';
 import { UNKNOWN_SIZE } from './favorites.ts';
 import { HighlightedText } from './HighlightedText.tsx';
 import { OpenFileButton } from './OpenFileButton.tsx';
-import type { ResultRow } from './result-rows.ts';
+import { placeOf, type ResultRow } from './result-rows.ts';
 
 export type ResultListProps = {
   search: SearchState;
@@ -55,6 +55,7 @@ export function ResultList({ search, rows, selected, roots, onSelect, onOpen }: 
               key={`${row.fileIndex}:${row.hitIndex ?? 'file'}`}
               file={search.files[row.fileIndex]}
               row={row}
+              roots={roots}
               isSelected={index === selected}
               onSelect={() => onSelect(index)}
               onOpen={() => onOpen(index)}
@@ -107,12 +108,13 @@ function emptyMessage(search: SearchState): MessageKey {
 type ResultRowViewProps = {
   file: FoundFile | undefined;
   row: ResultRow;
+  roots: readonly string[];
   isSelected: boolean;
   onSelect: () => void;
   onOpen: () => void;
 };
 
-function ResultRowView({ file, row, isSelected, onSelect, onOpen }: ResultRowViewProps) {
+function ResultRowView({ file, row, roots, isSelected, onSelect, onOpen }: ResultRowViewProps) {
   const { t } = useTranslation();
 
   if (file === undefined) return null;
@@ -154,9 +156,7 @@ function ResultRowView({ file, row, isSelected, onSelect, onOpen }: ResultRowVie
         <FileBadge name={file.name} />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate font-medium text-sm">{file.name}</span>
-          <span className="truncate text-muted-foreground text-xs" title={file.path}>
-            {folderOf(file.path)}
-          </span>
+          <FolderLine path={file.path} roots={roots} />
         </span>
         {file.hits.length > 0 ? (
           <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 font-mono text-muted-foreground text-xs tabular-nums">
@@ -177,4 +177,15 @@ function shiftRanges(ranges: [number, number][], text: string): [number, number]
   const indent = text.length - text.trimStart().length;
 
   return ranges.map(([start, end]) => [start - indent, end - indent]);
+}
+
+function FolderLine({ path, roots }: { path: string; roots: readonly string[] }) {
+  const { rootName, folder } = placeOf(path, roots);
+
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground text-xs" title={path}>
+      {rootName !== undefined && <span className="shrink-0 rounded-sm bg-muted px-1.5 leading-4">{rootName}</span>}
+      <span className="truncate">{folder}</span>
+    </span>
+  );
 }

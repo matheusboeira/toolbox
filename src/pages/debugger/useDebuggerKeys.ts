@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useIsPageActive } from '@/components/page-activity.ts';
 import type { STEPS } from './useDebugger.ts';
 
 /**
@@ -31,7 +32,11 @@ export type DebuggerShortcuts = {
 };
 
 export function useDebuggerKeys(step: (kind: (typeof STEPS)[number]) => void, handlers: DebuggerShortcuts) {
+  const isActive = useIsPageActive();
+
   useEffect(() => {
+    if (!isActive) return;
+
     const shortcuts: [(event: KeyboardEvent) => boolean, () => void][] = [
       [isBackKey, handlers.onBack],
       [isForwardKey, handlers.onForward],
@@ -53,5 +58,5 @@ export function useDebuggerKeys(step: (kind: (typeof STEPS)[number]) => void, ha
     window.addEventListener('keydown', handleKey);
 
     return () => window.removeEventListener('keydown', handleKey);
-  }, [step, handlers]);
+  }, [isActive, step, handlers]);
 }

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { entryOf, type LOG_LEVELS, MAX_LOG_ENTRIES, shownEntries, valueText, withEntries } from './console-entries.ts';
+import {
+  entryOf,
+  formattedText,
+  type LOG_LEVELS,
+  MAX_LOG_ENTRIES,
+  shownEntries,
+  valueText,
+  withEntries,
+} from './console-entries.ts';
 
 const frame = { scriptId: '7', url: 'http://app/main.js', lineNumber: 3, columnNumber: 9 };
 
@@ -57,6 +65,26 @@ describe('entryOf', () => {
     );
 
     expect(entry).toMatchObject({ level: 'log', text: 'hi', place: undefined });
+  });
+});
+
+describe('formattedText', () => {
+  const text = (value: string) => ({ type: 'string', value });
+  const number = (value: number) => ({ type: 'number', value, description: String(value) });
+
+  it('fills format strings in turn and appends what is left', () => {
+    expect(formattedText([text('%s has %d items (%f)'), text('cart'), number(3.7), number(1.5), number(9)])).toBe(
+      'cart has 3 items (1.5) 9',
+    );
+  });
+
+  it('drops %c and its style', () => {
+    expect(formattedText([text('%cBold%c plain'), text('font-weight: bold'), text('')])).toBe('Bold plain');
+  });
+
+  it('keeps a format with no argument left, and leaves non-string first arguments alone', () => {
+    expect(formattedText([text('%s and %o'), text('one')])).toBe('one and %o');
+    expect(formattedText([number(1), text('%s')])).toBe('1 %s');
   });
 });
 

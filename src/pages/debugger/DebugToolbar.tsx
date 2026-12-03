@@ -1,9 +1,6 @@
-import { AppWindow, Plug } from 'lucide-react';
-import { BROWSERS, type Browser, type Profile } from '@/api/debugger.ts';
-import { Button } from '@/components/ui/button.tsx';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select.tsx';
+import { BROWSERS, type Browser } from '@/api/debugger.ts';
 import { Separator } from '@/components/ui/separator.tsx';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { DebuggerShortcuts } from './DebuggerShortcuts.tsx';
 import { PageEdits } from './PageEdits.tsx';
@@ -21,6 +18,7 @@ export type DebugToolbarProps = {
   onRevealPaused: () => void;
   panels: PanelTogglesProps;
   projectFolder: ProjectFolderState;
+  onShowEdited: () => void;
 };
 
 export function DebugToolbar({
@@ -30,6 +28,7 @@ export function DebugToolbar({
   onRevealPaused,
   panels,
   projectFolder,
+  onShowEdited,
 }: DebugToolbarProps) {
   const { t } = useTranslation();
 
@@ -41,7 +40,7 @@ export function DebugToolbar({
           {debug.tabId !== undefined && (
             <>
               <ProjectFolderMenu projectFolder={projectFolder} />
-              <PageEdits debug={debug} />
+              <PageEdits debug={debug} onShowEdited={onShowEdited} />
             </>
           )}
         </>
@@ -71,54 +70,24 @@ function ConnectControls({
 
   return (
     <>
-      <Select value={browser} onValueChange={changeBrowser} disabled={debug.status !== 'disconnected'}>
-        <SelectTrigger aria-label={t('debugger.browser')} className="w-32">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent position="popper" sideOffset={4}>
-          {BROWSERS.map((option) => (
-            <SelectItem key={option} value={option}>
-              {t(`debugger.browsers.${option}`)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <ConnectButton profile="dedicated" browser={browser} debug={debug} />
-      <ConnectButton profile="main" browser={browser} debug={debug} />
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        spacing={0}
+        value={browser}
+        onValueChange={changeBrowser}
+        disabled={debug.status !== 'disconnected'}
+        aria-label={t('debugger.browser')}
+      >
+        {BROWSERS.map((option) => (
+          <ToggleGroupItem key={option} value={option} className="px-3 data-[state=on]:bg-selected">
+            {t(`debugger.browsers.${option}`)}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
       {debug.status === 'connecting' && (
         <span className="text-muted-foreground text-sm">{t('debugger.connecting')}</span>
       )}
     </>
-  );
-}
-
-const CONNECT_ICONS = { dedicated: AppWindow, main: Plug } as const;
-
-const TOOLTIP_GAP = 8;
-
-type ConnectButtonProps = { profile: Profile; browser: Browser; debug: DebuggerState };
-
-function ConnectButton({ profile, browser, debug }: ConnectButtonProps) {
-  const { t } = useTranslation();
-  const Icon = CONNECT_ICONS[profile];
-  const browserName = t(`debugger.browsers.${browser}`);
-
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          type="button"
-          variant={profile === 'dedicated' ? 'default' : 'outline'}
-          disabled={debug.status === 'connecting'}
-          onClick={() => debug.connect(browser, profile)}
-        >
-          <Icon aria-hidden />
-          {t(`debugger.profiles.${profile}.action`)}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={TOOLTIP_GAP} className="max-w-80 text-left">
-        {t(`debugger.profiles.${profile}.tip`, { browser: browserName })}
-      </TooltipContent>
-    </Tooltip>
   );
 }

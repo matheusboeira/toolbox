@@ -12,7 +12,7 @@ import { MocksPanel } from './MocksPanel.tsx';
 import { mockRuleFrom } from './mock-rules.ts';
 import { NetworkPanel } from './NetworkPanel.tsx';
 import { isFailed, type NetworkRequest } from './network-requests.ts';
-import { PANEL_CARD, PANEL_CONTENT, PANEL_TAB, PANEL_TABS, TAB_COUNT } from './panel-classes.ts';
+import { PANEL_CARD, PANEL_CONTENT, PANEL_TAB, PANEL_TABS, TAB_COUNT, TAB_LABEL } from './panel-classes.ts';
 import type { DebuggerState } from './useDebugger.ts';
 
 const SIDE_TABS = ['debug', 'network', 'logs', 'mocks'] as const;
@@ -114,6 +114,7 @@ function SideTrigger({ tab, count = 0, countTitle }: SideTriggerProps) {
       className={PANEL_TAB}
     >
       <Icon aria-hidden className="size-[18px]" />
+      <span className={TAB_LABEL}>{t(`debugger.panel.${tab}`)}</span>
       {count > 0 && (
         <span title={countTitle} className={cn(TAB_COUNT, COUNT_COLORS[tab], 'text-background')}>
           {count}

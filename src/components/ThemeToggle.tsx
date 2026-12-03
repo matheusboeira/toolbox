@@ -15,8 +15,18 @@ export function ThemeToggle() {
     setTheme(next);
   }
 
+  const label = t(`app.theme.${next}`);
+
   return (
-    <Button type="button" variant="outline" size="icon" aria-label={t(`app.theme.${next}`)} onClick={toggle}>
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={label}
+      className="text-muted-foreground"
+      onClick={toggle}
+    >
       <Icon aria-hidden />
     </Button>
   );

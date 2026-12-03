@@ -142,9 +142,10 @@ function ModePicker({ mode, onModeChange }: ModePickerProps) {
             value={option}
             aria-label={t(`search.modes.${option}`)}
             title={t(`search.modes.${option}`)}
-            className="w-10 data-[state=on]:bg-selected"
+            className="group/mode min-w-10 data-[state=on]:bg-selected data-[state=on]:px-3"
           >
             <Icon aria-hidden />
+            <span className="hidden group-data-[state=on]/mode:inline">{t(`search.modes.${option}`)}</span>
           </ToggleGroupItem>
         );
       })}

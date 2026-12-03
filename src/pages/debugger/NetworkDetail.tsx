@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronLeft, ChevronUp, Copy, RotateCw } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { useIsPageActive } from '@/components/page-activity.ts';
 import { Badge } from '@/components/ui/badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
 import { type MessageKey, t } from '@/i18n/translate.ts';
@@ -112,6 +113,7 @@ type DetailNavigationProps = { neighbors: Neighbors; onOpen: (requestId: string)
 function DetailNavigation({ neighbors, onOpen, onBack }: DetailNavigationProps) {
   const { t } = useTranslation();
   const navigationRef = useRef<HTMLDivElement>(null);
+  const isActive = useIsPageActive();
   const openNeighbor = useEffectEvent((event: KeyboardEvent) => {
     const side = NEIGHBOR_KEYS[event.key];
     const neighbor = side === undefined ? undefined : neighbors[side];
@@ -119,7 +121,7 @@ function DetailNavigation({ neighbors, onOpen, onBack }: DetailNavigationProps) 
       document.activeElement === document.body ||
       navigationRef.current?.parentElement?.contains(document.activeElement) === true;
 
-    if (neighbor === undefined || !isFocusHere || isTyping(event.target)) return;
+    if (!isActive || neighbor === undefined || !isFocusHere || isTyping(event.target)) return;
     event.preventDefault();
     onOpen(neighbor);
   });

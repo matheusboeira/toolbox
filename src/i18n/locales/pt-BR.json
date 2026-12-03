@@ -12,7 +12,8 @@
     "theme": {
       "dark": "Usar tema escuro",
       "light": "Usar tema claro"
-    }
+    },
+    "live": "conectado"
   },
   "pages": {
     "search": {
@@ -25,15 +26,30 @@
     },
     "clipboard": {
       "title": "Área de transferência",
-      "description": "Tudo o que você copiou, com busca e trechos fixados."
+      "description": "Tudo o que você copiou, com busca e trechos fixados.",
+      "features": {
+        "first": "Histórico de tudo o que você copiou, com busca",
+        "second": "Trechos fixados no topo, sempre à mão",
+        "third": "Copiar de novo com um clique"
+      }
     },
     "ports": {
       "title": "Portas e processos",
-      "description": "Qual processo usa qual porta, e encerrá-lo com um clique."
+      "description": "Qual processo usa qual porta, e encerrá-lo com um clique.",
+      "features": {
+        "first": "As portas em uso e o processo de cada uma",
+        "second": "Encerrar um processo, com confirmação",
+        "third": "Filtrar por porta ou pelo nome do processo"
+      }
     },
     "json": {
       "title": "JSON e Base64",
-      "description": "Formatar, validar e converter JSON, Base64 e JWTs."
+      "description": "Formatar, validar e converter JSON, Base64 e JWTs.",
+      "features": {
+        "first": "Formatar e validar JSON, com o erro apontado na linha",
+        "second": "Codificar e decodificar Base64",
+        "third": "Ler o conteúdo de um JWT"
+      }
     }
   },
   "shortcuts": {
@@ -218,12 +234,10 @@
     "connecting": "Aguardando o navegador…",
     "profiles": {
       "dedicated": {
-        "action": "Abrir navegador de depuração",
-        "tip": "Abre um {browser} só do Toolbox, já pronto para depurar: conecta sem pedir permissão e abre no último endereço usado. É um perfil separado do seu. Na primeira vez, entre no sistema nele, e depois a sessão fica salva."
+        "action": "Abrir navegador de depuração"
       },
       "main": {
-        "action": "Conectar ao aberto",
-        "tip": "Usa o {browser} que você já tem aberto, com suas abas, logins e extensões. Precisa da depuração remota ligada nele, e o navegador pede permissão a cada conexão."
+        "action": "Conectar ao aberto"
       }
     },
     "disconnect": "Desconectar",
@@ -399,13 +413,20 @@
     },
     "storedEdits": {
       "label": "Edições locais",
-      "on": "Edições locais ligadas: o navegador roda suas edições, guardadas entre sessões. Clique para rodar os arquivos originais.",
-      "off": "Edições locais desligadas: o navegador roda os arquivos originais e nada pode ser editado. Clique para voltar às suas edições.",
-      "turnedOn": "Edições locais ligadas. Para elas rodarem, clique em “Recarregar para aplicar”, na barra de cima.",
-      "turnedOff": "Edições locais desligadas. Para os arquivos originais rodarem, clique em “Recarregar para aplicar”, na barra de cima.",
+      "on": "O navegador roda suas edições, guardadas entre sessões.",
+      "off": "O navegador roda os arquivos originais, e nada pode ser editado.",
+      "turnedOn": "Edições locais ligadas. Recarregue a página para elas rodarem.",
+      "turnedOff": "Edições locais desligadas. Recarregue a página para os arquivos originais rodarem.",
       "stale": "{file} mudou desde a edição guardada, então ela foi descartada e o navegador roda o arquivo atual.",
       "keepFailed": "Não foi possível guardar as edições.",
-      "switchFailed": "Não foi possível trocar as edições locais."
+      "switchFailed": "Não foi possível trocar as edições locais.",
+      "use": "Usar minhas edições",
+      "files": {
+        "zero": "Nenhum arquivo editado",
+        "one": "{count} arquivo editado",
+        "other": "{count} arquivos editados"
+      },
+      "show": "Ver editados"
     },
     "project": {
       "pick": "Escolher a pasta do projeto",
@@ -506,7 +527,13 @@
       "cancel": "Cancelar",
       "bodyCut": "Mostrando só as primeiras {count} linhas: copie para ver tudo.",
       "mock": "Simular resposta",
-      "mocked": "simulada"
+      "mocked": "simulada",
+      "toolboxShown": "Mostrar as do Toolbox",
+      "toolboxHidden": {
+        "zero": "nenhuma do Toolbox",
+        "one": "{count} do Toolbox oculta",
+        "other": "{count} do Toolbox ocultas"
+      }
     },
     "tabs": {
       "label": "Arquivos abertos",
@@ -537,11 +564,16 @@
       "eval": "Eval"
     },
     "setup": {
-      "title": "Duas formas de conectar",
-      "dedicated": "Abrir navegador de depuração: o Toolbox abre um {browser} só dele, que conecta sem pedir permissão. Na primeira vez, entre no sistema nele. A sessão fica salva para as próximas.",
-      "edge": "Conectar ao aberto: no seu Edge, abra edge://inspect/#remote-debugging uma vez e permita o debug remoto.",
-      "chrome": "Conectar ao aberto: no seu Chrome 144 ou mais novo, abra chrome://inspect/#remote-debugging uma vez e permita o debug remoto.",
-      "allow": "Nesse modo, a cada conexão o navegador pergunta se você permite: aceite lá."
+      "title": "Formas de conectar",
+      "dedicated": {
+        "title": "Navegador só do Toolbox",
+        "description": "Conecta sem pedir permissão, e o login fica salvo para as próximas vezes."
+      },
+      "main": {
+        "title": "O {browser} que já está aberto",
+        "edge": "Com suas abas e logins. Abra edge://inspect/#remote-debugging uma vez e permita o debug remoto.",
+        "chrome": "Com suas abas e logins. No Chrome 144 ou mais novo, abra chrome://inspect/#remote-debugging uma vez e permita o debug remoto."
+      }
     },
     "mocks": {
       "filter": "Filtrar regras…",
@@ -551,9 +583,9 @@
       "noMatch": "Nenhuma regra com esse filtro.",
       "turnOn": "Ligar regra",
       "turnOff": "Desligar regra",
-      "anyMethod": "Qualquer",
+      "anyMethod": "Todos",
       "hits": {
-        "zero": "ainda não respondeu",
+        "zero": "nunca usada",
         "one": "1 resposta",
         "other": "{count} respostas"
       },
@@ -592,7 +624,10 @@
       "body": "Corpo",
       "useRealResponse": "Usar a última resposta real",
       "bodyMode": "Formato do corpo",
-      "bodyModes": { "json": "JSON", "javascript": "JavaScript" },
+      "bodyModes": {
+        "json": "JSON",
+        "javascript": "JavaScript"
+      },
       "format": "Formatar",
       "clear": "Limpar",
       "restoreTemplate": "Restaurar o modelo",
@@ -612,8 +647,11 @@
       "remove": "Excluir regra",
       "confirmRemove": "Confirmar exclusão",
       "keep": "Manter a regra",
-      "saved": "Regra salva. Ela vale a partir da próxima chamada que contém o trecho."
-    }
+      "saved": "Regra salva. Ela vale a partir da próxima chamada que contém o trecho.",
+      "shadowed": "Encoberta por {rule}, que vem antes",
+      "move": "Mover a regra (arraste, ou Alt e as setas)"
+    },
+    "recentFiles": "Abertos recentemente"
   },
   "errors": {
     "path-not-found": "O arquivo não existe mais.",
