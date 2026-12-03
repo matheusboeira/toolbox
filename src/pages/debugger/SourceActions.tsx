@@ -6,7 +6,6 @@ import { Toggle } from '@/components/ui/toggle.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { editedLineCount, unsavedChanges } from './line-edit.ts';
 import { folderName, projectPath } from './project-folder.ts';
-import { toastWithReload } from './reload-toast.ts';
 import type { LineEditing } from './SourceView.tsx';
 import type { Source } from './scripts.ts';
 import { useProjectFolder } from './useProjectFolder.ts';
@@ -42,7 +41,7 @@ export function SourceActions({ source, lineEditing }: SourceActionsProps) {
   function restoreAll() {
     lineEditing
       .restoreFile(source.url)
-      .then(() => toastWithReload(t('debugger.lineEdit.restoredAll'), lineEditing.reloadPage))
+      .then(() => toast.success(t('debugger.lineEdit.restoredAll')))
       .catch((error: unknown) =>
         toast.error(t('debugger.lineEdit.failed'), {
           description: error instanceof Error ? error.message : String(error),
@@ -53,12 +52,7 @@ export function SourceActions({ source, lineEditing }: SourceActionsProps) {
   function changeEditingOn(isOn: boolean) {
     lineEditing
       .changeEditingOn(isOn)
-      .then(() =>
-        toastWithReload(
-          t(isOn ? 'debugger.storedEdits.turnedOn' : 'debugger.storedEdits.turnedOff'),
-          lineEditing.reloadPage,
-        ),
-      )
+      .then(() => toast.success(t(isOn ? 'debugger.storedEdits.turnedOn' : 'debugger.storedEdits.turnedOff')))
       .catch((error: unknown) =>
         toast.error(t('debugger.storedEdits.switchFailed'), { description: errorText(error) }),
       );

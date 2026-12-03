@@ -3,7 +3,6 @@ import { toast } from 'sonner';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { indentUnit } from './code-indent.ts';
 import { editAt, hasChanges, rangeOf, rangeText } from './line-edit.ts';
-import { toastWithReload } from './reload-toast.ts';
 import type { LineEditing } from './SourceView.tsx';
 import type { Source } from './scripts.ts';
 
@@ -33,7 +32,7 @@ export function useFileEditing(source: Source, lineEditing: LineEditing) {
     work
       .then(() => {
         setEditing(undefined);
-        toastWithReload(t(`debugger.lineEdit.${outcome}`), lineEditing.reloadPage);
+        toast.success(t(`debugger.lineEdit.${outcome}`));
       })
       .catch((error: unknown) =>
         toast.error(t('debugger.lineEdit.failed'), {

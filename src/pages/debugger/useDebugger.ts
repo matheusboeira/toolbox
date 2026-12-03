@@ -90,6 +90,7 @@ export function useDebugger() {
   const placing = useRef(new Set<string>());
   const stepStart = useRef<StepStart>(undefined);
   const lastCommand = useRef<string>(undefined);
+  const isReloading = useRef(false);
   const frame = frames?.[frameIndex];
 
   useEffect(() => () => void disconnectBrowser().catch(showFailure), []);
@@ -515,8 +516,14 @@ export function useDebugger() {
     isEditingOn: lineEditing.isEditingOn,
     changeEditingOn: lineEditing.changeEditingOn,
     reloadPage: async () => {
-      if (frames !== undefined) await call('Debugger.resume');
-      await call('Page.reload');
+      if (isReloading.current) return;
+      isReloading.current = true;
+      try {
+        if (frames !== undefined) await call('Debugger.resume');
+        await call('Page.reload');
+      } finally {
+        isReloading.current = false;
+      }
     },
     tabOrigin: originOf(tabs.find((tab) => tab.targetId === tabId)?.url ?? ''),
     evaluate,
