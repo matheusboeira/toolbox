@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { fileRows, isInternalSource } from './file-rows.ts';
+import { type FileRowOptions, fileRows, isInternalSource } from './file-rows.ts';
+
+const options = (changes: Partial<FileRowOptions> = {}): FileRowOptions => ({
+  filter: '',
+  isInternalShown: false,
+  collapsedFolders: new Set(),
+  ...changes,
+});
 
 const urls = [
   'http://localhost:9090/@vite/client',
@@ -21,7 +28,7 @@ describe('isInternalSource', () => {
 
 describe('fileRows', () => {
   it('groups project files by folder and folds the internal ones at the end', () => {
-    const rows = fileRows(urls, '', false).map((row) =>
+    const rows = fileRows(urls, options()).map((row) =>
       row.type === 'file' ? row.name : `${row.type}:${'path' in row ? row.path : row.count}`,
     );
 
@@ -38,7 +45,25 @@ describe('fileRows', () => {
   });
 
   it('lists the internal files when opened, and filters by path', () => {
-    expect(fileRows(urls, '', true).filter((row) => row.type === 'file')).toHaveLength(7 - 1);
-    expect(fileRows(urls, 'SIGN-IN', false).filter((row) => row.type === 'file')).toHaveLength(2);
+    expect(fileRows(urls, options({ isInternalShown: true })).filter((row) => row.type === 'file')).toHaveLength(7 - 1);
+    expect(fileRows(urls, options({ filter: 'SIGN-IN' })).filter((row) => row.type === 'file')).toHaveLength(2);
+  });
+});
+
+describe('collapsed folders', () => {
+  const collapsedFolders = new Set(['src/components']);
+
+  it('keep their header, with the file count, and hide their files', () => {
+    const rows = fileRows(urls, options({ collapsedFolders }));
+    const header = rows.find((row) => row.type === 'folder' && row.path === 'src/components');
+
+    expect(header).toEqual({ type: 'folder', path: 'src/components', count: 1, isOpen: false });
+    expect(rows.some((row) => row.type === 'file' && row.name === 'ClipboardButton.tsx')).toBe(false);
+  });
+
+  it('open while filtering, so the matches show', () => {
+    const rows = fileRows(urls, options({ collapsedFolders, filter: 'clipboard' }));
+
+    expect(rows.some((row) => row.type === 'file' && row.name === 'ClipboardButton.tsx')).toBe(true);
   });
 });
