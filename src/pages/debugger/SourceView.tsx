@@ -1,6 +1,6 @@
 import { cn } from 'cn';
 import { Pencil, Undo2 } from 'lucide-react';
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { Virtualizer, type VirtualizerHandle } from 'virtua';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
@@ -10,7 +10,7 @@ import { HighlightedText } from '../search/HighlightedText.tsx';
 import { useFileFind } from '../search/useFileFind.ts';
 import { useSyntaxColors } from '../search/useSyntaxColors.ts';
 import { type Word, wordAt, wordSpan } from './definitions.ts';
-import { FileEditor } from './FileEditor.tsx';
+import { FileEditor, type ScrollSpot } from './FileEditor.tsx';
 import { isLineChanged, type LineEdit, type LineRange } from './line-edit.ts';
 import { SourceActions } from './SourceActions.tsx';
 import { type Breakpoint, isBreakpointOn, pathOf, type Source } from './scripts.ts';
@@ -133,6 +133,7 @@ function CodeLines({
   const linkUnderline = useLinkUnderline(isLinking, source.lines);
   const listRef = useRef<VirtualizerHandle>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const editorScroll = useRef<ScrollSpot>(undefined);
   const syntaxPath = source.url.replace(/[?#].*$/, '');
   const syntaxLines = useSyntaxColors(syntaxPath, source.lines);
   const find = useFileFind(source.lines, [], undefined);
@@ -162,24 +163,24 @@ function CodeLines({
     setSelectedLine(revealLine);
     setScrollTarget({ line: revealLine });
   }
+  /**
+   * The editor opens over the lines; when it closes, the lines take the spot it was scrolled to.
+   */
+  useLayoutEffect(() => {
+    const scroller = scrollRef.current;
+    const scroll = editorScroll.current;
+    if (editing !== undefined || scroller === null || scroll === undefined) return;
+
+    scroller.scrollTop = scroll.top;
+    scroller.scrollLeft = scroll.left;
+    editorScroll.current = undefined;
+  }, [editing]);
+
   useEffect(() => {
     const line = foundLine ?? scrollTarget.line;
 
     if (line !== undefined) listRef.current?.scrollToIndex(line, { align: 'center' });
   }, [foundLine, scrollTarget]);
-
-  if (editing !== undefined) {
-    return (
-      <FileEditor
-        path={syntaxPath}
-        initialText={editing.text}
-        initialCaret={editing.caret}
-        indent={fileEditing.indent}
-        onSubmit={fileEditing.submit}
-        onCancel={fileEditing.cancel}
-      />
-    );
-  }
 
   function codeOf(line: number, text: string) {
     return (
@@ -197,85 +198,106 @@ function CodeLines({
 
   return (
     <>
-      <ContextMenu>
-        <ContextMenuTrigger
-          asChild
-          className="select-text"
-          onContextMenu={(event) => {
-            hover.close();
-            fileEditing.openMenu(event.target);
-          }}
-          onDoubleClick={(event) => {
-            fileEditing.startAt(event.target);
-          }}
-          onClick={(event) => {
-            const clicked = event.ctrlKey || event.metaKey ? pointedWord(event.nativeEvent, source.lines) : undefined;
-            if (clicked !== undefined) onGoToDefinition(source.url, clicked.line, clicked.word);
-            else setSelectedLine(lineAt(event.target) ?? selectedLine);
-          }}
-          onMouseMove={linkUnderline.onMouseMove}
-          onMouseLeave={linkUnderline.onMouseLeave}
-        >
-          <div
-            ref={scrollRef}
-            onScroll={hover.close}
-            className={cn(
-              'min-h-0 flex-1 overflow-auto py-2 font-mono text-xs leading-relaxed',
-              isLinking && '[&_[data-code]]:cursor-pointer',
-            )}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <ContextMenu>
+          <ContextMenuTrigger
+            asChild
+            className="select-text"
+            onContextMenu={(event) => {
+              hover.close();
+              fileEditing.openMenu(event.target);
+            }}
+            onDoubleClick={(event) => {
+              fileEditing.startAt(event.target);
+            }}
+            onMouseDown={(event) => {
+              const isPlainPress = event.button === 0 && !event.ctrlKey && !event.metaKey;
+              if (isPlainPress) setSelectedLine(lineAt(event.target) ?? selectedLine);
+            }}
+            onClick={(event) => {
+              const clicked = event.ctrlKey || event.metaKey ? pointedWord(event.nativeEvent, source.lines) : undefined;
+              if (clicked !== undefined) onGoToDefinition(source.url, clicked.line, clicked.word);
+            }}
+            onMouseMove={linkUnderline.onMouseMove}
+            onMouseLeave={linkUnderline.onMouseLeave}
           >
-            <div style={{ width: `calc(${widestLine(source.lines)}ch + ${LINE_GUTTER})`, minWidth: '100%' }}>
-              <Virtualizer ref={listRef} scrollRef={scrollRef}>
-                {source.lines.map((text, line) => {
-                  const number = line + 1;
-                  const hasBreakpoint = breakpointLines.has(line);
-                  const label = t(hasBreakpoint ? 'debugger.breakpoints.remove' : 'debugger.breakpoints.add', {
-                    line: number,
-                  });
+            <div
+              ref={scrollRef}
+              onScroll={hover.close}
+              className={cn(
+                'min-h-0 flex-1 overflow-auto py-2 font-mono text-xs leading-relaxed',
+                isLinking && '[&_[data-code]]:cursor-pointer',
+              )}
+            >
+              <div style={{ width: `calc(${widestLine(source.lines)}ch + ${LINE_GUTTER})`, minWidth: '100%' }}>
+                <Virtualizer ref={listRef} scrollRef={scrollRef}>
+                  {source.lines.map((text, line) => {
+                    const number = line + 1;
+                    const hasBreakpoint = breakpointLines.has(line);
+                    const label = t(hasBreakpoint ? 'debugger.breakpoints.remove' : 'debugger.breakpoints.add', {
+                      line: number,
+                    });
 
-                  return (
-                    <div
-                      key={number}
-                      data-line={line}
-                      className={cn(
-                        'flex pr-4',
-                        line === markedLine && 'bg-selected',
-                        line === pausedLine && 'bg-paused/20 shadow-[inset_2px_0_0_var(--paused)]',
-                      )}
-                    >
-                      <button
-                        type="button"
-                        aria-label={label}
-                        title={label}
-                        onClick={(event) => clickGutter(line, event.shiftKey)}
-                        className="group relative flex w-16 shrink-0 select-none items-center justify-end gap-1.5 pr-3 text-muted-foreground tabular-nums"
-                      >
-                        {isLineChanged(lineEditing.lineEdits.values(), source.url, line) && (
-                          <span aria-hidden className="absolute inset-y-0 right-1 w-[3px] bg-edited" />
+                    return (
+                      <div
+                        key={number}
+                        data-line={line}
+                        className={cn(
+                          'flex pr-4',
+                          line === markedLine && 'bg-selected',
+                          line === pausedLine && 'bg-paused/20 shadow-[inset_2px_0_0_var(--paused)]',
                         )}
-                        <span
-                          aria-hidden
-                          className={cn('size-2 rounded-full', dots[breakpointLines.get(line) ?? 'none'])}
-                        />
-                        {number}
-                      </button>
-                      {codeOf(line, text)}
-                    </div>
-                  );
-                })}
-              </Virtualizer>
+                      >
+                        <button
+                          type="button"
+                          aria-label={label}
+                          title={label}
+                          onClick={(event) => clickGutter(line, event.shiftKey)}
+                          className="group relative flex w-16 shrink-0 select-none items-center justify-end gap-1.5 pr-3 text-muted-foreground tabular-nums"
+                        >
+                          {isLineChanged(lineEditing.lineEdits.values(), source.url, line) && (
+                            <span aria-hidden className="absolute inset-y-0 right-1 w-[3px] bg-edited" />
+                          )}
+                          <span
+                            aria-hidden
+                            className={cn('size-2 rounded-full', dots[breakpointLines.get(line) ?? 'none'])}
+                          />
+                          {number}
+                        </button>
+                        {codeOf(line, text)}
+                      </div>
+                    );
+                  })}
+                </Virtualizer>
+              </div>
+              <ValueHover
+                shown={hover.shown}
+                actions={valueSource?.actions}
+                onKeep={hover.keep}
+                onLeave={hover.leave}
+                onClose={hover.close}
+              />
             </div>
-            <ValueHover
-              shown={hover.shown}
-              actions={valueSource?.actions}
-              onKeep={hover.keep}
-              onLeave={hover.leave}
-              onClose={hover.close}
+          </ContextMenuTrigger>
+          <EditMenu fileEditing={fileEditing} />
+        </ContextMenu>
+        {editing !== undefined && (
+          <div className="absolute inset-0 z-10 flex flex-col bg-card">
+            <FileEditor
+              path={syntaxPath}
+              initialText={editing.text}
+              initialCaret={editing.caret}
+              indent={fileEditing.indent}
+              onSubmit={fileEditing.submit}
+              onCancel={fileEditing.cancel}
+              startScroll={() => ({ top: scrollRef.current?.scrollTop ?? 0, left: scrollRef.current?.scrollLeft ?? 0 })}
+              onScrollChange={(scroll) => {
+                editorScroll.current = scroll;
+              }}
             />
           </div>
-        </ContextMenuTrigger>
-        <EditMenu fileEditing={fileEditing} />
-      </ContextMenu>
+        )}
+      </div>
       {find.isOpen && (
         <FindBar
           focusKey={find.openings}

@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { Kbd } from '@/components/ui/kbd.tsx';
 import { useDebouncedValue } from '@/components/useDebouncedValue.ts';
@@ -23,12 +23,28 @@ export type FileEditorProps = {
   initialCaret: number;
   onSubmit: (text: string) => void;
   onCancel: () => void;
+  /**
+   * Read once on opening: the editor starts scrolled as the lines under it, so nothing moves.
+   */
+  startScroll: () => ScrollSpot;
+  onScrollChange: (scroll: ScrollSpot) => void;
 };
+
+export type ScrollSpot = { top: number; left: number };
 
 /**
  * Both layers share one grid cell, so the colored copy sizes the box and the transparent textarea stretches over it.
  */
-export function FileEditor({ path, initialText, indent, initialCaret, onSubmit, onCancel }: FileEditorProps) {
+export function FileEditor({
+  path,
+  initialText,
+  indent,
+  initialCaret,
+  onSubmit,
+  onCancel,
+  startScroll,
+  onScrollChange,
+}: FileEditorProps) {
   const { t } = useTranslation();
   const [text, setText] = useState(initialText);
   const lines = text.split('\n');
@@ -37,17 +53,21 @@ export function FileEditor({ path, initialText, indent, initialCaret, onSubmit, 
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  const placeOnOpen = useEffectEvent(() => {
     const field = fieldRef.current;
     const scroller = scrollRef.current;
     if (field === null || scroller === null) return;
 
-    const caretLine = initialText.slice(0, initialCaret).split('\n').length - 1;
-    const lineHeight = field.scrollHeight / initialText.split('\n').length;
+    const { top, left } = startScroll();
     field.setSelectionRange(initialCaret, initialCaret);
     field.focus({ preventScroll: true });
-    scroller.scrollTop = caretLine * lineHeight - scroller.clientHeight / 2;
-  }, [initialCaret, initialText]);
+    scroller.scrollTop = top;
+    scroller.scrollLeft = left;
+  });
+
+  useLayoutEffect(() => {
+    placeOnOpen();
+  }, []);
 
   function handleKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Escape') onCancel();
@@ -62,8 +82,14 @@ export function FileEditor({ path, initialText, indent, initialCaret, onSubmit, 
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto py-2 font-mono text-xs leading-relaxed">
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={scrollRef}
+        onScroll={(event) =>
+          onScrollChange({ top: event.currentTarget.scrollTop, left: event.currentTarget.scrollLeft })
+        }
+        className="min-h-0 flex-1 overflow-auto pt-2 pb-14 font-mono text-xs leading-relaxed"
+      >
         <div className="flex w-max min-w-full pr-4">
           <div aria-hidden className="w-16 shrink-0 select-none pr-3 text-right text-muted-foreground tabular-nums">
             {lines.map((_, index) => {
@@ -99,7 +125,7 @@ export function FileEditor({ path, initialText, indent, initialCaret, onSubmit, 
           </div>
         </div>
       </div>
-      <div className="flex gap-1.5 border-t px-4 py-1.5">
+      <div className="absolute right-5 bottom-3 flex gap-1 rounded-lg border bg-popover p-1 shadow-md">
         <Button type="button" size="xs" onClick={() => onSubmit(text)}>
           <Check aria-hidden />
           {t('debugger.lineEdit.apply')}
