@@ -117,7 +117,7 @@ function RuleRow({ rule, mocks }: RuleRowProps) {
       </button>
       <span className="col-span-3 col-start-2 flex gap-2.5 text-muted-foreground tabular-nums">
         <RuleHits rule={rule} count={mocks.hits[rule.id] ?? 0} />
-        <RuleDetail rule={rule} />
+        <RuleDetail rule={rule} scriptError={mocks.scriptErrors.get(rule.id)} />
       </span>
     </div>
   );
@@ -130,13 +130,24 @@ function RuleHits({ rule, count }: { rule: MockRule; count: number }) {
   return <span className={cn(count > 0 && 'text-edited')}>{t('debugger.mocks.hits', { count })}</span>;
 }
 
-function RuleDetail({ rule }: { rule: MockRule }) {
+function RuleDetail({ rule, scriptError }: { rule: MockRule; scriptError: string | undefined }) {
   const { t } = useTranslation();
-  const size = formatBytes(new TextEncoder().encode(rule.body).length);
-  const detail =
-    rule.delayMilliseconds > 0
-      ? t('debugger.mocks.delay', { milliseconds: rule.delayMilliseconds })
-      : t(rule.body === '' ? 'debugger.mocks.emptyBody' : 'debugger.mocks.bodySize', { size });
 
-  return <span className="truncate">{detail}</span>;
+  if (scriptError !== undefined) {
+    return (
+      <span className="truncate text-destructive" title={scriptError}>
+        {t('debugger.mocks.scriptError')}
+      </span>
+    );
+  }
+  return <span className="truncate">{bodyDetail(rule, t)}</span>;
+}
+
+function bodyDetail(rule: MockRule, t: ReturnType<typeof useTranslation>['t']): string {
+  if (rule.delayMilliseconds > 0) return t('debugger.mocks.delay', { milliseconds: rule.delayMilliseconds });
+  if (rule.bodyMode === 'javascript') return t('debugger.mocks.script');
+
+  const size = formatBytes(new TextEncoder().encode(rule.body).length);
+
+  return t(rule.body === '' ? 'debugger.mocks.emptyBody' : 'debugger.mocks.bodySize', { size });
 }

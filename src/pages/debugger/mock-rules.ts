@@ -4,6 +4,10 @@ import type { FetchPattern } from './useFetchPatterns.ts';
 
 export const MOCK_METHODS = ['ANY', 'GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 
+export const BODY_MODES = ['json', 'javascript'] as const;
+
+export const SCRIPT_TEMPLATE = '  return {\n    ...responseBody,\n  };';
+
 const MIN_STATUS = 100;
 
 const MAX_STATUS = 599;
@@ -13,7 +17,13 @@ const HTTP_OK = 200;
 const DEFAULT_CONTENT_TYPE = 'application/json';
 
 /**
- * `urlPart` is any piece of the address: a rule answers every request whose URL contains it, on any site.
+ * The headers the browser computes again for the body it is handed.
+ */
+const RECOMPUTED_HEADERS = ['content-length', 'content-encoding'];
+
+/**
+ * `urlPart` is any piece of the address: a rule answers every request whose URL contains it, on any site. `body` and
+ * `script` are both kept, so switching `bodyMode` loses neither; `isCallingApi` applies to the script alone.
  */
 export type MockRule = {
   id: string;
@@ -24,11 +34,21 @@ export type MockRule = {
   delayMilliseconds: number;
   headers: MockHeader[];
   body: string;
+  bodyMode: BodyMode;
+  script: string;
+  isCallingApi: boolean;
 };
+
+/**
+ * Rules saved before the script existed lack its fields.
+ */
+type StoredMockRule = Omit<MockRule, ScriptField> & Partial<Pick<MockRule, ScriptField>>;
 
 export type MockHeader = { name: string; value: string };
 
 const isMockMethod = (value: unknown): value is MockMethod => MOCK_METHODS.some((method) => method === value);
+
+const isBodyMode = (value: unknown): value is BodyMode => BODY_MODES.some((mode) => mode === value);
 
 const isMockHeader = (value: unknown): value is MockHeader =>
   typeof value === 'object' &&
@@ -39,9 +59,9 @@ const isMockHeader = (value: unknown): value is MockHeader =>
 export const isValidStatus = (status: number): boolean =>
   Number.isInteger(status) && status >= MIN_STATUS && status <= MAX_STATUS;
 
-export function isMockRule(value: unknown): value is MockRule {
+export function isMockRule(value: unknown): value is StoredMockRule {
   if (typeof value !== 'object' || value === null) return false;
-  const rule = value as MockRule;
+  const rule = value as StoredMockRule;
 
   return (
     typeof rule.id === 'string' &&
@@ -52,9 +72,24 @@ export function isMockRule(value: unknown): value is MockRule {
     Number.isFinite(rule.delayMilliseconds) &&
     Array.isArray(rule.headers) &&
     rule.headers.every(isMockHeader) &&
-    typeof rule.body === 'string'
+    typeof rule.body === 'string' &&
+    (rule.bodyMode === undefined || isBodyMode(rule.bodyMode)) &&
+    (rule.script === undefined || typeof rule.script === 'string') &&
+    (rule.isCallingApi === undefined || typeof rule.isCallingApi === 'boolean')
   );
 }
+
+export const completeRule = (rule: StoredMockRule): MockRule => ({
+  ...rule,
+  bodyMode: rule.bodyMode ?? 'json',
+  script: rule.script ?? SCRIPT_TEMPLATE,
+  isCallingApi: rule.isCallingApi ?? true,
+});
+
+/**
+ * Such a rule lets the request reach the server and answers once the real response is back.
+ */
+export const isResponseRule = (rule: MockRule): boolean => rule.bodyMode === 'javascript' && rule.isCallingApi;
 
 export const doesRuleMatch = (rule: MockRule, method: string, url: string): boolean =>
   rule.urlPart !== '' && url.includes(rule.urlPart) && (rule.method === 'ANY' || rule.method === method);
@@ -69,20 +104,33 @@ export const ruleFor = (rules: readonly MockRule[], method: string, url: string)
  * The browser pauses only these requests; the method is checked when one arrives.
  */
 export function mockPatterns(rules: readonly MockRule[]): FetchPattern[] {
-  const parts = new Set(rules.filter((rule) => rule.isOn && rule.urlPart !== '').map((rule) => rule.urlPart));
+  const patterns = rules
+    .filter((rule) => rule.isOn && rule.urlPart !== '')
+    .map(
+      (rule): FetchPattern => ({
+        urlPattern: `*${exactUrlPattern(rule.urlPart)}*`,
+        requestStage: isResponseRule(rule) ? 'Response' : 'Request',
+      }),
+    );
 
-  return [...parts].map((part) => ({
-    urlPattern: `*${exactUrlPattern(part)}*`,
-    requestStage: 'Request',
-  }));
+  return [...new Map(patterns.map((pattern) => [`${pattern.requestStage} ${pattern.urlPattern}`, pattern])).values()];
 }
 
 /**
  * A cross-origin call reads a made-up response only if it allows the calling page, so the page's origin is
- * allowed unless the rule sets that header itself.
+ * allowed unless the rule sets that header itself. The rule's headers replace the real ones of the same name.
  */
-export function responseHeadersOf(rule: MockRule, requestOrigin: string | undefined): MockHeader[] {
-  const headers = rule.headers.filter((header) => header.name.trim() !== '');
+export function responseHeadersOf(
+  rule: MockRule,
+  requestOrigin: string | undefined,
+  realHeaders: readonly MockHeader[] = [],
+): MockHeader[] {
+  const own = rule.headers.filter((header) => header.name.trim() !== '');
+  const isOwn = (name: string) => own.some((header) => header.name.toLowerCase() === name.toLowerCase());
+  const kept = realHeaders.filter(
+    (header) => !isOwn(header.name) && !RECOMPUTED_HEADERS.includes(header.name.toLowerCase()),
+  );
+  const headers = [...kept, ...own];
   const has = (name: string) => headers.some((header) => header.name.toLowerCase() === name);
 
   if (requestOrigin === undefined || has('access-control-allow-origin')) return headers;
@@ -105,6 +153,9 @@ export const newMockRule = (id: string): MockRule => ({
   delayMilliseconds: 0,
   headers: [{ name: 'Content-Type', value: DEFAULT_CONTENT_TYPE }],
   body: '',
+  bodyMode: 'json',
+  script: SCRIPT_TEMPLATE,
+  isCallingApi: true,
 });
 
 /**
@@ -149,3 +200,7 @@ export function partRanges(url: string, part: string): [number, number][] {
 }
 
 export type MockMethod = (typeof MOCK_METHODS)[number];
+
+export type BodyMode = (typeof BODY_MODES)[number];
+
+type ScriptField = 'bodyMode' | 'script' | 'isCallingApi';

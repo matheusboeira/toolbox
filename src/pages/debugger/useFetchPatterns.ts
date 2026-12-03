@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { textOfBase64 } from './script-overrides.ts';
 
 export type FetchPattern = { urlPattern: string; requestStage: 'Request' | 'Response' };
 
@@ -8,8 +9,9 @@ export type FetchPattern = { urlPattern: string; requestStage: 'Request' | 'Resp
 export type FetchPaused = {
   requestId: string;
   networkId?: string;
-  request: { url: string; method: string; headers: Record<string, string> };
+  request: { url: string; method: string; headers: Record<string, string>; postData?: string };
   responseStatusCode?: number;
+  responseHeaders?: { name: string; value: string }[];
   responseErrorReason?: string;
 };
 
@@ -17,6 +19,15 @@ export const isPausedBeforeSending = (paused: FetchPaused): boolean =>
   paused.responseStatusCode === undefined && paused.responseErrorReason === undefined;
 
 type Call = (method: string, params?: object) => Promise<unknown>;
+
+export async function responseTextOf(call: Call, requestId: string): Promise<string> {
+  const { body, base64Encoded } = (await call('Fetch.getResponseBody', { requestId })) as {
+    body: string;
+    base64Encoded: boolean;
+  };
+
+  return base64Encoded ? textOfBase64(body) : body;
+}
 
 /**
  * Each `Fetch.enable` replaces the patterns before it, so the edited scripts and the mock rules are sent together.

@@ -35,7 +35,7 @@ import {
 import { inlineSourceMap, parseSourceMap, resolveSource } from './source-map.ts';
 import { type PauseReason, pauseReasonOf, type StepStart, shouldStepAgain } from './stepping.ts';
 import { useConsole } from './useConsole.ts';
-import { type FetchPaused, isPausedBeforeSending, useFetchPatterns } from './useFetchPatterns.ts';
+import { type FetchPaused, useFetchPatterns } from './useFetchPatterns.ts';
 import { useLineEdits } from './useLineEdits.ts';
 import { useMocks } from './useMocks.ts';
 import { useNetwork } from './useNetwork.ts';
@@ -261,13 +261,14 @@ export function useDebugger() {
       'Debugger.scriptParsed': (params: ScriptParsed) => void loadScript(params).catch(showFailure),
       'Debugger.paused': paused,
       'Debugger.resumed': () => setFrames(undefined),
-      'Fetch.requestPaused': (params: FetchPaused) =>
-        void (isPausedBeforeSending(params) ? mocks.serve(params) : lineEditing.serveRequest(params)).catch(
-          showFailure,
-        ),
+      'Fetch.requestPaused': (params: FetchPaused) => void servePaused(params).catch(showFailure),
     };
 
     handlers[event.method]?.(event.params as never);
+  }
+
+  async function servePaused(paused: FetchPaused) {
+    if (!(await mocks.serve(paused))) await lineEditing.serveRequest(paused);
   }
 
   async function loadScript({ scriptId, url, sourceMapURL }: ScriptParsed) {

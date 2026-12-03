@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  completeRule,
   isMockRule,
   type MockRule,
   mockPatterns,
@@ -66,6 +67,15 @@ describe('mockPatterns', () => {
       { urlPattern: '*search\\?q=\\**', requestStage: 'Request' },
     ]);
   });
+
+  it('waits for the real response when a script calls the API', () => {
+    const script = { bodyMode: 'javascript', urlPart: '/user' } as const;
+
+    expect(mockPatterns([rule(script), rule({ ...script, isCallingApi: false })])).toEqual([
+      { urlPattern: '*/user*', requestStage: 'Response' },
+      { urlPattern: '*/user*', requestStage: 'Request' },
+    ]);
+  });
 });
 
 describe('responseHeadersOf', () => {
@@ -86,6 +96,19 @@ describe('responseHeadersOf', () => {
 
     const own = rule({ headers: [{ name: 'access-control-allow-origin', value: '*' }] });
     expect(responseHeadersOf(own, 'http://localhost:9090')).toEqual(own.headers);
+  });
+
+  it('keeps the real headers the rule does not replace, except those the new body changes', () => {
+    const real = [
+      { name: 'content-type', value: 'text/plain' },
+      { name: 'Content-Length', value: '10' },
+      { name: 'X-Trace', value: 'abc' },
+    ];
+
+    expect(responseHeadersOf(rule({}), undefined, real)).toEqual([
+      { name: 'X-Trace', value: 'abc' },
+      { name: 'Content-Type', value: 'application/json' },
+    ]);
   });
 });
 
@@ -115,6 +138,14 @@ describe('isMockRule', () => {
     expect(isMockRule({ ...newMockRule('a'), method: 'TRACE' })).toBe(false);
     expect(isMockRule({ ...newMockRule('a'), headers: [{ name: 1 }] })).toBe(false);
     expect(isMockRule(null)).toBe(false);
+    expect(isMockRule({ ...newMockRule('a'), bodyMode: 'xml' })).toBe(false);
+  });
+
+  it('completes a rule saved before scripts existed', () => {
+    const { bodyMode, script, isCallingApi, ...old } = newMockRule('a');
+
+    expect(isMockRule(old)).toBe(true);
+    expect(completeRule(old)).toEqual({ ...old, bodyMode, script, isCallingApi });
   });
 });
 

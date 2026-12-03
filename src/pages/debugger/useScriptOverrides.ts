@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { base64Of, exactUrlPattern, textOfBase64 } from './script-overrides.ts';
-import type { FetchPaused, SetFetchPatterns } from './useFetchPatterns.ts';
+import { base64Of, exactUrlPattern } from './script-overrides.ts';
+import { type FetchPaused, responseTextOf, type SetFetchPatterns } from './useFetchPatterns.ts';
 
 /**
  * `original` is the file as the server sent it when the edit was made; only that file takes `served` in its place.
@@ -35,19 +35,10 @@ export function useScriptOverrides(
     );
   }
 
-  async function responseText(requestId: string): Promise<string> {
-    const { body, base64Encoded } = (await call('Fetch.getResponseBody', { requestId })) as {
-      body: string;
-      base64Encoded: boolean;
-    };
-
-    return base64Encoded ? textOfBase64(body) : body;
-  }
-
   async function serve({ requestId, request, responseStatusCode }: FetchPaused) {
     const override = overrides.current.get(request.url);
     const isServed = override !== undefined && responseStatusCode === HTTP_OK;
-    const isCurrent = isServed && (await responseText(requestId)) === override.original;
+    const isCurrent = isServed && (await responseTextOf(call, requestId)) === override.original;
 
     if (!isCurrent || override === undefined) {
       await call('Fetch.continueRequest', { requestId });

@@ -1,13 +1,13 @@
 import { ChevronLeft, Trash2, X } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button.tsx';
 import { Input } from '@/components/ui/input.tsx';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select.tsx';
-import { Textarea } from '@/components/ui/textarea.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { HighlightedText } from '../search/HighlightedText.tsx';
 import { ConfirmAction } from './ConfirmAction.tsx';
+import { MockBodyEditor } from './MockBodyEditor.tsx';
 import {
   doesRuleMatch,
   isValidStatus,
@@ -17,7 +17,7 @@ import {
   methodLabel,
   partRanges,
 } from './mock-rules.ts';
-import { hasReadableBody, type NetworkRequest } from './network-requests.ts';
+import { hasReadableBody, type NetworkRequest, prettyBody } from './network-requests.ts';
 import { PANEL_FIELD } from './panel-classes.ts';
 import type { MocksState } from './useMocks.ts';
 import type { NetworkState } from './useNetwork.ts';
@@ -42,10 +42,22 @@ export type MockEditorProps = { rule: MockRule; mocks: MocksState; network: Netw
 export function MockEditor({ rule, mocks, network }: MockEditorProps) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState(rule);
+  const [isExpanded, setIsExpanded] = useState(false);
   const isSaved = mocks.rules.some((kept) => kept.id === rule.id);
   const matches = matchingRequests(network, draft);
   const canSave = draft.urlPart.trim() !== '' && isValidStatus(draft.status);
   const change = (changed: Partial<MockRule>) => setDraft((current) => ({ ...current, ...changed }));
+
+  useEffect(() => {
+    if (!isExpanded) return;
+
+    function collapseOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') setIsExpanded(false);
+    }
+
+    window.addEventListener('keydown', collapseOnEscape);
+    return () => window.removeEventListener('keydown', collapseOnEscape);
+  }, [isExpanded]);
 
   function copyRealResponse() {
     const real = matches.find((request) => hasReadableBody(request) && !mocks.mockedIds.has(request.requestId));
@@ -56,7 +68,7 @@ export function MockEditor({ rule, mocks, network }: MockEditorProps) {
     }
     network
       .responseBody(real)
-      .then((body) => change({ body: body ?? '' }))
+      .then((body) => change({ body: prettyBody(body ?? '').text }))
       .catch((error: unknown) =>
         toast.error(t('debugger.mocks.noRealResponse'), {
           description: error instanceof Error ? error.message : String(error),
@@ -87,31 +99,22 @@ export function MockEditor({ rule, mocks, network }: MockEditorProps) {
         </span>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-0.5">
-        <UrlPartFields draft={draft} onChange={change} />
-        <MatchList requests={matches} rule={draft} mockedIds={mocks.mockedIds} />
-        <StatusFields draft={draft} onChange={change} />
-        <div>
-          <div className={LABEL}>
-            {t('debugger.mocks.body')}
-            <Button
-              type="button"
-              variant="link"
-              size="xs"
-              className="h-auto p-0 text-primary-ink"
-              onClick={copyRealResponse}
-            >
-              {t('debugger.mocks.useRealResponse')}
-            </Button>
-          </div>
-          <Textarea
-            value={draft.body}
-            onChange={(event) => change({ body: event.target.value })}
-            aria-label={t('debugger.mocks.body')}
-            spellCheck={false}
-            className="min-h-40 font-mono text-xs md:text-xs"
-          />
-        </div>
-        <HeaderRows headers={draft.headers} onChange={(headers) => change({ headers })} />
+        {!isExpanded && (
+          <>
+            <UrlPartFields draft={draft} onChange={change} />
+            <MatchList requests={matches} rule={draft} mockedIds={mocks.mockedIds} />
+            <StatusFields draft={draft} onChange={change} />
+          </>
+        )}
+        <MockBodyEditor
+          draft={draft}
+          onChange={change}
+          onCopyRealResponse={copyRealResponse}
+          scriptError={mocks.scriptErrors.get(rule.id)}
+          isExpanded={isExpanded}
+          onToggleExpanded={() => setIsExpanded((current) => !current)}
+        />
+        {!isExpanded && <HeaderRows headers={draft.headers} onChange={(headers) => change({ headers })} />}
       </div>
       <div className="flex items-center gap-2 border-t pt-2">
         {isSaved && (
