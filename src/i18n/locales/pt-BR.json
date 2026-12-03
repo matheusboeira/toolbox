@@ -259,13 +259,12 @@
       "truncated": "Mostrando só os primeiros: refine a pesquisa."
     },
     "lineEdit": {
-      "edit": "Editar linha no navegador (duplo clique)",
-      "editBlock": "Editar as linhas {first} a {last} no navegador",
+      "edit": "Editar o arquivo no navegador (duplo clique)",
       "apply": "Aplicar",
       "cancel": "Cancelar",
       "restore": "Desfazer a edição",
-      "label": "Novo código da linha {line}",
-      "edited": "Linha editada. O navegador roda o código novo a partir da próxima vez que a página carregar.",
+      "label": "Código do arquivo",
+      "edited": "Arquivo editado. O navegador roda o código novo a partir da próxima vez que a página carregar.",
       "restored": "Edição desfeita. O código original volta na próxima vez que a página carregar.",
       "reload": "Recarregar agora",
       "reloadAction": "Recarregar",
@@ -284,8 +283,19 @@
       "copyTitle": "Copiar o arquivo inteiro, com as edições, para colar no projeto",
       "copied": "Arquivo copiado: cole no arquivo do projeto.",
       "copyFailed": "Não foi possível copiar o arquivo.",
-      "failed": "Não foi possível editar a linha.",
+      "failed": "Não foi possível editar o arquivo.",
+      "refused": "O compilador reescreve estas linhas (imports, tipos, JSX), então nada foi aplicado. Desfaça a mudança nelas e aplique de novo: {lines}",
       "notVerbatim": "O compilador mudou esta linha (imports renomeados, sintaxe convertida ou tipos), então ela não pode ser editada como TypeScript."
+    },
+    "storedEdits": {
+      "label": "Edições locais",
+      "on": "Edições locais ligadas: o navegador roda suas edições, guardadas entre sessões. Clique para rodar os arquivos originais.",
+      "off": "Edições locais desligadas: o navegador roda os arquivos originais e nada pode ser editado. Clique para voltar às suas edições.",
+      "turnedOn": "Edições locais ligadas. Elas rodam na próxima vez que a página carregar.",
+      "turnedOff": "Edições locais desligadas. Os arquivos originais rodam na próxima vez que a página carregar.",
+      "stale": "{file} mudou desde a edição guardada, então ela foi descartada e o navegador roda o arquivo atual.",
+      "keepFailed": "Não foi possível guardar as edições.",
+      "switchFailed": "Não foi possível trocar as edições locais."
     },
     "project": {
       "pick": "Escolher a pasta do projeto",
@@ -303,7 +313,27 @@
     },
     "panel": {
       "debug": "Depuração",
-      "network": "Rede"
+      "network": "Rede",
+      "logs": "Logs"
+    },
+    "console": {
+      "filter": "Filtrar logs…",
+      "levels": "Níveis de log",
+      "errors": "Erros",
+      "warnings": "Avisos",
+      "others": "Outros",
+      "empty": "Nenhum log ainda. Eles aparecem aqui conforme a página escreve no console; os erros do carregamento aparecem ao recarregar a página com o app conectado.",
+      "noMatch": "Nenhum log com esse filtro.",
+      "summary": "{shown} de {total}",
+      "clear": "Limpar",
+      "openSource": "Abrir {file}, linha {line}",
+      "run": "Rodar JavaScript na página (Enter; ↑ ↓ para os anteriores)",
+      "runPaused": "Rodar no ponto pausado, com as variáveis dele (Enter)",
+      "runLabel": "Comando para rodar na página",
+      "errorCount": {
+        "one": "1 erro no console",
+        "other": "{count} erros no console"
+      }
     },
     "network": {
       "filter": "Filtrar por URL…",

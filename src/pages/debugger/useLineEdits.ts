@@ -1,5 +1,9 @@
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
-import { t } from '@/i18n/translate.ts';
+import { toast } from 'sonner';
+import { readStoredEdits, writeStoredEdits } from '@/api/debugger.ts';
+import { errorText, t } from '@/i18n/translate.ts';
+import { readStored, writeStored } from '@/lib/browser-storage.ts';
+import { fileHunks } from './file-hunks.ts';
 import {
   editedRows,
   editKey,
@@ -9,6 +13,8 @@ import {
   isVerbatim,
   type LineEdit,
   type LineRange,
+  overlaps,
+  rangeLabel,
   regionText,
   savedLinesOf,
   wholeLines,
@@ -16,20 +22,12 @@ import {
   withoutOverlapping,
 } from './line-edit.ts';
 import { externalMapUrl } from './script-overrides.ts';
-import { type LoadedScript, mappingsOf, type Source } from './scripts.ts';
-import { type LineInsertion, mapWithInsertedLines, servedScript } from './served-script.ts';
-import type { Mapping } from './source-map.ts';
+import { type LoadedScript, mappingsOf, pathOf, type Source } from './scripts.ts';
+import { mapWithMappings, servedScript } from './served-script.ts';
+import { type BuiltScript, builtScriptOf, parsedStoredEdits, storedEdits } from './stored-edits.ts';
 import { useScriptOverrides } from './useScriptOverrides.ts';
 
-/**
- * A script as the server built it, kept from before the first edit: later loads get the edited one.
- */
-type BuiltScript = {
-  text: string;
-  mappings: readonly Mapping[];
-  mapUrl: string | undefined;
-  mapText: string | undefined;
-};
+const EDITING_KEY = 'toolbox.debugger.isEditingOn';
 
 export type LineEditsContext = {
   call: (method: string, params?: object) => Promise<unknown>;
@@ -38,13 +36,18 @@ export type LineEditsContext = {
   setSources: Dispatch<SetStateAction<ReadonlyMap<string, Source>>>;
 };
 
+const servedUrls = (scriptUrl: string, { mapUrl }: BuiltScript): string[] =>
+  mapUrl === undefined ? [scriptUrl] : [scriptUrl, mapUrl];
+
 const toMap = (edits: readonly LineEdit[]) => new Map(edits.map((edit) => [editKey(edit), edit]));
 
 export function useLineEdits(sources: ReadonlyMap<string, Source>, context: LineEditsContext) {
   const [lineEdits, setLineEdits] = useState<ReadonlyMap<string, LineEdit>>(new Map());
   const [isReloadPending, setIsReloadPending] = useState(false);
+  const [isEditingOn, setIsEditingOn] = useState(readStored(EDITING_KEY) !== 'false');
   const lineEditsRef = useRef(lineEdits);
-  const overrides = useScriptOverrides(context.call);
+  const origin = useRef<string>(undefined);
+  const overrides = useScriptOverrides(context.call, dropStale);
   const builtScripts = useRef(new Map<string, BuiltScript>());
   const builtLines = useRef(new Map<string, readonly string[]>());
   const mapUrls = useRef(new Map<string, string>());
@@ -94,34 +97,111 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
     if (built === undefined) return;
 
     if (own.length === 0) {
-      await overrides.remove(built.mapUrl === undefined ? [scriptUrl] : [scriptUrl, built.mapUrl]);
+      await overrides.remove(servedUrls(scriptUrl, built));
       return;
     }
-    const served = servedScript(built.text, own);
-    await overrides.set(scriptUrl, served.text);
-    await serveMap(built, served.insertions);
+    const served = servedScript(built.text, built.mappings, own);
+    await overrides.set(scriptUrl, { original: built.text, served: served.text });
+    if (built.mapUrl !== undefined && built.mapText !== undefined) {
+      await overrides.set(built.mapUrl, {
+        original: built.mapText,
+        served: mapWithMappings(built.mapText, served.mappings),
+      });
+    }
   }
 
   /**
-   * An external map moves along only when an edit added lines; otherwise the one built still fits.
+   * Kept per page origin, so the next session serves them again.
    */
-  async function serveMap(built: BuiltScript, insertions: readonly LineInsertion[]) {
-    if (built.mapUrl === undefined || built.mapText === undefined) return;
+  function keep(edits: Iterable<LineEdit>) {
+    const stored = storedEdits(edits, builtScripts.current, builtLines.current);
+    if (origin.current === undefined) return;
 
-    if (insertions.length === 0) await overrides.remove([built.mapUrl]);
-    else await overrides.set(built.mapUrl, mapWithInsertedLines(built.mapText, insertions));
+    writeStoredEdits(origin.current, stored === undefined ? null : JSON.stringify(stored)).catch((error: unknown) =>
+      toast.error(t('debugger.storedEdits.keepFailed'), { description: errorText(error) }),
+    );
   }
 
   function apply(next: readonly LineEdit[], shown: readonly LineEdit[]) {
     setLineEdits(toMap(next));
     setIsReloadPending(true);
     context.setSources((current) => withEditedLines(current, shown));
+    keep(next);
   }
 
   /**
-   * shortcut: other code on the edit's last generated line keeps its old columns, so its breakpoints may land off;
-   * shift the mappings if that turns up. Nothing checks the edited script parses until a load runs it; compile it
-   * first if broken edits turn out common.
+   * The server sent something other than the file the edits were made on, so they no longer fit it.
+   */
+  function dropStale(url: string) {
+    const [scriptUrl, built] =
+      [...builtScripts.current].find(([script, { mapUrl }]) => url === script || url === mapUrl) ?? [];
+    if (scriptUrl === undefined || built === undefined) return;
+
+    const all = [...lineEditsRef.current.values()];
+    const next = all.filter((edit) => edit.scriptUrl !== scriptUrl);
+    for (const edit of all.filter((own) => own.scriptUrl === scriptUrl)) builtLines.current.delete(edit.sourceUrl);
+    builtScripts.current.delete(scriptUrl);
+    lineEditsRef.current = toMap(next);
+    setLineEdits(lineEditsRef.current);
+    keep(next);
+    toast.warning(t('debugger.storedEdits.stale', { file: pathOf(scriptUrl) }));
+    overrides
+      .remove(servedUrls(scriptUrl, built))
+      .catch((error: unknown) => toast.error(t('debugger.storedEdits.keepFailed'), { description: errorText(error) }));
+  }
+
+  async function keptEdits(pageOrigin: string | undefined, isOn: boolean) {
+    const text = pageOrigin === undefined || !isOn ? null : await readStoredEdits(pageOrigin);
+    return text === null ? undefined : parsedStoredEdits(text);
+  }
+
+  /**
+   * The page running now loaded before the edits were served, so they run from its next load.
+   */
+  async function restore(pageOrigin: string | undefined, isOn: boolean) {
+    origin.current = pageOrigin;
+    const stored = await keptEdits(pageOrigin, isOn);
+    if (stored === undefined) return;
+
+    for (const script of stored.scripts) builtScripts.current.set(script.url, builtScriptOf(script));
+    for (const [url, lines] of stored.sourceLines) builtLines.current.set(url, lines);
+    lineEditsRef.current = toMap(stored.edits);
+    setLineEdits(lineEditsRef.current);
+    for (const script of stored.scripts) await serve(script.url, stored.edits);
+    setIsReloadPending(true);
+    context.setSources((current) => withEditedLines(current, stored.edits));
+  }
+
+  /**
+   * Off, the page runs its own files and nothing can be edited; the kept edits wait for the switch to come back on.
+   */
+  async function changeEditingOn(isOn: boolean) {
+    const all = [...lineEditsRef.current.values()];
+    const urls = [...builtScripts.current].flatMap(([url, built]) => servedUrls(url, built));
+
+    writeStored(EDITING_KEY, String(isOn));
+    setIsEditingOn(isOn);
+    setIsReloadPending(true);
+    if (isOn) {
+      await restore(origin.current, true);
+      return;
+    }
+    builtScripts.current = new Map();
+    builtLines.current = new Map();
+    lineEditsRef.current = new Map();
+    setLineEdits(lineEditsRef.current);
+    context.setSources((current) =>
+      withEditedLines(
+        current,
+        all.map((edit) => ({ ...edit, text: edit.compiledLines.join('\n') })),
+      ),
+    );
+    await overrides.remove(urls);
+  }
+
+  /**
+   * shortcut: nothing checks the edited script parses until a load runs it; compile it first if broken edits turn
+   * out common.
    */
   async function editBlock(sourceUrl: string, range: LineRange, text: string) {
     const source = sources.get(sourceUrl);
@@ -140,6 +220,52 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
 
     await serve(script.url, next);
     apply(next, [edit]);
+  }
+
+  /**
+   * Each stretch the typed file changes becomes a block edit, all or none: a stretch the compiler rewrote refuses
+   * the whole file. Earlier edits no stretch touches were typed back as built.
+   */
+  async function editFile(sourceUrl: string, text: string) {
+    const source = sources.get(sourceUrl);
+    const script = source && context.scripts.current.get(source.scriptId);
+    if (source === undefined || script === undefined) return;
+
+    const built = await builtScript(script);
+    const compiled = builtSourceLines(source);
+    const all = [...lineEdits.values()];
+    const earlier = all.filter((edit) => edit.sourceUrl === sourceUrl);
+    const hunks = fileHunks(compiled, text.split('\n'), earlier);
+    const regions = hunks.map((hunk) => regionOf(source, built, hunk.range));
+    const refused = hunks.filter((_, index) => regions[index] === undefined).map((hunk) => rangeLabel(hunk.range));
+    if (refused.length > 0) throw new Error(t('debugger.lineEdit.refused', { lines: refused.join(', ') }));
+
+    const edits = hunks.flatMap(({ range, text: hunkText }, index) => {
+      const compiledLines = compiled.slice(range.first, range.last + 1);
+      const savedLines = savedLinesOf(earlier, sourceUrl, range, compiledLines);
+      const region = regions[index];
+      return region === undefined
+        ? []
+        : [
+            {
+              sourceUrl,
+              scriptUrl: script.url,
+              firstLine: range.first,
+              compiledLines,
+              savedLines,
+              text: hunkText,
+              region,
+            },
+          ];
+    });
+    const typedBack = earlier
+      .filter((edit) => !hunks.some((hunk) => overlaps(edit, hunk.range)))
+      .map((edit) => ({ ...edit, text: edit.compiledLines.join('\n') }));
+    const shown = [...edits, ...typedBack];
+    const next = [...all.filter((edit) => edit.sourceUrl !== sourceUrl), ...shown.filter((edit) => !isSettled(edit))];
+
+    await serve(script.url, next);
+    apply(next, shown);
   }
 
   async function restoreFile(sourceUrl: string) {
@@ -166,13 +292,11 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
 
     for (const url of scriptUrls) builtScripts.current.delete(url);
     builtLines.current.delete(sourceUrl);
-    setLineEdits((current) =>
-      toMap(
-        [...current.values()].map((edit) =>
-          edit.sourceUrl === sourceUrl ? { ...edit, savedLines: editedRows(edit) } : edit,
-        ),
-      ),
+    const next = [...lineEdits.values()].map((edit) =>
+      edit.sourceUrl === sourceUrl ? { ...edit, savedLines: editedRows(edit) } : edit,
     );
+    setLineEdits(toMap(next));
+    keep(next);
     await overrides.remove([...scriptUrls, ...mapUrls]);
   }
 
@@ -197,6 +321,7 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
   }
 
   function reset() {
+    origin.current = undefined;
     setIsReloadPending(false);
     overrides.clear();
     builtScripts.current = new Map();
@@ -208,12 +333,16 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
   return {
     lineEdits,
     editBlock,
+    editFile,
     restoreFile,
     markSaved,
     noteScript,
     sourcesLoaded,
     reset,
     isReloadPending,
+    isEditingOn,
+    changeEditingOn,
+    restore: (pageOrigin: string | undefined) => restore(pageOrigin, isEditingOn),
     pageLoaded: () => setIsReloadPending(false),
     serveRequest: overrides.serve,
   };

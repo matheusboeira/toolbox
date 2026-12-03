@@ -1,4 +1,4 @@
-import { Copy, Lock, LockOpen, RefreshCw, RotateCcw, Save } from 'lucide-react';
+import { Copy, Lock, LockOpen, Pencil, PencilOff, RefreshCw, RotateCcw, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { saveSourceLines } from '@/api/debugger.ts';
 import { Button } from '@/components/ui/button.tsx';
@@ -50,8 +50,32 @@ export function SourceActions({ source, lineEditing }: SourceActionsProps) {
       );
   }
 
+  function changeEditingOn(isOn: boolean) {
+    lineEditing
+      .changeEditingOn(isOn)
+      .then(() =>
+        toastWithReload(
+          t(isOn ? 'debugger.storedEdits.turnedOn' : 'debugger.storedEdits.turnedOff'),
+          lineEditing.reloadPage,
+        ),
+      )
+      .catch((error: unknown) =>
+        toast.error(t('debugger.storedEdits.switchFailed'), { description: errorText(error) }),
+      );
+  }
+
   return (
     <div className="ml-auto flex shrink-0 items-center gap-1">
+      <Toggle
+        variant="outline"
+        size="sm"
+        pressed={lineEditing.isEditingOn}
+        onPressedChange={changeEditingOn}
+        title={t(lineEditing.isEditingOn ? 'debugger.storedEdits.on' : 'debugger.storedEdits.off')}
+      >
+        {lineEditing.isEditingOn ? <Pencil aria-hidden /> : <PencilOff aria-hidden />}
+        {t('debugger.storedEdits.label')}
+      </Toggle>
       {IS_SAVING_SHOWN && <SaveToProject source={source} lineEditing={lineEditing} />}
       {editCount > 0 && (
         <span className="flex h-7 items-center gap-1 rounded-md border pl-2 text-[0.8rem]">

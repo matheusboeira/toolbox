@@ -73,6 +73,43 @@ export function decodeMappings(mappings: string): Mapping[] {
   return decoded;
 }
 
+function encodeValue(value: number): string {
+  let rest = value < 0 ? (-value << 1) | 1 : value << 1;
+  let encoded = '';
+
+  do {
+    const digit = rest & VLQ_DIGIT_MASK;
+    rest >>>= VLQ_SHIFT;
+    encoded += BASE64_DIGITS[rest > 0 ? digit | VLQ_CONTINUATION : digit];
+  } while (rest > 0);
+  return encoded;
+}
+
+/**
+ * The inverse of `decodeMappings`; names are not kept.
+ */
+export function encodeMappings(mappings: readonly Mapping[]): string {
+  const sorted = [...mappings].sort(
+    (one, other) => one.generatedLine - other.generatedLine || one.generatedColumn - other.generatedColumn,
+  );
+  const lines = Array.from({ length: (sorted.at(-1)?.generatedLine ?? -1) + 1 }, () => [] as string[]);
+  const last = { generatedLine: -1, generatedColumn: 0, sourceIndex: 0, originalLine: 0, originalColumn: 0 };
+
+  for (const mapping of sorted) {
+    const previousColumn = mapping.generatedLine === last.generatedLine ? last.generatedColumn : 0;
+    const fields = [
+      mapping.generatedColumn - previousColumn,
+      mapping.sourceIndex - last.sourceIndex,
+      mapping.originalLine - last.originalLine,
+      mapping.originalColumn - last.originalColumn,
+    ];
+
+    lines[mapping.generatedLine]?.push(fields.map(encodeValue).join(''));
+    Object.assign(last, mapping);
+  }
+  return lines.map((segments) => segments.join(',')).join(';');
+}
+
 /**
  * The mapping the generated position falls in: the last one starting at or before it on its line.
  */

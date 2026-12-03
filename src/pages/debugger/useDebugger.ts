@@ -13,6 +13,7 @@ import { useStoredList } from '@/components/useStoredList.ts';
 import { errorText, t } from '@/i18n/translate.ts';
 import { readStored, writeStored } from '@/lib/browser-storage.ts';
 import { type CdpClient, type CdpEvent, createCdpClient } from './cdp.ts';
+import { type LogPlace, valueText } from './console-entries.ts';
 import {
   asExpression,
   callArgument,
@@ -39,6 +40,7 @@ import {
 } from './scripts.ts';
 import { inlineSourceMap, parseSourceMap, resolveSource } from './source-map.ts';
 import { type PauseReason, pauseReasonOf, type StepStart, shouldStepAgain } from './stepping.ts';
+import { useConsole } from './useConsole.ts';
 import { useLineEdits } from './useLineEdits.ts';
 import { useNetwork } from './useNetwork.ts';
 
@@ -148,6 +150,7 @@ export function useDebugger() {
 
   const call = (method: string, params: object = {}): Promise<unknown> => callOn(session.current, method, params);
   const network = useNetwork(call);
+  const browserConsole = useConsole();
   const lineEditing = useLineEdits(sources, { call, fetchInPage, scripts, setSources });
 
   async function connect(browser: Browser, profile: Profile) {
@@ -190,6 +193,7 @@ export function useDebugger() {
     setPlacedIds(new Map());
     setFrames(undefined);
     lineEditing.reset();
+    browserConsole.clear();
   }
 
   async function refreshTabs(): Promise<Tab[]> {
@@ -223,7 +227,10 @@ export function useDebugger() {
       targetInfo: TargetInfo;
     };
     writeStored(LAST_ORIGIN_KEY, originOf(targetInfo.url) ?? '');
+    await lineEditing.restore(originOf(targetInfo.url)).catch(showFailure);
     await call('Network.enable');
+    await call('Runtime.enable');
+    await call('Log.enable');
     await call('Debugger.enable');
     await call('Debugger.setBlackboxPatterns', { patterns: LIBRARY_PATTERNS });
   }
@@ -231,7 +238,11 @@ export function useDebugger() {
   function handleEvent(event: CdpEvent) {
     if (event.sessionId === undefined || event.sessionId !== session.current?.sessionId) return;
 
-    if (network.receive(event.method, event.params)) lineEditing.pageLoaded();
+    if (network.receive(event.method, event.params)) {
+      lineEditing.pageLoaded();
+      browserConsole.clear();
+    }
+    if (browserConsole.receive(event.method, event.params)) return;
 
     const handlers: Readonly<Record<string, (params: never) => void>> = {
       'Debugger.scriptParsed': (params: ScriptParsed) => void loadScript(params).catch(showFailure),
@@ -309,6 +320,19 @@ export function useDebugger() {
     setFrameIndex(0);
     void ensureGeneratedSource(callFrames[0]).catch(showFailure);
     void getCurrentWindow().setFocus().catch(showFailure);
+  }
+
+  /**
+   * The original line a message came from, when its file is one the code view can show.
+   */
+  function logSource(place: LogPlace | undefined): { sourceUrl: string; line: number } | undefined {
+    if (place === undefined) return undefined;
+
+    const script = place.scriptId === undefined ? undefined : scripts.current.get(place.scriptId);
+    const located = script
+      ? sourceLine(script, { line: place.line, column: place.column })
+      : { sourceUrl: place.url, line: place.line };
+    return sources.has(located.sourceUrl) ? located : undefined;
   }
 
   function frameOf(callFrame: CallFrame): Frame {
@@ -434,6 +458,20 @@ export function useDebugger() {
     };
   }
 
+  /**
+   * Paused, the code runs in the selected frame, where its variables are; otherwise in the page, as typed into the
+   * browser's console.
+   */
+  async function runInPage(expression: string) {
+    const options = { expression, includeCommandLineAPI: true, generatePreview: true };
+    const evaluated = (await (frame === undefined
+      ? call('Runtime.evaluate', { ...options, replMode: true, awaitPromise: true, userGesture: true })
+      : call('Debugger.evaluateOnCallFrame', { ...options, callFrameId: frame.callFrameId }))) as Evaluated;
+
+    if (evaluated.exceptionDetails === undefined) browserConsole.note('result', valueText(evaluated.result));
+    else browserConsole.note('error', exceptionMessage(evaluated.exceptionDetails));
+  }
+
   function step(kind: (typeof STEPS)[number]) {
     const top = frames?.[0];
     if (top === undefined) return;
@@ -470,9 +508,12 @@ export function useDebugger() {
     loadChildren: (objectId: string) => properties(session.current, objectId),
     lineEdits: lineEditing.lineEdits,
     editBlock: lineEditing.editBlock,
+    editFile: lineEditing.editFile,
     markSaved: (sourceUrl: string) => void lineEditing.markSaved(sourceUrl).catch(showFailure),
     restoreFile: lineEditing.restoreFile,
     isReloadPending: lineEditing.isReloadPending,
+    isEditingOn: lineEditing.isEditingOn,
+    changeEditingOn: lineEditing.changeEditingOn,
     reloadPage: async () => {
       if (frames !== undefined) await call('Debugger.resume');
       await call('Page.reload');
@@ -489,6 +530,16 @@ export function useDebugger() {
     removeAllBreakpoints: () => void removeAllBreakpoints().catch(showFailure),
     step,
     network,
+    logs: {
+      ...browserConsole,
+      sourceOf: logSource,
+      canRun: status === 'connected' && tabId !== undefined,
+      isPaused: frame !== undefined,
+      run: (expression: string) => {
+        browserConsole.note('command', expression);
+        runInPage(expression).catch((error: unknown) => browserConsole.note('error', errorText(error)));
+      },
+    },
   };
 }
 

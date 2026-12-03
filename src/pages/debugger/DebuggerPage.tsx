@@ -133,10 +133,16 @@ export default function DebuggerPage() {
                   files.pin(url);
                   return debug.editBlock(url, range, text);
                 },
+                editFile: (url, text) => {
+                  files.pin(url);
+                  return debug.editFile(url, text);
+                },
                 markSaved: debug.markSaved,
                 restoreFile: debug.restoreFile,
                 reloadPage: debug.reloadPage,
                 isReloadPending: debug.isReloadPending,
+                isEditingOn: debug.isEditingOn,
+                changeEditingOn: debug.changeEditingOn,
                 origin: debug.tabOrigin,
               }}
             />

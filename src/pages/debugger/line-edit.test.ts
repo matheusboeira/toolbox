@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  coveringRange,
   editedRows,
   generatedRegion,
   isLineChanged,
@@ -100,11 +99,6 @@ describe('editedRows', () => {
 
 describe('ranges', () => {
   const edits = [edit(4, ['a', 'b'], 'x\ny\nz'), edit(9, ['c'], 'w')];
-
-  it('grows a range over the edits it touches', () => {
-    expect(coveringRange(edits, 'app.ts', { first: 5, last: 9 })).toEqual({ first: 4, last: 9 });
-    expect(coveringRange(edits, 'app.ts', { first: 6, last: 7 })).toEqual({ first: 6, last: 7 });
-  });
 
   it('shows each edit as typed', () => {
     const lines = ['0', '1', '2', '3', 'x', 'y\nz', '6'];

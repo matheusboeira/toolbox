@@ -1,53 +1,64 @@
 import { describe, expect, it } from 'vitest';
 import type { LineEdit } from './line-edit.ts';
 import { base64Of } from './script-overrides.ts';
-import { servedScript, withInsertedLines } from './served-script.ts';
+import { servedScript } from './served-script.ts';
+import { decodeMappings, encodeMappings, type Mapping } from './source-map.ts';
 
 const edit = (startLine: number, endLine: number, endColumn: number, text: string): LineEdit => ({
   sourceUrl: 'app.ts',
   scriptUrl: 'app.js',
   firstLine: startLine,
-  compiledLines: [],
+  compiledLines: Array<string>(endLine - startLine + 1).fill(''),
   savedLines: [],
   text,
   region: { startLine, startColumn: 2, endLine, endColumn },
 });
 
+const at = (generatedLine: number, generatedColumn: number, originalLine: number, originalColumn = 0): Mapping => ({
+  generatedLine,
+  generatedColumn,
+  sourceIndex: 0,
+  originalLine,
+  originalColumn,
+});
+
 describe('servedScript', () => {
   const built = ['run(() => {', '  a();', '  b();', '});'].join('\n');
+  const mappings = [at(0, 0, 0), at(1, 2, 1, 2), at(2, 2, 2, 2), at(3, 0, 3)];
 
   it('puts an edit in place and keeps the semicolon the compiler added', () => {
-    expect(servedScript(built, [edit(1, 1, 6, 'c()')]).text).toBe(
+    expect(servedScript(built, mappings, [edit(1, 1, 6, 'c()')]).text).toBe(
       ['run(() => {', '  c();', '  b();', '});'].join('\n'),
     );
   });
 
-  it('keeps the line count of a shorter edit and reports the lines a longer one adds', () => {
-    expect(servedScript(built, [edit(1, 2, 6, 'c()')]).text).toBe(['run(() => {', '  c();', '', '});'].join('\n'));
-
-    const longer = servedScript(built, [edit(1, 1, 6, 'if (x) {\n    c()\n  }')]);
-    expect(longer.text.split('\n')).toHaveLength(6);
-    expect(longer.insertions).toEqual([{ afterLine: 1, count: 2 }]);
+  it('keeps the line count of a shorter edit', () => {
+    expect(servedScript(built, mappings, [edit(1, 2, 6, 'c()')]).text).toBe(
+      ['run(() => {', '  c();', '', '});'].join('\n'),
+    );
   });
 
-  it('moves an inline source map along', () => {
-    const map = base64Of(JSON.stringify({ mappings: 'AAAA;AACA;AACA' }));
-    const served = servedScript(`${built}\n//# sourceMappingURL=data:application/json;base64,${map}`, [
+  it('maps every added line to the edited line, and moves the code below', () => {
+    const longer = servedScript(built, mappings, [edit(1, 1, 6, 'if (x) {\n    c()\n  }')]);
+
+    expect(longer.text.split('\n')).toHaveLength(6);
+    expect(decodeMappings(longer.mappings)).toEqual([
+      at(0, 0, 0),
+      at(1, 2, 1, 0),
+      at(2, 4, 1, 4),
+      at(3, 2, 1, 2),
+      at(4, 2, 2, 2),
+      at(5, 0, 3),
+    ]);
+  });
+
+  it('rewrites an inline source map', () => {
+    const map = base64Of(JSON.stringify({ mappings: encodeMappings(mappings) }));
+    const served = servedScript(`${built}\n//# sourceMappingURL=data:application/json;base64,${map}`, mappings, [
       edit(1, 1, 6, 'c()\nd()'),
     ]);
     const servedMap = served.text.match(/base64,(\S+)/)?.[1] ?? '';
 
-    expect(JSON.parse(atob(servedMap))).toEqual({ mappings: 'AAAA;AACA;;AACA' });
-  });
-});
-
-describe('withInsertedLines', () => {
-  it('adds empty generated lines below each edit, bottom first', () => {
-    expect(
-      withInsertedLines('A;B;C', [
-        { afterLine: 0, count: 1 },
-        { afterLine: 1, count: 2 },
-      ]),
-    ).toBe('A;;B;;;C');
+    expect(JSON.parse(atob(servedMap))).toEqual({ mappings: served.mappings });
   });
 });

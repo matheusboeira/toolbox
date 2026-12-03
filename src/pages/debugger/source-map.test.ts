@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   decodeMappings,
+  encodeMappings,
   generatedPosition,
   inlineSourceMap,
   originalPosition,
@@ -27,6 +28,14 @@ describe('decodeMappings', () => {
       { generatedLine: 0, generatedColumn: 16, sourceIndex: 0, originalLine: 0, originalColumn: 16 },
       { generatedLine: 0, generatedColumn: 17, sourceIndex: 0, originalLine: 0, originalColumn: 15 },
     ]);
+  });
+});
+
+describe('encodeMappings', () => {
+  it('encodes what it decodes, negative steps included', () => {
+    const mappings = decodeMappings('AAAA,IAAI;;AAChBA,KAAK;gBAAgB,CAAD');
+
+    expect(decodeMappings(encodeMappings(mappings))).toEqual(mappings);
   });
 });
 

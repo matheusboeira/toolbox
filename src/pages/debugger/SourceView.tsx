@@ -10,13 +10,12 @@ import { findInLines, rangesByLine } from '../search/find-in-lines.ts';
 import { HighlightedText } from '../search/HighlightedText.tsx';
 import { useFileFind } from '../search/useFileFind.ts';
 import { useSyntaxColors } from '../search/useSyntaxColors.ts';
-import { BlockEditor } from './BlockEditor.tsx';
 import { type Word, wordAt, wordSpan } from './definitions.ts';
-import { LineEditor } from './LineEditor.tsx';
+import { FileEditor } from './FileEditor.tsx';
 import { isLineChanged, type LineEdit, type LineRange } from './line-edit.ts';
 import { SourceActions } from './SourceActions.tsx';
 import { type Breakpoint, isBreakpointOn, pathOf, type Source } from './scripts.ts';
-import { type BlockEditing, useBlockEditing } from './useBlockEditing.ts';
+import { type FileEditing, useFileEditing } from './useFileEditing.ts';
 import { columnAt, useValueHover, type ValueSource } from './useValueHover.ts';
 import { ValueHover } from './ValueHover.tsx';
 
@@ -42,6 +41,7 @@ export type SourceViewProps = {
 export type LineEditing = {
   lineEdits: ReadonlyMap<string, LineEdit>;
   editBlock: (sourceUrl: string, range: LineRange, text: string) => Promise<void>;
+  editFile: (sourceUrl: string, text: string) => Promise<void>;
   markSaved: (sourceUrl: string) => void;
   restoreFile: (sourceUrl: string) => Promise<void>;
   reloadPage: () => Promise<void>;
@@ -49,6 +49,11 @@ export type LineEditing = {
    * Edits made since the page last loaded, which run only once it loads again.
    */
   isReloadPending: boolean;
+  /**
+   * Edits are kept between sessions; off, the page runs its own files and nothing can be edited.
+   */
+  isEditingOn: boolean;
+  changeEditingOn: (isOn: boolean) => Promise<void>;
   origin: string | undefined;
 };
 
@@ -103,8 +108,8 @@ function CodeLines({
   lineEditing,
 }: CodeLinesProps) {
   const { t } = useTranslation();
-  const blockEditing = useBlockEditing(source, lineEditing);
-  const { editing } = blockEditing;
+  const fileEditing = useFileEditing(source, lineEditing);
+  const { editing } = fileEditing;
   const [selectedLine, setSelectedLine] = useState(revealLine);
   const [seenRevealLine, setSeenRevealLine] = useState(revealLine);
   const hover = useValueHover(valueSource);
@@ -134,8 +139,20 @@ function CodeLines({
     if (shownLine !== undefined) listRef.current?.scrollToIndex(shownLine, { align: 'center' });
   }, [shownLine]);
 
+  if (editing !== undefined) {
+    return (
+      <FileEditor
+        path={syntaxPath}
+        initialText={editing.text}
+        initialCaret={editing.caret}
+        indent={fileEditing.indent}
+        onSubmit={fileEditing.submit}
+        onCancel={fileEditing.cancel}
+      />
+    );
+  }
+
   function codeOf(line: number, text: string) {
-    if (editing?.range.first === line) return <CodeEditor path={syntaxPath} blockEditing={blockEditing} />;
     return (
       <span
         data-code
@@ -157,10 +174,10 @@ function CodeLines({
           className="select-text"
           onContextMenu={(event) => {
             hover.close();
-            blockEditing.openMenu(event.target);
+            fileEditing.openMenu(event.target);
           }}
           onDoubleClick={(event) => {
-            blockEditing.startAt(event.target);
+            fileEditing.startAt(event.target);
           }}
           onClick={(event) => {
             const clicked = event.ctrlKey || event.metaKey ? pointedWord(event.nativeEvent, source.lines) : undefined;
@@ -182,9 +199,6 @@ function CodeLines({
               <Virtualizer ref={listRef} scrollRef={scrollRef}>
                 {source.lines.map((text, line) => {
                   const number = line + 1;
-                  if (blockEditing.isUnderEditor(line)) {
-                    return <div key={number} data-line={line} />;
-                  }
                   const hasBreakpoint = breakpointLines.has(line);
                   const label = t(hasBreakpoint ? 'debugger.breakpoints.remove' : 'debugger.breakpoints.add', {
                     line: number,
@@ -231,7 +245,7 @@ function CodeLines({
             />
           </div>
         </ContextMenuTrigger>
-        <EditMenu blockEditing={blockEditing} />
+        <EditMenu fileEditing={fileEditing} />
       </ContextMenu>
       {find.isOpen && (
         <FindBar
@@ -264,54 +278,27 @@ function SourcePath({ url }: { url: string }) {
   );
 }
 
-function EditMenu({ blockEditing }: { blockEditing: BlockEditing }) {
+function EditMenu({ fileEditing }: { fileEditing: FileEditing }) {
   const { t } = useTranslation();
-  const { menuRange } = blockEditing;
-  const isBlock = menuRange !== undefined && menuRange.last > menuRange.first;
+  const { menuLine } = fileEditing;
 
   return (
     <ContextMenuContent>
       <ContextMenuItem
-        disabled={menuRange === undefined}
-        onSelect={() => menuRange !== undefined && blockEditing.start(menuRange)}
+        disabled={menuLine === undefined || !fileEditing.isEditingOn}
+        onSelect={() => menuLine !== undefined && fileEditing.start(menuLine)}
       >
         <Pencil aria-hidden />
-        {isBlock
-          ? t('debugger.lineEdit.editBlock', { first: menuRange.first + 1, last: menuRange.last + 1 })
-          : t('debugger.lineEdit.edit')}
+        {t('debugger.lineEdit.edit')}
       </ContextMenuItem>
-      <ContextMenuItem disabled={blockEditing.restorable === undefined} onSelect={blockEditing.restore}>
+      <ContextMenuItem
+        disabled={fileEditing.restorable === undefined || !fileEditing.isEditingOn}
+        onSelect={fileEditing.restore}
+      >
         <Undo2 aria-hidden />
         {t('debugger.lineEdit.restore')}
       </ContextMenuItem>
     </ContextMenuContent>
-  );
-}
-
-function CodeEditor({ path, blockEditing }: { path: string; blockEditing: BlockEditing }) {
-  const { t } = useTranslation();
-  const { editing } = blockEditing;
-  if (editing === undefined) return null;
-
-  const label = t('debugger.lineEdit.label', { line: editing.range.first + 1 });
-
-  return editing.isBlock ? (
-    <BlockEditor
-      path={path}
-      initialText={editing.text}
-      label={label}
-      onSubmit={blockEditing.submit}
-      onCancel={blockEditing.cancel}
-    />
-  ) : (
-    <LineEditor
-      path={path}
-      initialText={editing.text}
-      label={label}
-      onSubmit={blockEditing.submit}
-      onAddLine={blockEditing.expand}
-      onCancel={blockEditing.cancel}
-    />
   );
 }
 

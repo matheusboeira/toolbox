@@ -18,6 +18,9 @@ export function base64Of(text: string): string {
   return btoa(binary);
 }
 
+export const textOfBase64 = (base64: string): string =>
+  new TextDecoder().decode(Uint8Array.from(atob(base64), (character) => character.charCodeAt(0)));
+
 /**
  * Scripts from `eval` or extensions have no URL to resolve a map against; an inline map travels in the script.
  */

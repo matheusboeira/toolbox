@@ -1,75 +1,110 @@
 import { type GeneratedRegion, type LineEdit, regionText } from './line-edit.ts';
-import { base64Of } from './script-overrides.ts';
-
-/**
- * Generated lines an edit added below `afterLine`, a line of the script as built.
- */
-export type LineInsertion = { afterLine: number; count: number };
+import { base64Of, textOfBase64 } from './script-overrides.ts';
+import { encodeMappings, type Mapping } from './source-map.ts';
 
 const INLINE_MAP = /(\/\/[#@] sourceMappingURL=data:application\/json;(?:charset=utf-8;)?base64,)([A-Za-z0-9+/=]+)/;
 
+const indentationOf = (line: string): number => /^\s*/.exec(line)?.[0].length ?? 0;
+
 /**
- * A shorter edit keeps the region's line count with blank lines, so only longer ones move the code below.
+ * The region's code as served: the edit with the compiler's semicolon kept, padded with blank lines to the region's
+ * line count when shorter.
  */
-function replaceRegion(lines: string[], region: GeneratedRegion, text: string): number {
+function servedLines(lines: readonly string[], region: GeneratedRegion, text: string): string[] {
   const current = regionText(lines.join('\n'), region);
   const needsSemicolon = current.trimEnd().endsWith(';') && !text.trimEnd().endsWith(';');
   const inserted = `${text.trim()}${needsSemicolon ? ';' : ''}`.split('\n');
   const regionLineCount = region.endLine - region.startLine + 1;
-  const padded = [...inserted, ...Array<string>(Math.max(0, regionLineCount - inserted.length)).fill('')];
+
+  return [...inserted, ...Array<string>(Math.max(0, regionLineCount - inserted.length)).fill('')];
+}
+
+const isInside = (mapping: Mapping, region: GeneratedRegion): boolean =>
+  (mapping.generatedLine > region.startLine ||
+    (mapping.generatedLine === region.startLine && mapping.generatedColumn >= region.startColumn)) &&
+  (mapping.generatedLine < region.endLine ||
+    (mapping.generatedLine === region.endLine && mapping.generatedColumn < region.endColumn));
+
+/**
+ * Each served line of the edit maps to its row of the original, as the code view lays the edit over it: added
+ * lines go to the last row. Code after the region moves with it.
+ */
+function editedMappings(mappings: readonly Mapping[], edit: LineEdit, served: readonly string[]): Mapping[] {
+  const { region } = edit;
+  const sourceIndex = mappings.find((mapping) => isInside(mapping, region))?.sourceIndex;
+  const addedLines = served.length - (region.endLine - region.startLine + 1);
+  const afterColumn = (served.length === 1 ? region.startColumn : 0) + (served.at(-1)?.length ?? 0);
+  const typedLines = edit.text.split('\n');
+  const trimmedRows = (/^\s*/.exec(edit.text)?.[0].match(/\n/g) ?? []).length;
+  const moved = mappings
+    .filter((mapping) => !isInside(mapping, region))
+    .map((mapping) => {
+      const isOnEndLine = mapping.generatedLine === region.endLine;
+      const isAfter =
+        mapping.generatedLine > region.endLine || (isOnEndLine && mapping.generatedColumn >= region.endColumn);
+      if (!isAfter) return mapping;
+      return {
+        ...mapping,
+        generatedLine: mapping.generatedLine + addedLines,
+        generatedColumn: mapping.generatedColumn + (isOnEndLine ? afterColumn - region.endColumn : 0),
+      };
+    });
+  const added = served.flatMap((line, index) => {
+    const row = index + trimmedRows;
+    if (sourceIndex === undefined || line.trim() === '') return [];
+    return [
+      {
+        generatedLine: region.startLine + index,
+        generatedColumn: index === 0 ? region.startColumn : indentationOf(line),
+        sourceIndex,
+        originalLine: edit.firstLine + Math.min(row, edit.compiledLines.length - 1),
+        originalColumn: indentationOf(typedLines[row] ?? ''),
+      },
+    ];
+  });
+
+  return [...moved, ...added];
+}
+
+function replaceRegion(lines: string[], region: GeneratedRegion, served: readonly string[]) {
   const before = (lines[region.startLine] ?? '').slice(0, region.startColumn);
   const after = (lines[region.endLine] ?? '').slice(region.endColumn);
-  const lastIndex = padded.length - 1;
+  const lastIndex = served.length - 1;
 
   lines.splice(
     region.startLine,
-    regionLineCount,
-    ...padded.map((line, index) => `${index === 0 ? before : ''}${line}${index === lastIndex ? after : ''}`),
+    region.endLine - region.startLine + 1,
+    ...served.map((line, index) => `${index === 0 ? before : ''}${line}${index === lastIndex ? after : ''}`),
   );
-  return Math.max(0, inserted.length - regionLineCount);
+}
+
+export function mapWithMappings(mapText: string, mappings: string): string {
+  return JSON.stringify({ ...(JSON.parse(mapText) as object), mappings });
 }
 
 /**
- * Empty generated lines carry no mappings, and the mappings encode positions relative to the previous one, so the
- * code below moves down without re-encoding anything.
+ * The script as built with every edit of it in place, and its mappings moved along; a map inline in the script is
+ * rewritten here, an external one takes `mappings`.
  */
-export function withInsertedLines(mappings: string, insertions: readonly LineInsertion[]): string {
-  const lines = mappings.split(';');
-  const bottomUp = [...insertions].sort((one, other) => other.afterLine - one.afterLine);
-
-  for (const { afterLine, count } of bottomUp) lines.splice(afterLine + 1, 0, ...Array<string>(count).fill(''));
-  return lines.join(';');
-}
-
-export function mapWithInsertedLines(mapText: string, insertions: readonly LineInsertion[]): string {
-  const map = JSON.parse(mapText) as { mappings: string };
-
-  return JSON.stringify({ ...map, mappings: withInsertedLines(map.mappings, insertions) });
-}
-
-const textOfBase64 = (base64: string): string =>
-  new TextDecoder().decode(Uint8Array.from(atob(base64), (character) => character.charCodeAt(0)));
-
-/**
- * The script as built with every edit of it in place; a map inline in the script is moved along, an external one
- * needs `insertions`.
- */
-export function servedScript(built: string, edits: readonly LineEdit[]) {
+export function servedScript(built: string, builtMappings: readonly Mapping[], edits: readonly LineEdit[]) {
   const lines = built.split('\n');
   const bottomUp = [...edits].sort(
     (one, other) => other.region.startLine - one.region.startLine || other.region.startColumn - one.region.startColumn,
   );
-  const insertions = bottomUp.flatMap((edit) => {
-    const count = replaceRegion(lines, edit.region, edit.text);
-    return count > 0 ? [{ afterLine: edit.region.endLine, count }] : [];
-  });
+  let mappings = builtMappings;
+
+  for (const edit of bottomUp) {
+    const served = servedLines(lines, edit.region, edit.text);
+    mappings = editedMappings(mappings, edit, served);
+    replaceRegion(lines, edit.region, served);
+  }
+  const encoded = encodeMappings(mappings);
   const text = lines
     .join('\n')
-    .replace(INLINE_MAP, (_, prefix: string, base64: string) =>
-      insertions.length === 0
-        ? `${prefix}${base64}`
-        : `${prefix}${base64Of(mapWithInsertedLines(textOfBase64(base64), insertions))}`,
+    .replace(
+      INLINE_MAP,
+      (_, prefix: string, base64: string) => `${prefix}${base64Of(mapWithMappings(textOfBase64(base64), encoded))}`,
     );
 
-  return { text, insertions };
+  return { text, mappings: encoded };
 }

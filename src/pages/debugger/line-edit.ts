@@ -31,8 +31,14 @@ export const rangeOf = (edit: LineEdit): LineRange => ({
   last: edit.firstLine + edit.compiledLines.length - 1,
 });
 
-const overlaps = (edit: LineEdit, range: LineRange): boolean =>
+export const overlaps = (edit: LineEdit, range: LineRange): boolean =>
   edit.firstLine <= range.last && rangeOf(edit).last >= range.first;
+
+/**
+ * Numbered from 1, as the gutter shows them.
+ */
+export const rangeLabel = (range: LineRange): string =>
+  range.last > range.first ? `${range.first + 1}–${range.last + 1}` : `${range.first + 1}`;
 
 /**
  * The edit laid over its original lines, so the lines below keep their numbers: lines it added stay in its last
@@ -58,24 +64,6 @@ export function isLineChanged(edits: Iterable<LineEdit>, sourceUrl: string, line
   const edit = editAt(edits, sourceUrl, line);
 
   return edit !== undefined && changedRows(edit).includes(line - edit.firstLine);
-}
-
-/**
- * Edits do not overlap: a range that touches one grows to cover it, and the new edit replaces it.
- */
-export function coveringRange(edits: Iterable<LineEdit>, sourceUrl: string, range: LineRange): LineRange {
-  const touched = [...edits].filter((edit) => edit.sourceUrl === sourceUrl && overlaps(edit, range));
-  const covering = touched.reduce(
-    (current, edit) => ({
-      first: Math.min(current.first, edit.firstLine),
-      last: Math.max(current.last, rangeOf(edit).last),
-    }),
-    range,
-  );
-
-  return covering.first === range.first && covering.last === range.last
-    ? range
-    : coveringRange(edits, sourceUrl, covering);
 }
 
 /**
