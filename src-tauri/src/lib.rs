@@ -1,5 +1,6 @@
 mod commands;
 mod debugger;
+mod edit_store;
 mod file_kind;
 mod open;
 mod preview;
@@ -31,6 +32,8 @@ pub fn run() {
             commands::debugger_send,
             commands::debugger_disconnect,
             commands::save_source_lines,
+            commands::read_stored_edits,
+            commands::write_stored_edits,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Toolbox window");

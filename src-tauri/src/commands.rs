@@ -6,6 +6,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
 use crate::debugger::{self, Browser, DebugConnection, DebugEvent, InstallFolders, Profile};
+use crate::edit_store;
 use crate::open::{OpenerInfo, Openers};
 use crate::preview::{self, Preview};
 use crate::search::{self, ContentQuery, NameQuery, SearchEvent, SearchGeneration, SearchSummary};
@@ -187,6 +188,37 @@ pub async fn save_source_lines(
         .to_string_lossy()
         .trim_start_matches(r"\\?\")
         .to_owned())
+}
+
+#[tauri::command]
+pub async fn read_stored_edits(origin: String, app: AppHandle) -> Result<Option<String>, String> {
+    let folder = edits_folder(&app)?;
+
+    spawn_blocking(move || edit_store::read(&folder, &origin))
+        .await
+        .map_err(|_| "unknown".to_owned())?
+        .map_err(|_| "read-failed".to_owned())
+}
+
+#[tauri::command]
+pub async fn write_stored_edits(
+    origin: String,
+    text: Option<String>,
+    app: AppHandle,
+) -> Result<(), String> {
+    let folder = edits_folder(&app)?;
+
+    spawn_blocking(move || edit_store::write(&folder, &origin, text.as_deref()))
+        .await
+        .map_err(|_| "unknown".to_owned())?
+        .map_err(|_| "write-failed".to_owned())
+}
+
+fn edits_folder(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_local_data_dir()
+        .map(|folder| folder.join("debugger-edits"))
+        .map_err(|_| "unknown".to_owned())
 }
 
 fn checked_path(path: &str) -> Result<PathBuf, String> {

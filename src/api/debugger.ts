@@ -42,6 +42,14 @@ export type LineChange = { line: number; expected: string; text: string | null }
 export const saveSourceLines = (root: string, relative: string, changes: readonly LineChange[]): Promise<string> =>
   invoke('save_source_lines', { root, relative, changes });
 
+/**
+ * The debugger's edits kept for a page origin, as JSON; null when none are kept.
+ */
+export const readStoredEdits = (origin: string): Promise<string | null> => invoke('read_stored_edits', { origin });
+
+export const writeStoredEdits = (origin: string, text: string | null): Promise<void> =>
+  invoke('write_stored_edits', { origin, text });
+
 export type Browser = (typeof BROWSERS)[number];
 
 export type Profile = (typeof PROFILES)[number];
