@@ -1,7 +1,14 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { type Browser, connectBrowser, disconnectBrowser, type Profile, sendToBrowser } from '@/api/debugger.ts';
+import {
+  type Browser,
+  connectBrowser,
+  disconnectBrowser,
+  launchBrowser,
+  type Profile,
+  sendToBrowser,
+} from '@/api/debugger.ts';
 import { useStoredList } from '@/components/useStoredList.ts';
 import { errorText, t } from '@/i18n/translate.ts';
 import { readStored, writeStored } from '@/lib/browser-storage.ts';
@@ -158,7 +165,8 @@ export function useDebugger() {
 
     setStatus('connecting');
     try {
-      await connectBrowser(browser, profile, readStored(LAST_ORIGIN_KEY), (event) =>
+      if (profile === 'dedicated') await launchBrowser(browser, readStored(LAST_ORIGIN_KEY));
+      await connectBrowser(browser, profile, (event) =>
         event.type === 'message' ? client.receive(event.text) : closed(client),
       );
     } catch (error) {
