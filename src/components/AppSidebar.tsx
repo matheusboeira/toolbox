@@ -7,10 +7,7 @@ import { useTranslation } from '@/i18n/useTranslation.ts';
 import { APP_PAGES, type AppPage, PAGE_METAS } from '@/lib/app-pages.ts';
 import { version } from '../../package.json';
 
-const SIDEBAR_GROUPS = [
-  { label: 'app.utilities', isBuilt: true },
-  { label: 'app.soon', isBuilt: false },
-] as const;
+const SIDEBAR_GROUPS = [{ label: 'app.utilities', isBuilt: true }] as const;
 
 export type AppSidebarProps = {
   page: AppPage;

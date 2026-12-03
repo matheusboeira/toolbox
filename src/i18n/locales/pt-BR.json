@@ -16,7 +16,7 @@
   },
   "pages": {
     "search": {
-      "title": "Busca",
+      "title": "Busca no Sistema",
       "description": "Encontre arquivos pelo nome, ou texto dentro do seu código."
     },
     "debugger": {

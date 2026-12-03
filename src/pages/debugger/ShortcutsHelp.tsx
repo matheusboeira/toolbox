@@ -57,7 +57,7 @@ export function ShortcutsHelp() {
       <PopoverTrigger asChild>
         <Button
           type="button"
-          variant="ghost"
+          variant="outline"
           size="icon"
           aria-label={t('debugger.shortcuts.title')}
           title={t('debugger.shortcuts.title')}

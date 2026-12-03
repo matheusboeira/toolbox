@@ -1,10 +1,10 @@
 import { cn } from 'cn';
 import { X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useState } from 'react';
-import { toast } from 'sonner';
 import { Input } from '@/components/ui/input.tsx';
 import { useStoredList } from '@/components/useStoredList.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
+import { showCommandFailure } from './command-failure.ts';
 import { PANEL_FIELD } from './panel-classes.ts';
 import { SidebarSection } from './SidebarSection.tsx';
 import type { DebuggerState, Variable } from './useDebugger.ts';
@@ -36,12 +36,12 @@ export function WatchSection({ debug, actions }: WatchSectionProps) {
         if (isCurrent)
           setValues(new Map(evaluated.flatMap(([name, value]) => (value === undefined ? [] : [[name, value]]))));
       })
-      .catch((error: unknown) => toast.error(t('debugger.commandFailed'), { description: String(error) }));
+      .catch(showCommandFailure);
 
     return () => {
       isCurrent = false;
     };
-  }, [expressions, evaluate, frames, t]);
+  }, [expressions, evaluate, frames]);
 
   function shownVariable(expression: string): Variable {
     const fallback = t(isPaused ? 'debugger.watch.unavailable' : 'debugger.watch.waiting');

@@ -49,15 +49,9 @@ export function DebugToolbar({
         <ConnectControls browser={browser} onBrowserChange={onBrowserChange} debug={debug} />
       )}
       <RunControls debug={debug} onRevealPaused={onRevealPaused} />
-      {debug.status === 'connected' && (
-        <>
-          <Separator orientation="vertical" className="mx-1 h-5 data-vertical:self-center" />
-          <PanelToggles {...panels} />
-        </>
-      )}
-      <div className="ml-auto">
-        <ShortcutsHelp />
-      </div>
+      <Separator orientation="vertical" className="mx-1 h-5 data-vertical:self-center" />
+      <ShortcutsHelp />
+      {debug.status === 'connected' && <PanelToggles {...panels} />}
     </section>
   );
 }

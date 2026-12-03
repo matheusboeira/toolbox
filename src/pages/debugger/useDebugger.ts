@@ -13,6 +13,7 @@ import { useStoredList } from '@/components/useStoredList.ts';
 import { errorText, t } from '@/i18n/translate.ts';
 import { readStored, writeStored } from '@/lib/browser-storage.ts';
 import { type CdpClient, type CdpEvent, createCdpClient } from './cdp.ts';
+import { showCommandFailure as showFailure } from './command-failure.ts';
 import { type LogPlace, valueText } from './console-entries.ts';
 import {
   asExpression,
@@ -594,10 +595,6 @@ function movedBreakpoint(current: Breakpoint[], askedKey: string, placedAt: Brea
   );
 
   return [...others, placedAt];
-}
-
-function showFailure(error: unknown) {
-  toast.error(t('debugger.commandFailed'), { description: error instanceof Error ? error.message : errorText(error) });
 }
 
 export type DebuggerState = ReturnType<typeof useDebugger>;

@@ -3,6 +3,7 @@ import { ChevronRight, Pencil } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslation } from '@/i18n/useTranslation.ts';
+import { showCommandFailure } from './command-failure.ts';
 import { initialEditText, type VariableOwner } from './edit-value.ts';
 import type { Variable } from './useDebugger.ts';
 
@@ -49,12 +50,12 @@ function VariableItem({ variable, owner, actions }: VariableItemProps) {
       .then((loaded) => {
         if (isCurrent) setChildren(loaded);
       })
-      .catch((error: unknown) => toast.error(t('debugger.commandFailed'), { description: String(error) }));
+      .catch(showCommandFailure);
 
     return () => {
       isCurrent = false;
     };
-  }, [isOpen, objectId, loadChildren, t]);
+  }, [isOpen, objectId, loadChildren]);
 
   function submit(text: string) {
     if (owner === undefined) return;

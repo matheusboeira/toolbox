@@ -1,6 +1,6 @@
 import { Braces, Bug, ClipboardList, type LucideIcon, Network, Search } from 'lucide-react';
 
-export const APP_PAGES = ['search', 'debugger', 'clipboard', 'ports', 'json'] as const;
+export const APP_PAGES = ['debugger', 'search', 'clipboard', 'ports', 'json'] as const;
 
 export const PAGE_METAS: Readonly<Record<AppPage, { readonly icon: LucideIcon; readonly isBuilt: boolean }>> = {
   search: { icon: Search, isBuilt: true },
