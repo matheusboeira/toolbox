@@ -1,3 +1,4 @@
+import { cn } from 'cn';
 import { ArrowDownUp, Bug, type LucideIcon, SquareTerminal } from 'lucide-react';
 import { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx';
@@ -6,6 +7,7 @@ import { ConsolePanel } from './ConsolePanel.tsx';
 import { DebugSidebar } from './DebugSidebar.tsx';
 import { NetworkPanel } from './NetworkPanel.tsx';
 import { isFailed } from './network-requests.ts';
+import { PANEL_CARD, PANEL_CONTENT, PANEL_TAB, PANEL_TABS, TAB_COUNT } from './panel-classes.ts';
 import type { DebuggerState } from './useDebugger.ts';
 
 const SIDE_TABS = ['debug', 'network', 'logs'] as const;
@@ -32,9 +34,9 @@ export function SidePanel({ debug, onOpen }: SidePanelProps) {
     <Tabs
       value={tab}
       onValueChange={(value) => setTab(SIDE_TABS.find((known) => known === value) ?? 'debug')}
-      className="flex min-h-0 flex-col gap-2"
+      className={PANEL_CARD}
     >
-      <TabsList variant="line" className="w-full justify-start border-b px-1">
+      <TabsList variant="line" className={PANEL_TABS}>
         <SideTrigger tab="debug" />
         <SideTrigger
           tab="network"
@@ -47,13 +49,13 @@ export function SidePanel({ debug, onOpen }: SidePanelProps) {
           countTitle={t('debugger.console.errorCount', { count: errorCount })}
         />
       </TabsList>
-      <TabsContent value="debug" className="flex min-h-0 flex-col">
+      <TabsContent value="debug" className="flex min-h-0 flex-1 flex-col">
         <DebugSidebar debug={debug} onOpen={onOpen} />
       </TabsContent>
-      <TabsContent value="network" className="flex min-h-0 flex-col gap-2 rounded-xl border bg-card p-2 text-xs">
+      <TabsContent value="network" className={PANEL_CONTENT}>
         <NetworkPanel network={debug.network} isPaused={isPaused} />
       </TabsContent>
-      <TabsContent value="logs" className="flex min-h-0 flex-col gap-2 rounded-xl border bg-card p-2 text-xs">
+      <TabsContent value="logs" className={PANEL_CONTENT}>
         <ConsolePanel logs={debug.logs} onOpen={onOpen} />
       </TabsContent>
     </Tabs>
@@ -73,14 +75,11 @@ function SideTrigger({ tab, count = 0, countTitle }: SideTriggerProps) {
       value={tab}
       title={t(`debugger.panel.${tab}`)}
       aria-label={t(`debugger.panel.${tab}`)}
-      className="relative h-8 flex-none px-2.5"
+      className={PANEL_TAB}
     >
       <Icon aria-hidden className="size-[18px]" />
       {count > 0 && (
-        <span
-          title={countTitle}
-          className="absolute top-0 right-0 min-w-4 rounded-full bg-destructive px-1 text-[0.65rem] text-background tabular-nums leading-4"
-        >
+        <span title={countTitle} className={cn(TAB_COUNT, 'bg-destructive text-background')}>
           {count}
         </span>
       )}

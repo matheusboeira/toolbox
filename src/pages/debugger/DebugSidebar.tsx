@@ -23,7 +23,7 @@ export function DebugSidebar({ debug, onOpen }: DebugSidebarProps) {
   const actions = { loadChildren: debug.loadChildren, editValue: debug.editValue };
 
   return (
-    <aside className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border bg-card text-xs">
+    <aside className="flex min-h-0 flex-1 flex-col overflow-hidden text-xs">
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
         {frames === undefined ? (
           <p className="text-muted-foreground text-sm">

@@ -77,7 +77,7 @@ export function SourceView({ source, tabBar, ...lines }: SourceViewProps) {
       className="flex min-h-0 flex-col overflow-hidden rounded-xl border bg-card"
     >
       {tabBar}
-      <header className="flex min-h-11 min-w-0 items-center gap-2 border-b py-1.5 pr-2 pl-4">
+      <header className="flex min-h-9 min-w-0 items-center gap-2 border-b py-1 pr-2 pl-4">
         {source !== undefined && (
           <>
             <SourcePath url={source.url} />

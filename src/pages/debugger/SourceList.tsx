@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.t
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { CodeSearch } from './CodeSearch.tsx';
 import { FileList } from './FileList.tsx';
+import { PANEL_CARD, PANEL_CONTENT, PANEL_TAB, PANEL_TABS, TAB_COUNT } from './panel-classes.ts';
 import { SourceSearchBar, type SourceSearchBarProps } from './SourceSearchBar.tsx';
 import { isLibrarySource, type Source } from './scripts.ts';
 import type { FileScope, SourceSearch } from './search-sources.ts';
@@ -25,10 +26,6 @@ export type SourceListProps = {
   onPick: (url: string, line: number | undefined) => void;
 };
 
-const CARD = 'flex min-h-0 flex-1 flex-col gap-2 rounded-xl border bg-card p-2 outline-none';
-
-const TRIGGER = 'relative h-8 flex-none px-2.5';
-
 const isFindKey = (event: KeyboardEvent): boolean =>
   event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'f';
 
@@ -40,12 +37,12 @@ export function SourceList({ sources, tab, onTabChange, search, ...props }: Sour
     <Tabs
       value={tab}
       onValueChange={(value) => onTabChange(SOURCE_TABS.find((known) => known === value) ?? 'files')}
-      className="flex min-h-0 flex-col gap-2"
+      className={PANEL_CARD}
     >
-      <TabsList variant="line" className="w-full justify-start border-b px-1">
+      <TabsList variant="line" className={PANEL_TABS}>
         <TabsTrigger
           value="files"
-          className={TRIGGER}
+          className={PANEL_TAB}
           title={t('debugger.files.tabTitle', { count: fileCount })}
           aria-label={t('debugger.files.label')}
         >
@@ -53,20 +50,18 @@ export function SourceList({ sources, tab, onTabChange, search, ...props }: Sour
         </TabsTrigger>
         <TabsTrigger
           value="search"
-          className={TRIGGER}
+          className={PANEL_TAB}
           title={t('debugger.codeSearch.tabTitle')}
           aria-label={t('debugger.codeSearch.tab')}
         >
           <Search aria-hidden className="size-[18px]" />
           {search !== undefined && (
-            <span className="absolute top-0 right-0 min-w-4 rounded-full bg-primary px-1 text-[0.65rem] text-primary-foreground tabular-nums leading-4">
-              {search.hitCount}
-            </span>
+            <span className={cn(TAB_COUNT, 'bg-primary text-primary-foreground')}>{search.hitCount}</span>
           )}
         </TabsTrigger>
       </TabsList>
       <FilesTab sources={sources} shownUrl={props.shownUrl} onPick={(url) => props.onPick(url, undefined)} />
-      <TabsContent value="search" className={CARD}>
+      <TabsContent value="search" className={PANEL_CONTENT}>
         <SearchTab search={search} {...props} />
       </TabsContent>
     </Tabs>
@@ -92,7 +87,7 @@ function FilesTab({ sources, shownUrl, onPick }: FilesTabProps) {
   }
 
   return (
-    <TabsContent value="files" onKeyDownCapture={selectOnFindKey} className={CARD}>
+    <TabsContent value="files" onKeyDownCapture={selectOnFindKey} className={PANEL_CONTENT}>
       <Input
         ref={inputRef}
         type="search"

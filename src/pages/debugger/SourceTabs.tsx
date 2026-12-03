@@ -25,7 +25,7 @@ export function SourceTabs({ files, unsavedUrls }: SourceTabsProps) {
   const hasPlaces = { back: files.back.length > 0, forward: files.forward.length > 0 };
 
   return (
-    <div className="flex min-w-0 items-stretch border-b">
+    <div className="flex h-10 min-w-0 shrink-0 items-stretch border-b">
       <div className="flex shrink-0 items-center gap-0.5 border-r px-1">
         {HISTORY_BUTTONS.map(({ direction, Icon, keys }) => (
           <Tooltip key={direction}>

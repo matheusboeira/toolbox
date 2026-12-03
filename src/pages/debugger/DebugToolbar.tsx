@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
+import { PageEdits } from './PageEdits.tsx';
 import { PanelToggles, type PanelTogglesProps } from './PanelToggles.tsx';
 import { RunControls } from './RunControls.tsx';
 import { TargetMenu } from './TargetMenu.tsx';
@@ -24,7 +25,10 @@ export function DebugToolbar({ browser, onBrowserChange, debug, onRevealPaused, 
   return (
     <section aria-label={t('debugger.toolbar')} className="flex flex-wrap items-center gap-2">
       {debug.status === 'connected' ? (
-        <TargetMenu browser={browser} debug={debug} />
+        <>
+          <TargetMenu browser={browser} debug={debug} />
+          {debug.tabId !== undefined && <PageEdits debug={debug} />}
+        </>
       ) : (
         <ConnectControls browser={browser} onBrowserChange={onBrowserChange} debug={debug} />
       )}

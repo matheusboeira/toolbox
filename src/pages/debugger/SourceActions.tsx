@@ -1,4 +1,4 @@
-import { Copy, Lock, LockOpen, Pencil, PencilOff, RefreshCw, RotateCcw, Save } from 'lucide-react';
+import { Copy, Lock, LockOpen, RotateCcw, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { saveSourceLines } from '@/api/debugger.ts';
 import { Button } from '@/components/ui/button.tsx';
@@ -32,12 +32,6 @@ export function SourceActions({ source, lineEditing }: SourceActionsProps) {
       .catch((error: unknown) => toast.error(t('debugger.lineEdit.copyFailed'), { description: errorText(error) }));
   }
 
-  function reload() {
-    lineEditing
-      .reloadPage()
-      .catch((error: unknown) => toast.error(t('debugger.lineEdit.reloadFailed'), { description: errorText(error) }));
-  }
-
   function restoreAll() {
     lineEditing
       .restoreFile(source.url)
@@ -49,27 +43,8 @@ export function SourceActions({ source, lineEditing }: SourceActionsProps) {
       );
   }
 
-  function changeEditingOn(isOn: boolean) {
-    lineEditing
-      .changeEditingOn(isOn)
-      .then(() => toast.success(t(isOn ? 'debugger.storedEdits.turnedOn' : 'debugger.storedEdits.turnedOff')))
-      .catch((error: unknown) =>
-        toast.error(t('debugger.storedEdits.switchFailed'), { description: errorText(error) }),
-      );
-  }
-
   return (
     <div className="ml-auto flex shrink-0 items-center gap-1">
-      <Toggle
-        variant="outline"
-        size="sm"
-        pressed={lineEditing.isEditingOn}
-        onPressedChange={changeEditingOn}
-        title={t(lineEditing.isEditingOn ? 'debugger.storedEdits.on' : 'debugger.storedEdits.off')}
-      >
-        {lineEditing.isEditingOn ? <Pencil aria-hidden /> : <PencilOff aria-hidden />}
-        {t('debugger.storedEdits.label')}
-      </Toggle>
       {IS_SAVING_SHOWN && <SaveToProject source={source} lineEditing={lineEditing} />}
       {editCount > 0 && (
         <span className="flex h-7 items-center gap-1 rounded-md border pl-2 text-[0.8rem]">
@@ -90,18 +65,14 @@ export function SourceActions({ source, lineEditing }: SourceActionsProps) {
       )}
       <Button
         type="button"
-        variant={lineEditing.isReloadPending ? 'default' : 'outline'}
-        size="sm"
-        disabled={!lineEditing.isReloadPending}
-        title={t(lineEditing.isReloadPending ? 'debugger.lineEdit.reloadPending' : 'debugger.lineEdit.reloadIdle')}
-        onClick={reload}
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t('debugger.lineEdit.copyTitle')}
+        title={t('debugger.lineEdit.copyTitle')}
+        onClick={copy}
+        className="text-muted-foreground"
       >
-        <RefreshCw aria-hidden />
-        {t('debugger.lineEdit.reloadAction')}
-      </Button>
-      <Button type="button" variant="outline" size="sm" title={t('debugger.lineEdit.copyTitle')} onClick={copy}>
         <Copy aria-hidden />
-        {t('debugger.lineEdit.copy')}
       </Button>
     </div>
   );
