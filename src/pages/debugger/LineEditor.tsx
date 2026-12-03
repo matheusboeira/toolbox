@@ -8,20 +8,25 @@ export type LineEditorProps = {
   initialText: string;
   label: string;
   onSubmit: (text: string) => void;
+  /**
+   * Shift+Enter: the edit grows past this line, so the many-line editor takes over.
+   */
+  onAddLine: (text: string) => void;
   onCancel: () => void;
 };
 
 /**
  * The input's own text is transparent over a colored copy, so only its caret and selection show.
  */
-export function LineEditor({ path, initialText, label, onSubmit, onCancel }: LineEditorProps) {
+export function LineEditor({ path, initialText, label, onSubmit, onAddLine, onCancel }: LineEditorProps) {
   const [text, setText] = useState(initialText);
   const lines = [text];
   const colored = useSyntaxColors(path, lines)?.[0];
   const isCurrent = colored?.map((token) => token.content).join('') === text;
 
   function handleKey(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === 'Enter') onSubmit(text);
+    if (event.key === 'Enter' && event.shiftKey) onAddLine(text);
+    if (event.key === 'Enter' && !event.shiftKey) onSubmit(text);
     if (event.key === 'Escape') onCancel();
   }
 

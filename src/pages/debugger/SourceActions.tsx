@@ -1,10 +1,10 @@
-import { Copy, Lock, LockOpen, Pencil, RotateCcw, Save } from 'lucide-react';
+import { Copy, Lock, LockOpen, RefreshCw, RotateCcw, Save } from 'lucide-react';
 import { toast } from 'sonner';
 import { saveSourceLines } from '@/api/debugger.ts';
 import { Button } from '@/components/ui/button.tsx';
 import { Toggle } from '@/components/ui/toggle.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
-import { unsavedChanges } from './line-edit.ts';
+import { editedLineCount, unsavedChanges } from './line-edit.ts';
 import { folderName, projectPath } from './project-folder.ts';
 import { toastWithReload } from './reload-toast.ts';
 import type { LineEditing } from './SourceView.tsx';
@@ -20,21 +20,23 @@ const IS_SAVING_SHOWN = false;
 export type SourceActionsProps = {
   source: Source;
   lineEditing: LineEditing;
-  isEditing: boolean;
-  onToggleEditing: () => void;
 };
 
-export function SourceActions({ source, lineEditing, isEditing, onToggleEditing }: SourceActionsProps) {
+export function SourceActions({ source, lineEditing }: SourceActionsProps) {
   const { t, errorText } = useTranslation();
-  const editCount = [...lineEditing.lineEdits.values()].filter(
-    (lineEdit) => lineEdit.sourceUrl === source.url && source.lines[lineEdit.line] !== lineEdit.compiledText,
-  ).length;
+  const editCount = editedLineCount(lineEditing.lineEdits.values(), source.url);
 
   function copy() {
     navigator.clipboard
       .writeText(source.lines.join('\n'))
       .then(() => toast.success(t('debugger.lineEdit.copied')))
       .catch((error: unknown) => toast.error(t('debugger.lineEdit.copyFailed'), { description: errorText(error) }));
+  }
+
+  function reload() {
+    lineEditing
+      .reloadPage()
+      .catch((error: unknown) => toast.error(t('debugger.lineEdit.reloadFailed'), { description: errorText(error) }));
   }
 
   function restoreAll() {
@@ -51,16 +53,6 @@ export function SourceActions({ source, lineEditing, isEditing, onToggleEditing 
   return (
     <div className="ml-auto flex shrink-0 items-center gap-1">
       {IS_SAVING_SHOWN && <SaveToProject source={source} lineEditing={lineEditing} />}
-      <Toggle
-        size="sm"
-        variant="outline"
-        pressed={isEditing}
-        onPressedChange={onToggleEditing}
-        title={t(isEditing ? 'debugger.lineEdit.disable' : 'debugger.lineEdit.enable')}
-      >
-        <Pencil aria-hidden />
-        {t(isEditing ? 'debugger.lineEdit.editing' : 'debugger.lineEdit.editMode')}
-      </Toggle>
       {editCount > 0 && (
         <span className="flex h-7 items-center gap-1 rounded-md border pl-2 text-[0.8rem]">
           <span aria-hidden className="size-2 rounded-sm bg-match" />
@@ -78,6 +70,17 @@ export function SourceActions({ source, lineEditing, isEditing, onToggleEditing 
           </Button>
         </span>
       )}
+      <Button
+        type="button"
+        variant={lineEditing.isReloadPending ? 'default' : 'outline'}
+        size="sm"
+        disabled={!lineEditing.isReloadPending}
+        title={t(lineEditing.isReloadPending ? 'debugger.lineEdit.reloadPending' : 'debugger.lineEdit.reloadIdle')}
+        onClick={reload}
+      >
+        <RefreshCw aria-hidden />
+        {t('debugger.lineEdit.reloadAction')}
+      </Button>
       <Button type="button" variant="outline" size="sm" title={t('debugger.lineEdit.copyTitle')} onClick={copy}>
         <Copy aria-hidden />
         {t('debugger.lineEdit.copy')}

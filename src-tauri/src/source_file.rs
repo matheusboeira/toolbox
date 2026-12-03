@@ -3,13 +3,14 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-/// `line` counts from 0; `expected` is the text the line must still have on disk.
+/// `line` counts from 0; `expected` is the text the line must still have on disk. `text` may hold several
+/// lines, and `None` removes the line.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LineChange {
     pub line: usize,
     pub expected: String,
-    pub text: String,
+    pub text: Option<String>,
 }
 
 /// Writes every change into the project file, or none when one line no longer matches.
@@ -42,9 +43,9 @@ fn with_changes(content: &str, changes: &[LineChange]) -> Result<String, String>
     } else {
         "\n"
     };
-    let mut lines: Vec<&str> = content
+    let mut lines: Vec<Option<String>> = content
         .split('\n')
-        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+        .map(|line| Some(line.strip_suffix('\r').unwrap_or(line).to_owned()))
         .collect();
 
     for change in changes {
@@ -52,12 +53,12 @@ fn with_changes(content: &str, changes: &[LineChange]) -> Result<String, String>
             .get_mut(change.line)
             .ok_or_else(|| "line-changed".to_owned())?;
 
-        if *current != change.expected {
+        if current.as_deref() != Some(change.expected.as_str()) {
             return Err("line-changed".to_owned());
         }
-        *current = &change.text;
+        *current = change.text.as_ref().map(|text| text.replace('\n', ending));
     }
-    Ok(lines.join(ending))
+    Ok(lines.into_iter().flatten().collect::<Vec<_>>().join(ending))
 }
 
 #[cfg(test)]
@@ -68,7 +69,7 @@ mod tests {
         LineChange {
             line,
             expected: expected.to_owned(),
-            text: text.to_owned(),
+            text: Some(text.to_owned()),
         }
     }
 
@@ -94,6 +95,25 @@ mod tests {
             fs::read_to_string(path).unwrap(),
             "if (!a) {\r\n  run()\r\n}\r\n"
         );
+    }
+
+    #[test]
+    fn adds_and_removes_lines_with_the_file_line_ending() {
+        let folder = project("a\r\nb\r\nc\r\n");
+        let removed = LineChange {
+            line: 1,
+            expected: "b".to_owned(),
+            text: None,
+        };
+
+        let path = save_lines(
+            folder.path(),
+            "src/app.ts",
+            &[change(0, "a", "x\ny"), removed],
+        )
+        .unwrap();
+
+        assert_eq!(fs::read_to_string(path).unwrap(), "x\r\ny\r\nc\r\n");
     }
 
     #[test]

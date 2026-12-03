@@ -1,5 +1,4 @@
-import type { LineEdit } from './line-edit.ts';
-import type { Source } from './scripts.ts';
+import { hasChanges, type LineEdit } from './line-edit.ts';
 
 export type Place = { url: string; line: number | undefined };
 
@@ -95,10 +94,5 @@ export function close(files: OpenFiles, url: string): OpenFiles {
 /**
  * Files with a line edited in the browser that differs from the line on disk.
  */
-export function unsavedUrls(lineEdits: ReadonlyMap<string, LineEdit>, sources: ReadonlyMap<string, Source>) {
-  const urls = [...lineEdits.values()].flatMap((edit) =>
-    sources.get(edit.sourceUrl)?.lines[edit.line] === edit.savedText ? [] : [edit.sourceUrl],
-  );
-
-  return new Set(urls);
-}
+export const unsavedUrls = (lineEdits: ReadonlyMap<string, LineEdit>): ReadonlySet<string> =>
+  new Set([...lineEdits.values()].flatMap((edit) => (hasChanges(edit) ? [edit.sourceUrl] : [])));

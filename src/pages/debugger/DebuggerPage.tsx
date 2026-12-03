@@ -116,7 +116,7 @@ export default function DebuggerPage() {
           <div className="grid min-h-0 grid-cols-1 [grid-area:code]">
             <SourceView
               source={debug.sources.get(shownUrl ?? '')}
-              tabBar={<SourceTabs files={files} unsavedUrls={unsavedUrls(debug.lineEdits, debug.sources)} />}
+              tabBar={<SourceTabs files={files} unsavedUrls={unsavedUrls(debug.lineEdits)} />}
               pausedLine={frame?.sourceUrl === shownUrl ? frame?.line : undefined}
               revealLine={picked?.url === shownUrl ? picked?.line : undefined}
               highlight={settledQuery}
@@ -129,13 +129,14 @@ export default function DebuggerPage() {
               onGoToDefinition={files.goToDefinition}
               lineEditing={{
                 lineEdits: debug.lineEdits,
-                editLine: (url, line, text) => {
+                editBlock: (url, range, text) => {
                   files.pin(url);
-                  return debug.editLine(url, line, text);
+                  return debug.editBlock(url, range, text);
                 },
                 markSaved: debug.markSaved,
                 restoreFile: debug.restoreFile,
                 reloadPage: debug.reloadPage,
+                isReloadPending: debug.isReloadPending,
                 origin: debug.tabOrigin,
               }}
             />

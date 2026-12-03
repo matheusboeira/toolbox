@@ -49,8 +49,11 @@ export function useNetwork(call: Call) {
     }, NETWORK_FLUSH_MILLISECONDS);
   }
 
-  function receive(method: string, params: unknown) {
-    if (!isNetworkMethod(method)) return;
+  /**
+   * Tells whether the event starts a load of the page.
+   */
+  function receive(method: string, params: unknown): boolean {
+    if (!isNetworkMethod(method)) return false;
 
     const event = { method, params } as NetworkEvent;
     const isReload = method === 'Network.requestWillBeSent' && isPageLoad(params as RequestSent, targetId.current);
@@ -58,6 +61,7 @@ export function useNetwork(call: Call) {
     if (isReload && !isKept.current) queue({ method: 'cleared' });
     if (method === 'Network.requestWillBeSent') noticeReplay(params as RequestSent);
     queue(event);
+    return isReload;
   }
 
   /**

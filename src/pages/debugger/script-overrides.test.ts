@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { base64Of, exactUrlPattern } from './script-overrides.ts';
+import { base64Of, exactUrlPattern, externalMapUrl } from './script-overrides.ts';
 
 describe('exactUrlPattern', () => {
   it('escapes the wildcards so only this URL matches', () => {
@@ -13,5 +13,14 @@ describe('base64Of', () => {
 
     const long = 'x'.repeat(100_000);
     expect(atob(base64Of(long))).toBe(long);
+  });
+});
+
+describe('externalMapUrl', () => {
+  it('resolves a map file, and skips inline maps and scripts without a URL', () => {
+    expect(externalMapUrl('http://x/src/a.js', 'a.js.map')).toBe('http://x/src/a.js.map');
+    expect(externalMapUrl('http://x/src/a.js', 'data:application/json;base64,e30=')).toBeUndefined();
+    expect(externalMapUrl('', 'a.js.map')).toBeUndefined();
+    expect(externalMapUrl('http://x/src/a.js', undefined)).toBeUndefined();
   });
 });

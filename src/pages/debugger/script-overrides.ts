@@ -17,3 +17,13 @@ export function base64Of(text: string): string {
   }
   return btoa(binary);
 }
+
+/**
+ * Scripts from `eval` or extensions have no URL to resolve a map against; an inline map travels in the script.
+ */
+export function externalMapUrl(scriptUrl: string, sourceMapUrl: string | undefined): string | undefined {
+  if (sourceMapUrl === undefined || sourceMapUrl.startsWith('data:') || !URL.canParse(sourceMapUrl, scriptUrl)) {
+    return undefined;
+  }
+  return new URL(sourceMapUrl, scriptUrl).href;
+}

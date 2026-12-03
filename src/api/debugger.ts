@@ -34,7 +34,7 @@ export const disconnectBrowser = (): Promise<void> => invoke('debugger_disconnec
 /**
  * `line` counts from 0; `expected` is what the line must still say on disk, or nothing is written.
  */
-export type LineChange = { line: number; expected: string; text: string };
+export type LineChange = { line: number; expected: string; text: string | null };
 
 /**
  * Resolves to the path written.

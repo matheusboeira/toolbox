@@ -1,7 +1,6 @@
 import { cn } from 'cn';
 import { Pencil, Undo2 } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
-import { toast } from 'sonner';
 import { Virtualizer, type VirtualizerHandle } from 'virtua';
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
@@ -11,12 +10,13 @@ import { findInLines, rangesByLine } from '../search/find-in-lines.ts';
 import { HighlightedText } from '../search/HighlightedText.tsx';
 import { useFileFind } from '../search/useFileFind.ts';
 import { useSyntaxColors } from '../search/useSyntaxColors.ts';
+import { BlockEditor } from './BlockEditor.tsx';
 import { type Word, wordAt, wordSpan } from './definitions.ts';
 import { LineEditor } from './LineEditor.tsx';
-import type { LineEdit } from './line-edit.ts';
-import { toastWithReload } from './reload-toast.ts';
+import { isLineChanged, type LineEdit, type LineRange } from './line-edit.ts';
 import { SourceActions } from './SourceActions.tsx';
-import { type Breakpoint, breakpointKey, isBreakpointOn, pathOf, type Source } from './scripts.ts';
+import { type Breakpoint, isBreakpointOn, pathOf, type Source } from './scripts.ts';
+import { type BlockEditing, useBlockEditing } from './useBlockEditing.ts';
 import { columnAt, useValueHover, type ValueSource } from './useValueHover.ts';
 import { ValueHover } from './ValueHover.tsx';
 
@@ -41,10 +41,14 @@ export type SourceViewProps = {
  */
 export type LineEditing = {
   lineEdits: ReadonlyMap<string, LineEdit>;
-  editLine: (sourceUrl: string, line: number, text: string) => Promise<void>;
+  editBlock: (sourceUrl: string, range: LineRange, text: string) => Promise<void>;
   markSaved: (sourceUrl: string) => void;
   restoreFile: (sourceUrl: string) => Promise<void>;
   reloadPage: () => Promise<void>;
+  /**
+   * Edits made since the page last loaded, which run only once it loads again.
+   */
+  isReloadPending: boolean;
   origin: string | undefined;
 };
 
@@ -61,7 +65,6 @@ const BREAKPOINT_DOTS = {
 
 export function SourceView({ source, tabBar, ...lines }: SourceViewProps) {
   const { t } = useTranslation();
-  const [isEditing, setIsEditing] = useState(false);
 
   return (
     <section
@@ -73,25 +76,20 @@ export function SourceView({ source, tabBar, ...lines }: SourceViewProps) {
         {source !== undefined && (
           <>
             <SourcePath url={source.url} />
-            <SourceActions
-              source={source}
-              lineEditing={lines.lineEditing}
-              isEditing={isEditing}
-              onToggleEditing={() => setIsEditing(!isEditing)}
-            />
+            <SourceActions source={source} lineEditing={lines.lineEditing} />
           </>
         )}
       </header>
       {source === undefined ? (
         <p className="grid flex-1 place-items-center p-10 text-muted-foreground text-sm">{t('debugger.pickSource')}</p>
       ) : (
-        <CodeLines key={source.url} source={source} isEditing={isEditing} {...lines} />
+        <CodeLines key={source.url} source={source} {...lines} />
       )}
     </section>
   );
 }
 
-type CodeLinesProps = Omit<SourceViewProps, 'source' | 'tabBar'> & { source: Source; isEditing: boolean };
+type CodeLinesProps = Omit<SourceViewProps, 'source' | 'tabBar'> & { source: Source };
 
 function CodeLines({
   source,
@@ -103,11 +101,10 @@ function CodeLines({
   valueSource,
   onGoToDefinition,
   lineEditing,
-  isEditing,
 }: CodeLinesProps) {
   const { t } = useTranslation();
-  const [menuLine, setMenuLine] = useState<number>();
-  const [editingLine, setEditingLine] = useState<number>();
+  const blockEditing = useBlockEditing(source, lineEditing);
+  const { editing } = blockEditing;
   const [selectedLine, setSelectedLine] = useState(revealLine);
   const [seenRevealLine, setSeenRevealLine] = useState(revealLine);
   const hover = useValueHover(valueSource);
@@ -129,13 +126,6 @@ function CodeLines({
       .filter((breakpoint) => breakpoint.sourceUrl === source.url)
       .map((breakpoint) => [breakpoint.line, isBreakpointOn(breakpoint) ? 'on' : 'off'] as const),
   );
-  const editOf = (line: number | undefined) => {
-    const lineEdit =
-      line === undefined ? undefined : lineEditing.lineEdits.get(breakpointKey({ sourceUrl: source.url, line }));
-
-    return lineEdit !== undefined && source.lines[lineEdit.line] !== lineEdit.savedText ? lineEdit : undefined;
-  };
-  const menuEdit = editOf(menuLine);
   if (revealLine !== seenRevealLine) {
     setSeenRevealLine(revealLine);
     setSelectedLine(revealLine);
@@ -144,23 +134,19 @@ function CodeLines({
     if (shownLine !== undefined) listRef.current?.scrollToIndex(shownLine, { align: 'center' });
   }, [shownLine]);
 
-  function submitEdit(line: number, text: string) {
-    const isRestoring = text === editOf(line)?.savedText;
-
-    lineEditing
-      .editLine(source.url, line, text)
-      .then(() => {
-        setEditingLine(undefined);
-        toastWithReload(
-          t(isRestoring ? 'debugger.lineEdit.restored' : 'debugger.lineEdit.edited'),
-          lineEditing.reloadPage,
-        );
-      })
-      .catch((error: unknown) =>
-        toast.error(t('debugger.lineEdit.failed'), {
-          description: error instanceof Error ? error.message : String(error),
-        }),
-      );
+  function codeOf(line: number, text: string) {
+    if (editing?.range.first === line) return <CodeEditor path={syntaxPath} blockEditing={blockEditing} />;
+    return (
+      <span
+        data-code
+        className="whitespace-pre"
+        style={{ tabSize: TAB_SIZE }}
+        onPointerMove={(event) => hover.hoverText(event, text)}
+        onPointerLeave={hover.leave}
+      >
+        <HighlightedText text={text} ranges={rangesOf(line)} tokens={syntaxLines?.[line]} />
+      </span>
+    );
   }
 
   return (
@@ -171,10 +157,10 @@ function CodeLines({
           className="select-text"
           onContextMenu={(event) => {
             hover.close();
-            setMenuLine(lineAt(event.target));
+            blockEditing.openMenu(event.target);
           }}
           onDoubleClick={(event) => {
-            if (isEditing && !isOnButton(event.target)) setEditingLine(lineAt(event.target));
+            blockEditing.startAt(event.target);
           }}
           onClick={(event) => {
             const clicked = event.ctrlKey || event.metaKey ? pointedWord(event.nativeEvent, source.lines) : undefined;
@@ -196,6 +182,9 @@ function CodeLines({
               <Virtualizer ref={listRef} scrollRef={scrollRef}>
                 {source.lines.map((text, line) => {
                   const number = line + 1;
+                  if (blockEditing.isUnderEditor(line)) {
+                    return <div key={number} data-line={line} />;
+                  }
                   const hasBreakpoint = breakpointLines.has(line);
                   const label = t(hasBreakpoint ? 'debugger.breakpoints.remove' : 'debugger.breakpoints.add', {
                     line: number,
@@ -218,7 +207,7 @@ function CodeLines({
                         onClick={() => onToggleBreakpoint(source.url, line)}
                         className="group relative flex w-16 shrink-0 select-none items-center justify-end gap-1.5 pr-3 text-muted-foreground tabular-nums"
                       >
-                        {editOf(line) !== undefined && (
+                        {isLineChanged(lineEditing.lineEdits.values(), source.url, line) && (
                           <span aria-hidden className="absolute inset-y-0 right-1 w-[3px] bg-match" />
                         )}
                         <span
@@ -227,25 +216,7 @@ function CodeLines({
                         />
                         {number}
                       </button>
-                      {line === editingLine ? (
-                        <LineEditor
-                          path={syntaxPath}
-                          initialText={text}
-                          label={t('debugger.lineEdit.label', { line: number })}
-                          onSubmit={(edited) => submitEdit(line, edited)}
-                          onCancel={() => setEditingLine(undefined)}
-                        />
-                      ) : (
-                        <span
-                          data-code
-                          className="whitespace-pre"
-                          style={{ tabSize: TAB_SIZE }}
-                          onPointerMove={(event) => hover.hoverText(event, text)}
-                          onPointerLeave={hover.leave}
-                        >
-                          <HighlightedText text={text} ranges={rangesOf(line)} tokens={syntaxLines?.[line]} />
-                        </span>
-                      )}
+                      {codeOf(line, text)}
                     </div>
                   );
                 })}
@@ -260,19 +231,7 @@ function CodeLines({
             />
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent>
-          <ContextMenuItem disabled={!isEditing || menuLine === undefined} onSelect={() => setEditingLine(menuLine)}>
-            <Pencil aria-hidden />
-            {t('debugger.lineEdit.edit')}
-          </ContextMenuItem>
-          <ContextMenuItem
-            disabled={menuEdit === undefined || menuLine === undefined}
-            onSelect={() => menuEdit && menuLine !== undefined && submitEdit(menuLine, menuEdit.savedText)}
-          >
-            <Undo2 aria-hidden />
-            {t('debugger.lineEdit.restore')}
-          </ContextMenuItem>
-        </ContextMenuContent>
+        <EditMenu blockEditing={blockEditing} />
       </ContextMenu>
       {find.isOpen && (
         <FindBar
@@ -305,7 +264,56 @@ function SourcePath({ url }: { url: string }) {
   );
 }
 
-const isOnButton = (target: EventTarget): boolean => target instanceof Element && target.closest('button') !== null;
+function EditMenu({ blockEditing }: { blockEditing: BlockEditing }) {
+  const { t } = useTranslation();
+  const { menuRange } = blockEditing;
+  const isBlock = menuRange !== undefined && menuRange.last > menuRange.first;
+
+  return (
+    <ContextMenuContent>
+      <ContextMenuItem
+        disabled={menuRange === undefined}
+        onSelect={() => menuRange !== undefined && blockEditing.start(menuRange)}
+      >
+        <Pencil aria-hidden />
+        {isBlock
+          ? t('debugger.lineEdit.editBlock', { first: menuRange.first + 1, last: menuRange.last + 1 })
+          : t('debugger.lineEdit.edit')}
+      </ContextMenuItem>
+      <ContextMenuItem disabled={blockEditing.restorable === undefined} onSelect={blockEditing.restore}>
+        <Undo2 aria-hidden />
+        {t('debugger.lineEdit.restore')}
+      </ContextMenuItem>
+    </ContextMenuContent>
+  );
+}
+
+function CodeEditor({ path, blockEditing }: { path: string; blockEditing: BlockEditing }) {
+  const { t } = useTranslation();
+  const { editing } = blockEditing;
+  if (editing === undefined) return null;
+
+  const label = t('debugger.lineEdit.label', { line: editing.range.first + 1 });
+
+  return editing.isBlock ? (
+    <BlockEditor
+      path={path}
+      initialText={editing.text}
+      label={label}
+      onSubmit={blockEditing.submit}
+      onCancel={blockEditing.cancel}
+    />
+  ) : (
+    <LineEditor
+      path={path}
+      initialText={editing.text}
+      label={label}
+      onSubmit={blockEditing.submit}
+      onAddLine={blockEditing.expand}
+      onCancel={blockEditing.cancel}
+    />
+  );
+}
 
 type Pointer = { target: EventTarget | null; clientX: number; clientY: number };
 
