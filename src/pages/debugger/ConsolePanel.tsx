@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { type LogEntry, type LogLevel, type LogPlace, shownEntries } from './console-entries.ts';
 import { requestName } from './network-requests.ts';
+import { PANEL_FIELD, PANEL_FOOTER } from './panel-classes.ts';
 import type { DebuggerState } from './useDebugger.ts';
 
 const END_SLACK_PIXELS = 24;
@@ -68,7 +69,7 @@ export function ConsolePanel({ logs, onOpen }: ConsolePanelProps) {
           placeholder={t('debugger.console.filter')}
           aria-label={t('debugger.console.filter')}
           spellCheck={false}
-          className="h-7"
+          className={PANEL_FIELD}
         />
         <ButtonGroup aria-label={t('debugger.console.levels')}>
           {LEVEL_GROUP_NAMES.map((group) => (
@@ -87,7 +88,7 @@ export function ConsolePanel({ logs, onOpen }: ConsolePanelProps) {
       </div>
       <EntryList logs={logs} entries={shown} hasAny={logs.entries.length > 0} onOpen={onOpen} />
       <CommandLine logs={logs} />
-      <footer className="flex items-center gap-2 border-t pt-2 text-muted-foreground">
+      <footer className={PANEL_FOOTER}>
         <span className="truncate tabular-nums">
           {t('debugger.console.summary', { shown: shown.length, total: logs.entries.length })}
         </span>
@@ -131,10 +132,7 @@ function EntryList({ logs, entries, hasAny, onOpen }: EntryListProps) {
       {entries.map((entry) => (
         <div
           key={entry.id}
-          className={cn(
-            'flex items-start gap-1.5 border-b px-2 py-1 font-mono text-[0.7rem]',
-            LEVEL_STYLES[entry.level],
-          )}
+          className={cn('flex items-start gap-1.5 border-b px-2 py-1 font-mono text-xs', LEVEL_STYLES[entry.level])}
         >
           <span className="flex h-4 w-3.5 shrink-0 items-center">
             {entry.level in LEVEL_ICONS && LEVEL_ICONS[entry.level as keyof typeof LEVEL_ICONS]}
@@ -182,7 +180,7 @@ function CommandLine({ logs }: { logs: Logs }) {
         placeholder={t(logs.isPaused ? 'debugger.console.runPaused' : 'debugger.console.run')}
         aria-label={t('debugger.console.runLabel')}
         spellCheck={false}
-        className="h-7 min-w-0 flex-1 bg-transparent font-mono text-[0.7rem] outline-none placeholder:font-sans placeholder:text-muted-foreground disabled:cursor-not-allowed"
+        className="h-7 min-w-0 flex-1 bg-transparent font-mono text-xs outline-none placeholder:font-sans placeholder:text-muted-foreground disabled:cursor-not-allowed"
       />
     </div>
   );

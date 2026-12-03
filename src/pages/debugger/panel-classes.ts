@@ -9,4 +9,11 @@ export const PANEL_TAB = 'relative h-full flex-none rounded-none px-2.5 group-da
 
 export const PANEL_CONTENT = 'flex min-h-0 flex-1 flex-col gap-2 p-2 text-xs outline-none';
 
+/**
+ * Every filter and text field in the three columns, so they line up at one height and one type size.
+ */
+export const PANEL_FIELD = 'h-7 text-xs md:text-xs';
+
+export const PANEL_FOOTER = 'flex items-center gap-2 border-t pt-2 text-muted-foreground';
+
 export const TAB_COUNT = 'absolute top-1.5 right-0 min-w-4 rounded-full px-1 text-[0.65rem] leading-4 tabular-nums';

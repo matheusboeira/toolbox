@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.t
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { CodeSearch } from './CodeSearch.tsx';
 import { FileList } from './FileList.tsx';
-import { PANEL_CARD, PANEL_CONTENT, PANEL_TAB, PANEL_TABS, TAB_COUNT } from './panel-classes.ts';
+import { PANEL_CARD, PANEL_CONTENT, PANEL_FIELD, PANEL_TAB, PANEL_TABS, TAB_COUNT } from './panel-classes.ts';
 import { SourceSearchBar, type SourceSearchBarProps } from './SourceSearchBar.tsx';
 import { isLibrarySource, type Source } from './scripts.ts';
 import { EVERY_FILE, type FileScope, type SourceSearch } from './search-sources.ts';
@@ -96,7 +96,7 @@ function FilesTab({ sources, shownUrl, onPick }: FilesTabProps) {
         placeholder={t('debugger.files.filter')}
         aria-label={t('debugger.files.filter')}
         spellCheck={false}
-        className="h-8"
+        className={PANEL_FIELD}
       />
       <FileList sources={sources} filter={filter} shownUrl={shownUrl} onPick={onPick} />
     </TabsContent>
@@ -193,7 +193,7 @@ function ScopeFields({ scope, onScopeChange }: ScopeFieldsProps) {
         placeholder={t(`debugger.codeSearch.${field}Placeholder`)}
         spellCheck={false}
         autoComplete="off"
-        className="h-8 font-mono"
+        className={cn(PANEL_FIELD, 'font-mono')}
       />
     </div>
   ));

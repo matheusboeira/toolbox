@@ -1,7 +1,9 @@
+import { cn } from 'cn';
 import { Search } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Input } from '@/components/ui/input.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
+import { PANEL_FIELD } from './panel-classes.ts';
 
 export type SourceSearchBarProps = {
   query: string;
@@ -25,7 +27,7 @@ export function SourceSearchBar({ query, onQueryChange, focusKey, onSubmit }: So
 
   return (
     <div className="relative">
-      <Search aria-hidden className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Search aria-hidden className="absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
       <Input
         ref={inputRef}
         type="search"
@@ -38,7 +40,7 @@ export function SourceSearchBar({ query, onQueryChange, focusKey, onSubmit }: So
         aria-label={t('debugger.codeSearch.label')}
         spellCheck={false}
         autoComplete="off"
-        className="h-8 pl-8 font-mono"
+        className={cn(PANEL_FIELD, 'pl-7 font-mono')}
       />
     </div>
   );

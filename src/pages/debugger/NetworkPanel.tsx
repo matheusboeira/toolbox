@@ -17,6 +17,7 @@ import {
   requestPath,
   shownRequests,
 } from './network-requests.ts';
+import { PANEL_FIELD, PANEL_FOOTER } from './panel-classes.ts';
 import type { NetworkState } from './useNetwork.ts';
 
 const END_SLACK_PIXELS = 24;
@@ -58,7 +59,7 @@ export function NetworkPanel({ network, isPaused }: NetworkPanelProps) {
           placeholder={t('debugger.network.filter')}
           aria-label={t('debugger.network.filter')}
           spellCheck={false}
-          className="h-7"
+          className={PANEL_FIELD}
         />
         <ButtonGroup aria-label={t('debugger.network.types')}>
           <Button
@@ -82,7 +83,7 @@ export function NetworkPanel({ network, isPaused }: NetworkPanelProps) {
         </ButtonGroup>
       </div>
       <RequestList network={network} requests={shown} hasAny={network.requests.size > 0} onOpen={setOpenId} />
-      <footer className="flex items-center gap-2 border-t pt-2 text-muted-foreground">
+      <footer className={PANEL_FOOTER}>
         <span className="truncate tabular-nums">
           {t('debugger.network.summary', {
             shown: shown.length,
@@ -173,19 +174,17 @@ function RequestRow({ network, request, onOpen }: RequestRowProps) {
         onClick={() => onOpen(request.requestId)}
         className="grid w-full grid-cols-[2.75rem_minmax(0,1fr)_auto] gap-x-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
       >
-        <span className="pt-px font-mono text-[0.7rem] text-muted-foreground">{request.method}</span>
+        <span className="pt-px font-mono text-xs text-muted-foreground">{request.method}</span>
         <span className={cn('truncate font-medium', isError && 'text-destructive')}>
           {requestName(request.url)}
           {network.replayedIds.has(request.requestId) && (
-            <span className="ml-1.5 font-normal text-[0.7rem] text-primary-ink">{t('debugger.network.replayed')}</span>
+            <span className="ml-1.5 font-normal text-xs text-primary-ink">{t('debugger.network.replayed')}</span>
           )}
         </span>
         <span className={cn('font-mono tabular-nums', isError && 'text-destructive')}>
           {request.failure === undefined ? request.status : t('debugger.network.failed')}
         </span>
-        <span className="col-start-2 truncate font-mono text-[0.7rem] text-muted-foreground">
-          {requestPath(request.url)}
-        </span>
+        <span className="col-start-2 truncate font-mono text-xs text-muted-foreground">{requestPath(request.url)}</span>
         <span className="whitespace-nowrap text-muted-foreground tabular-nums">
           {milliseconds === undefined
             ? t('debugger.network.pending')

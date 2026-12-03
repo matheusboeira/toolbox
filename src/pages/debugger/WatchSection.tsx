@@ -1,9 +1,11 @@
+import { cn } from 'cn';
 import { X } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Input } from '@/components/ui/input.tsx';
 import { useStoredList } from '@/components/useStoredList.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
+import { PANEL_FIELD } from './panel-classes.ts';
 import { SidebarSection } from './SidebarSection.tsx';
 import type { DebuggerState, Variable } from './useDebugger.ts';
 import { type VariableActions, VariableTree } from './VariableTree.tsx';
@@ -83,7 +85,7 @@ export function WatchSection({ debug, actions }: WatchSectionProps) {
         onKeyDown={addOnEnter}
         placeholder={t('debugger.watch.add')}
         aria-label={t('debugger.watch.add')}
-        className="h-7 font-mono text-xs"
+        className={cn(PANEL_FIELD, 'font-mono')}
       />
     </SidebarSection>
   );
