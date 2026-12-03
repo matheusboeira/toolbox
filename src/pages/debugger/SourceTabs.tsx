@@ -24,6 +24,8 @@ export function SourceTabs({ files, unsavedUrls }: SourceTabsProps) {
   const actions = { back: files.goBack, forward: files.goForward };
   const hasPlaces = { back: files.back.length > 0, forward: files.forward.length > 0 };
 
+  if (files.tabs.length === 0 && !hasPlaces.back && !hasPlaces.forward) return null;
+
   return (
     <div className="flex h-10 min-w-0 shrink-0 items-stretch border-b">
       <div className="flex shrink-0 items-center gap-0.5 border-r px-1">
