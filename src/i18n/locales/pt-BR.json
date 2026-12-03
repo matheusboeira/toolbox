@@ -212,6 +212,13 @@
       "line": "Linha {line}",
       "resize": "Mudar a altura dos breakpoints"
     },
+    "watch": {
+      "title": "Inspecionar",
+      "add": "Adicionar expressão",
+      "remove": "Parar de inspecionar {expression}",
+      "waiting": "calculado ao pausar",
+      "unavailable": "não disponível"
+    },
     "status": {
       "running": "Rodando",
       "reveal": "Ir para a linha pausada",

@@ -10,6 +10,7 @@ import { SidebarSection } from './SidebarSection.tsx';
 import { isLibrarySource } from './scripts.ts';
 import type { DebuggerState, Frame } from './useDebugger.ts';
 import { VariableTree } from './VariableTree.tsx';
+import { WatchSection } from './WatchSection.tsx';
 
 const SCOPE_TYPES = ['local', 'closure', 'block', 'script', 'catch', 'with', 'module', 'eval'] as const;
 
@@ -20,7 +21,7 @@ const SHARE_STORAGE_KEY = 'toolbox.debugger.breakpointsShare';
 export type DebugSidebarProps = { debug: DebuggerState; onOpen: (sourceUrl: string, line: number) => void };
 
 /**
- * Breakpoints stay at the foot at all times; the stack and variables fill the space above while paused.
+ * Breakpoints stay at the foot at all times; the watched expressions, and while paused the stack and variables, fill the space above.
  */
 export function DebugSidebar({ debug, onOpen }: DebugSidebarProps) {
   const { t } = useTranslation();
@@ -38,28 +39,27 @@ export function DebugSidebar({ debug, onOpen }: DebugSidebarProps) {
     <aside ref={asideRef} className="flex min-h-0 flex-1 flex-col overflow-hidden text-xs">
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
         {frames === undefined ? (
-          <p className="text-muted-foreground text-sm">
+          <p className="text-muted-foreground">
             {t(debug.tabId === undefined ? 'debugger.pickTab' : 'debugger.running')}
           </p>
         ) : (
-          <>
-            <CallStack frames={frames} frameIndex={debug.frameIndex} onSelect={debug.selectFrame} />
-            {scopes.map((scope) => (
-              <SidebarSection
-                key={scope.id}
-                id={`scope-${scope.type}`}
-                title={isScopeType(scope.type) ? t(`debugger.scopes.${scope.type}`) : scope.type}
-                count={scope.variables.length}
-              >
-                <VariableTree
-                  variables={scope.variables}
-                  owner={isEditableScope(scope.type) ? { type: 'scope', scopeNumber: scope.scopeNumber } : undefined}
-                  actions={actions}
-                />
-              </SidebarSection>
-            ))}
-          </>
+          <CallStack frames={frames} frameIndex={debug.frameIndex} onSelect={debug.selectFrame} />
         )}
+        <WatchSection debug={debug} actions={actions} />
+        {scopes.map((scope) => (
+          <SidebarSection
+            key={scope.id}
+            id={`scope-${scope.type}`}
+            title={isScopeType(scope.type) ? t(`debugger.scopes.${scope.type}`) : scope.type}
+            count={scope.variables.length}
+          >
+            <VariableTree
+              variables={scope.variables}
+              owner={isEditableScope(scope.type) ? { type: 'scope', scopeNumber: scope.scopeNumber } : undefined}
+              actions={actions}
+            />
+          </SidebarSection>
+        ))}
       </div>
       <RowHandle
         label={t('debugger.breakpoints.resize')}
