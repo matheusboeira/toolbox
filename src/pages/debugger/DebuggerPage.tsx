@@ -61,6 +61,7 @@ export default function DebuggerPage() {
     onCloseTab: () => {
       if (picked !== undefined) files.close(picked.url);
     },
+    onActivateBreakpoints: () => debug.activateBreakpoints(!debug.areBreakpointsActive),
   });
 
   return (
@@ -135,6 +136,8 @@ export default function DebuggerPage() {
               revealCount={files.reveals}
               highlight={query}
               breakpoints={debug.breakpoints}
+              areBreakpointsActive={debug.areBreakpointsActive}
+              onSwitchBreakpoint={debug.switchBreakpoint}
               onToggleBreakpoint={(url, line) => {
                 files.pin(url);
                 debug.toggleBreakpoint(url, line);

@@ -18,6 +18,8 @@ const SHORTCUT_GROUPS = [
       { keys: ['F10'], action: 'stepOver' },
       { keys: ['F11'], action: 'stepInto' },
       { keys: ['Shift', 'F11'], action: 'stepOut' },
+      { keys: ['Shift', 'click'], action: 'switchBreakpoint' },
+      { keys: ['Ctrl', 'F8'], action: 'activateBreakpoints' },
     ],
   },
   {

@@ -204,13 +204,17 @@
     },
     "breakpoints": {
       "add": "Pôr breakpoint na linha {line}",
-      "remove": "Tirar o breakpoint da linha {line}",
+      "remove": "Tirar o breakpoint da linha {line} (Shift+clique liga ou desliga)",
       "title": "Breakpoints",
       "removeAll": "Remover todos",
+      "confirmRemoveAll": "Confirmar remoção",
+      "cancelRemoveAll": "Cancelar",
       "empty": "Nenhum breakpoint. Clique na margem de uma linha para pôr um.",
       "switch": "Ligar ou desligar o breakpoint em {file}, linha {line}",
       "line": "Linha {line}",
-      "resize": "Mudar a altura dos breakpoints"
+      "resize": "Mudar a altura dos breakpoints",
+      "deactivate": "Desativar todos os breakpoints (Ctrl+F8)",
+      "activate": "Ativar os breakpoints de novo (Ctrl+F8)"
     },
     "shortcuts": {
       "title": "Atalhos",
@@ -225,6 +229,8 @@
         "stepOver": "Próxima linha",
         "stepInto": "Entrar na função",
         "stepOut": "Sair da função",
+        "switchBreakpoint": "Ligar ou desligar um breakpoint (na margem)",
+        "activateBreakpoints": "Desativar ou ativar todos os breakpoints",
         "filterFiles": "Filtrar arquivos",
         "searchCode": "Pesquisar no código",
         "goToDefinition": "Ir para a definição",

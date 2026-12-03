@@ -74,6 +74,8 @@ export function DebugSidebar({ debug, onOpen }: DebugSidebarProps) {
           sources={debug.sources}
           onSwitch={debug.switchBreakpoint}
           onRemoveAll={debug.removeAllBreakpoints}
+          areActive={debug.areBreakpointsActive}
+          onActivate={debug.activateBreakpoints}
           onOpen={onOpen}
         />
       </div>

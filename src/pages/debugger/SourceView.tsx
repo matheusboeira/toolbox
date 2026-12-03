@@ -31,7 +31,9 @@ export type SourceViewProps = {
   revealCount: number;
   highlight: string;
   breakpoints: readonly Breakpoint[];
+  areBreakpointsActive: boolean;
   onToggleBreakpoint: (sourceUrl: string, line: number) => void;
+  onSwitchBreakpoint: (breakpoint: Breakpoint, isOn: boolean) => void;
   valueSource: ValueSource | undefined;
   /**
    * Ctrl+click on a name; `line` is the clicked line.
@@ -73,6 +75,12 @@ const BREAKPOINT_DOTS = {
   none: 'bg-destructive/40 opacity-0 group-hover:opacity-100',
 } as const;
 
+const INACTIVE_BREAKPOINT_DOTS: Readonly<Record<keyof typeof BREAKPOINT_DOTS, string>> = {
+  ...BREAKPOINT_DOTS,
+  on: 'bg-destructive/40',
+  off: 'border border-destructive/40',
+};
+
 export function SourceView({ source, tabBar, ...lines }: SourceViewProps) {
   const { t } = useTranslation();
 
@@ -106,7 +114,9 @@ function CodeLines({
   revealCount,
   highlight,
   breakpoints,
+  areBreakpointsActive,
   onToggleBreakpoint,
+  onSwitchBreakpoint,
   valueSource,
   onGoToDefinition,
   lineEditing,
@@ -131,6 +141,17 @@ function CodeLines({
   const rangesOf = (line: number) => (isFinding ? find.highlights.get(line + 1) : searchRanges.get(line)) ?? [];
   const foundLine = isFinding && find.activeLine !== undefined ? find.activeLine - 1 : undefined;
   const markedLine = foundLine ?? selectedLine;
+  /**
+   * Shift+click turns an existing breakpoint off or on instead of removing it, as in the browser's own tools.
+   */
+  function clickGutter(line: number, isShifted: boolean) {
+    const breakpoint = breakpoints.find((known) => known.sourceUrl === source.url && known.line === line);
+
+    if (isShifted && breakpoint !== undefined) onSwitchBreakpoint(breakpoint, !isBreakpointOn(breakpoint));
+    else onToggleBreakpoint(source.url, line);
+  }
+
+  const dots = areBreakpointsActive ? BREAKPOINT_DOTS : INACTIVE_BREAKPOINT_DOTS;
   const breakpointLines = new Map(
     breakpoints
       .filter((breakpoint) => breakpoint.sourceUrl === source.url)
@@ -226,7 +247,7 @@ function CodeLines({
                         type="button"
                         aria-label={label}
                         title={label}
-                        onClick={() => onToggleBreakpoint(source.url, line)}
+                        onClick={(event) => clickGutter(line, event.shiftKey)}
                         className="group relative flex w-16 shrink-0 select-none items-center justify-end gap-1.5 pr-3 text-muted-foreground tabular-nums"
                       >
                         {isLineChanged(lineEditing.lineEdits.values(), source.url, line) && (
@@ -234,7 +255,7 @@ function CodeLines({
                         )}
                         <span
                           aria-hidden
-                          className={cn('size-2 rounded-full', BREAKPOINT_DOTS[breakpointLines.get(line) ?? 'none'])}
+                          className={cn('size-2 rounded-full', dots[breakpointLines.get(line) ?? 'none'])}
                         />
                         {number}
                       </button>

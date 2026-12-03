@@ -18,6 +18,8 @@ const isBackKey = (event: KeyboardEvent): boolean => event.altKey && event.key =
 
 const isForwardKey = (event: KeyboardEvent): boolean => event.altKey && event.key === 'ArrowRight';
 
+const isActivateBreakpointsKey = (event: KeyboardEvent): boolean => event.ctrlKey && event.key === 'F8';
+
 const isCloseTabKey = (event: KeyboardEvent): boolean => event.ctrlKey && event.key.toLowerCase() === 'w';
 
 export type DebuggerShortcuts = {
@@ -25,6 +27,7 @@ export type DebuggerShortcuts = {
   onBack: () => void;
   onForward: () => void;
   onCloseTab: () => void;
+  onActivateBreakpoints: () => void;
 };
 
 export function useDebuggerKeys(step: (kind: (typeof STEPS)[number]) => void, handlers: DebuggerShortcuts) {
@@ -34,6 +37,7 @@ export function useDebuggerKeys(step: (kind: (typeof STEPS)[number]) => void, ha
       [isForwardKey, handlers.onForward],
       [isCloseTabKey, handlers.onCloseTab],
       [isCodeSearchKey, handlers.onCodeSearch],
+      [isActivateBreakpointsKey, handlers.onActivateBreakpoints],
     ];
 
     function handleKey(event: KeyboardEvent) {

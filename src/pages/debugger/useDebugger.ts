@@ -51,6 +51,8 @@ const LIBRARY_PATTERNS = ['/node_modules/'];
 
 const LAST_ORIGIN_KEY = 'toolbox.debugger.lastOrigin';
 
+const BREAKPOINTS_ACTIVE_KEY = 'toolbox.debugger.areBreakpointsActive';
+
 export const STEPS = ['resume', 'stepOver', 'stepInto', 'stepOut'] as const;
 
 export type Status = 'disconnected' | 'connecting' | 'connected';
@@ -84,6 +86,9 @@ export function useDebugger() {
   const [frameIndex, setFrameIndex] = useState(0);
   const [pauseReason, setPauseReason] = useState<PauseReason>('pause');
   const [scopes, setScopes] = useState<ScopeVariables[]>([]);
+  const [areBreakpointsActive, setAreBreakpointsActive] = useState(
+    () => readStored(BREAKPOINTS_ACTIVE_KEY) !== 'false',
+  );
   const session = useRef<Session>(undefined);
   const scripts = useRef(new Map<string, LoadedScript>());
   const pendingSources = useRef(new Map<string, Source>());
@@ -234,6 +239,7 @@ export function useDebugger() {
     await call('Runtime.enable');
     await call('Log.enable');
     await call('Debugger.enable');
+    if (readStored(BREAKPOINTS_ACTIVE_KEY) === 'false') await call('Debugger.setBreakpointsActive', { active: false });
     await call('Debugger.setBlackboxPatterns', { patterns: LIBRARY_PATTERNS });
   }
 
@@ -396,6 +402,16 @@ export function useDebugger() {
     if (!isOn) await unplace([key]);
   }
 
+  /**
+   * Deactivated, the browser skips every breakpoint but keeps them placed, so activating again needs no placing.
+   * The choice is kept and applied again on every attach.
+   */
+  async function activateBreakpoints(isActive: boolean) {
+    await call('Debugger.setBreakpointsActive', { active: isActive });
+    setAreBreakpointsActive(isActive);
+    writeStored(BREAKPOINTS_ACTIVE_KEY, String(isActive));
+  }
+
   async function removeAllBreakpoints() {
     const keys = breakpoints.map(breakpointKey);
 
@@ -536,6 +552,8 @@ export function useDebugger() {
     switchBreakpoint: (breakpoint: Breakpoint, isOn: boolean) =>
       void switchBreakpoint(breakpoint, isOn).catch(showFailure),
     removeAllBreakpoints: () => void removeAllBreakpoints().catch(showFailure),
+    areBreakpointsActive,
+    activateBreakpoints: (isActive: boolean) => void activateBreakpoints(isActive).catch(showFailure),
     step,
     network,
     logs: {

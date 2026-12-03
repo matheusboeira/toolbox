@@ -109,6 +109,8 @@ toast.
 - The UI is in Brazilian Portuguese. Every text the user reads goes through `t()` (labels, placeholders,
   `aria-label`s, titles, toasts); never a sentence written in a component.
 - No semicolons in text the user reads: they read as artificial. Use a period or a comma instead.
+- Labels and tooltips say the action plainly and briefly ("Confirmar remoção", "Cancelar"): no colon followed by an
+  explanation, no detail the control does not need.
 - `src/i18n/locales/pt-BR.json` is the source of truth: its shape defines `MessageKey`, so `t()` only accepts keys
   that exist. Keys are grouped by page or feature (`search.preview.folder`) and named by meaning, not by text.
 - `{name}` placeholders (numbers are formatted for the locale); plurals are an object of `Intl.PluralRules`
