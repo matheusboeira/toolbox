@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { close, follow, goBack, goForward, NO_OPEN_FILES, type OpenFiles, pin, visit } from './open-files.ts';
+
+const A = { url: 'http://x/a.ts', line: 1 };
+const B = { url: 'http://x/b.ts', line: 2 };
+const C = { url: 'http://x/c.ts', line: undefined };
+
+const urls = (files: OpenFiles) => files.tabs.map((tab) => tab.url);
+
+describe('open files', () => {
+  it('replaces the preview tab and keeps pinned ones', () => {
+    const previewed = visit(visit(NO_OPEN_FILES, A), B);
+    expect(urls(previewed)).toEqual([B.url]);
+
+    const pinned = visit(pin(visit(NO_OPEN_FILES, A), A.url), B);
+    expect(urls(visit(pinned, C))).toEqual([A.url, C.url]);
+  });
+
+  it('goes back and forward through visits, and a new visit drops the forward ones', () => {
+    const visited = visit(visit(visit(NO_OPEN_FILES, A), B), C);
+    const back = goBack(goBack(visited));
+
+    expect(back.current).toEqual(A);
+    expect(goForward(back).current).toEqual(B);
+    expect(visit(back, C).forward).toEqual([]);
+    expect(goBack(NO_OPEN_FILES)).toBe(NO_OPEN_FILES);
+  });
+
+  it('follows the paused line without history', () => {
+    const followed = follow(visit(NO_OPEN_FILES, A), { ...A, line: 5 });
+
+    expect(followed.back).toEqual([]);
+    expect(goBack(visit(followed, B)).current).toEqual({ ...A, line: 5 });
+  });
+
+  it('shows a neighbor when the shown file closes', () => {
+    const files = visit(pin(pin(pin(NO_OPEN_FILES, A.url), B.url), C.url), B);
+
+    expect(close(files, B.url).current).toEqual({ url: C.url, line: undefined });
+    expect(close(close(files, C.url), B.url).current).toEqual({ url: A.url, line: undefined });
+    expect(close(files, A.url).current).toEqual(B);
+  });
+});

@@ -164,3 +164,7 @@
     color-scheme: dark;
   }
 }
+
+::highlight(definition-link) {
+  text-decoration: underline;
+}

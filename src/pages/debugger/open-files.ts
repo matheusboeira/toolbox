@@ -1,0 +1,104 @@
+import type { LineEdit } from './line-edit.ts';
+import type { Source } from './scripts.ts';
+
+export type Place = { url: string; line: number | undefined };
+
+/**
+ * An unpinned tab is a preview: the next file opened takes its place, so browsing does not pile up tabs.
+ */
+export type FileTab = { url: string; isPinned: boolean };
+
+export type OpenFiles = { tabs: FileTab[]; current: Place | undefined; back: Place[]; forward: Place[] };
+
+const MAX_HISTORY = 50;
+
+export const NO_OPEN_FILES: OpenFiles = { tabs: [], current: undefined, back: [], forward: [] };
+
+function withTab(tabs: readonly FileTab[], url: string): FileTab[] {
+  if (tabs.some((tab) => tab.url === url)) return [...tabs];
+
+  const previewIndex = tabs.findIndex((tab) => !tab.isPinned);
+  const tab = { url, isPinned: false };
+
+  return previewIndex < 0 ? [...tabs, tab] : tabs.with(previewIndex, tab);
+}
+
+const isSamePlace = (place: Place | undefined, other: Place): boolean =>
+  place?.url === other.url && place.line === other.line;
+
+/**
+ * Opens a place and remembers the one left, for going back.
+ */
+export function visit(files: OpenFiles, place: Place): OpenFiles {
+  if (isSamePlace(files.current, place)) return files;
+
+  return {
+    tabs: withTab(files.tabs, place.url),
+    current: place,
+    back: files.current === undefined ? files.back : [...files.back, files.current].slice(-MAX_HISTORY),
+    forward: [],
+  };
+}
+
+/**
+ * Opens a place without a history entry, for following the paused line through steps.
+ */
+export function follow(files: OpenFiles, place: Place): OpenFiles {
+  return { ...files, tabs: withTab(files.tabs, place.url), current: place };
+}
+
+export function goBack(files: OpenFiles): OpenFiles {
+  const place = files.back.at(-1);
+  if (place === undefined) return files;
+
+  return {
+    tabs: withTab(files.tabs, place.url),
+    current: place,
+    back: files.back.slice(0, -1),
+    forward: files.current === undefined ? files.forward : [files.current, ...files.forward],
+  };
+}
+
+export function goForward(files: OpenFiles): OpenFiles {
+  const [place, ...forward] = files.forward;
+  if (place === undefined) return files;
+
+  return {
+    tabs: withTab(files.tabs, place.url),
+    current: place,
+    back: files.current === undefined ? files.back : [...files.back, files.current],
+    forward,
+  };
+}
+
+export function pin(files: OpenFiles, url: string): OpenFiles {
+  const tabs = files.tabs.some((tab) => tab.url === url) ? files.tabs : [...files.tabs, { url, isPinned: true }];
+
+  return { ...files, tabs: tabs.map((tab) => (tab.url === url ? { url, isPinned: true } : tab)) };
+}
+
+/**
+ * Closing the shown file shows its right neighbor, or else its left one.
+ */
+export function close(files: OpenFiles, url: string): OpenFiles {
+  const index = files.tabs.findIndex((tab) => tab.url === url);
+  if (index < 0) return files;
+
+  const tabs = files.tabs.toSpliced(index, 1);
+  if (files.current?.url !== url) return { ...files, tabs };
+
+  const neighbor = tabs[index] ?? tabs[index - 1];
+
+  return { ...files, tabs, current: neighbor === undefined ? undefined : { url: neighbor.url, line: undefined } };
+}
+
+/**
+ * Files with a line edited in the browser that differs from the line on disk.
+ */
+export function unsavedUrls(lineEdits: ReadonlyMap<string, LineEdit>, sources: ReadonlyMap<string, Source>) {
+  const urls = [...lineEdits.values()].flatMap((edit) =>
+    sources.get(edit.sourceUrl)?.lines[edit.line] === edit.savedText ? [] : [edit.sourceUrl],
+  );
+
+  return new Set(urls);
+}

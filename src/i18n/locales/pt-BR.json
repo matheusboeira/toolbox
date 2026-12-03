@@ -357,6 +357,15 @@
       "cancel": "Cancelar",
       "bodyCut": "Mostrando só as primeiras {count} linhas: copie para ver tudo."
     },
+    "tabs": {
+      "label": "Arquivos abertos",
+      "back": "Voltar",
+      "forward": "Avançar",
+      "close": "Fechar {name}"
+    },
+    "definition": {
+      "notFound": "A declaração de {name} não está neste arquivo, ou é membro de um objeto (isso precisa dos tipos)."
+    },
     "resize": {
       "files": "Largura da coluna de arquivos",
       "sidebar": "Largura da coluna de pilha e variáveis"

@@ -58,7 +58,10 @@ export function useValueHover(valueSource: ValueSource | undefined) {
   };
 }
 
-function columnAt(line: HTMLElement, x: number, y: number): number | undefined {
+/**
+ * The caret offset under the pointer, counted in the line element's whole text across its token spans.
+ */
+export function columnAt(line: HTMLElement, x: number, y: number): number | undefined {
   const caret = document.caretPositionFromPoint(x, y);
   if (caret === null || !line.contains(caret.offsetNode)) return undefined;
 

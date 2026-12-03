@@ -1,28 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { BROWSERS, type Browser } from '@/api/debugger.ts';
 import { useDebouncedValue } from '@/components/useDebouncedValue.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { ColumnHandle } from './ColumnHandle.tsx';
 import { FILES_COLUMN, SIDEBAR_COLUMN } from './column-widths.ts';
 import { DebugToolbar } from './DebugToolbar.tsx';
+import { type Place, unsavedUrls } from './open-files.ts';
 import { SidePanel } from './SidePanel.tsx';
 import { SourceList, type SourceTab } from './SourceList.tsx';
+import { SourceTabs } from './SourceTabs.tsx';
 import { SourceView } from './SourceView.tsx';
 import { type SourceSearch, searchSources } from './search-sources.ts';
 import { type DebuggerState, useDebugger } from './useDebugger.ts';
 import { useDebuggerKeys } from './useDebuggerKeys.ts';
+import { useOpenFiles } from './useOpenFiles.ts';
 import { usePanelLayout } from './usePanelLayout.ts';
 import { usePanelOpen } from './usePanelOpen.ts';
 import type { ValueSource } from './useValueHover.ts';
 
 const SEARCH_PAUSE_MILLISECONDS = 200;
 
-type Picked = { url: string; line: number | undefined };
-
 export default function DebuggerPage() {
   const { t } = useTranslation();
   const [browser, setBrowser] = useState<Browser>(BROWSERS[0]);
-  const [picked, setPicked] = useState<Picked>();
   const [query, setQuery] = useState('');
   const [searchFocusKey, setSearchFocusKey] = useState(-1);
   const [sourceTab, setSourceTab] = useState<SourceTab>('files');
@@ -31,19 +31,30 @@ export default function DebuggerPage() {
   const settledQuery = useDebouncedValue(query, SEARCH_PAUSE_MILLISECONDS);
   const debug = useDebugger();
   const { frame } = debug;
+  const files = useOpenFiles(debug.sources);
+  const picked = files.current;
   const shownUrl = picked?.url ?? frame?.sourceUrl;
   const valueSource = valueSourceOf(debug, shownUrl);
   const search = settledSearch(debug.sources, settledQuery);
   const layout = usePanelLayout({ isFilesOpen, isSidebarOpen });
 
+  const followFrame = useEffectEvent(files.follow);
+
   useEffect(() => {
-    if (frame !== undefined) setPicked({ url: frame.sourceUrl, line: frame.line });
+    if (frame !== undefined) followFrame({ url: frame.sourceUrl, line: frame.line });
   }, [frame]);
 
-  useDebuggerKeys(debug.step, () => {
-    showFiles();
-    setSourceTab('search');
-    setSearchFocusKey((current) => current + 1);
+  useDebuggerKeys(debug.step, {
+    onCodeSearch: () => {
+      showFiles();
+      setSourceTab('search');
+      setSearchFocusKey((current) => current + 1);
+    },
+    onBack: files.goBack,
+    onForward: files.goForward,
+    onCloseTab: () => {
+      if (picked !== undefined) files.close(picked.url);
+    },
   });
 
   return (
@@ -52,7 +63,7 @@ export default function DebuggerPage() {
         browser={browser}
         onBrowserChange={setBrowser}
         debug={debug}
-        onRevealPaused={() => revealPaused(debug, setPicked)}
+        onRevealPaused={() => revealPaused(debug, files.visit)}
         panels={{ isFilesOpen, onToggleFiles: toggleFiles, isSidebarOpen, onToggleSidebar: toggleSidebar }}
       />
       {debug.status === 'connected' ? (
@@ -69,7 +80,7 @@ export default function DebuggerPage() {
                 />
               </div>
               <div className="grid min-h-0 grid-cols-1 [grid-area:sidebar]">
-                <SidePanel debug={debug} onOpen={(url, line) => setPicked({ url, line })} />
+                <SidePanel debug={debug} onOpen={(url, line) => files.visit({ url, line })} />
               </div>
             </>
           )}
@@ -94,10 +105,10 @@ export default function DebuggerPage() {
                     query,
                     onQueryChange: setQuery,
                     focusKey: searchFocusKey,
-                    onSubmit: () => pickFirstHit(search, setPicked),
+                    onSubmit: () => pickFirstHit(search, files.visit),
                   }}
                   search={search}
-                  onPick={(url, line) => setPicked({ url, line })}
+                  onPick={(url, line) => files.visit({ url, line })}
                 />
               </div>
             </>
@@ -105,16 +116,25 @@ export default function DebuggerPage() {
           <div className="grid min-h-0 grid-cols-1 [grid-area:code]">
             <SourceView
               source={debug.sources.get(shownUrl ?? '')}
+              tabBar={<SourceTabs files={files} unsavedUrls={unsavedUrls(debug.lineEdits, debug.sources)} />}
               pausedLine={frame?.sourceUrl === shownUrl ? frame?.line : undefined}
               revealLine={picked?.url === shownUrl ? picked?.line : undefined}
               highlight={settledQuery}
               breakpoints={debug.breakpoints}
-              onToggleBreakpoint={debug.toggleBreakpoint}
+              onToggleBreakpoint={(url, line) => {
+                files.pin(url);
+                debug.toggleBreakpoint(url, line);
+              }}
               valueSource={valueSource}
+              onGoToDefinition={files.goToDefinition}
               lineEditing={{
                 lineEdits: debug.lineEdits,
-                editLine: debug.editLine,
+                editLine: (url, line, text) => {
+                  files.pin(url);
+                  return debug.editLine(url, line, text);
+                },
                 markSaved: debug.markSaved,
+                restoreFile: debug.restoreFile,
                 restoreFile: debug.restoreFile,
                 origin: debug.tabOrigin,
               }}
@@ -135,14 +155,14 @@ function settledSearch(sources: DebuggerState['sources'], query: string): Source
   return query.trim() === '' ? undefined : searchSources(sources.values(), query);
 }
 
-function pickFirstHit(search: SourceSearch | undefined, pick: (picked: Picked) => void) {
+function pickFirstHit(search: SourceSearch | undefined, pick: (place: Place) => void) {
   const first = search?.files[0];
   const line = first?.hits[0]?.line;
 
   if (first !== undefined && line !== undefined) pick({ url: first.url, line });
 }
 
-function revealPaused(debug: DebuggerState, pick: (picked: Picked) => void) {
+function revealPaused(debug: DebuggerState, pick: (place: Place) => void) {
   const top = debug.frames?.[0];
 
   if (top !== undefined) pick({ url: top.sourceUrl, line: top.line });

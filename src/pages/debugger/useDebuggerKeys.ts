@@ -14,25 +14,40 @@ const STEP_KEYS: Readonly<Record<string, (typeof STEPS)[number]>> = {
 const isCodeSearchKey = (event: KeyboardEvent): boolean =>
   event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'f';
 
-export function useDebuggerKeys(step: (kind: (typeof STEPS)[number]) => void, onCodeSearch: () => void) {
+const isBackKey = (event: KeyboardEvent): boolean => event.altKey && event.key === 'ArrowLeft';
+
+const isForwardKey = (event: KeyboardEvent): boolean => event.altKey && event.key === 'ArrowRight';
+
+const isCloseTabKey = (event: KeyboardEvent): boolean => event.ctrlKey && event.key.toLowerCase() === 'w';
+
+export type DebuggerShortcuts = {
+  onCodeSearch: () => void;
+  onBack: () => void;
+  onForward: () => void;
+  onCloseTab: () => void;
+};
+
+export function useDebuggerKeys(step: (kind: (typeof STEPS)[number]) => void, handlers: DebuggerShortcuts) {
   useEffect(() => {
+    const shortcuts: [(event: KeyboardEvent) => boolean, () => void][] = [
+      [isBackKey, handlers.onBack],
+      [isForwardKey, handlers.onForward],
+      [isCloseTabKey, handlers.onCloseTab],
+      [isCodeSearchKey, handlers.onCodeSearch],
+    ];
+
     function handleKey(event: KeyboardEvent) {
       const kind = STEP_KEYS[event.shiftKey ? `Shift+${event.key}` : event.key];
-
-      if (isCodeSearchKey(event)) {
-        event.preventDefault();
-        onCodeSearch();
-        return;
-      }
-
-      if (kind === undefined) return;
+      const action =
+        shortcuts.find(([matches]) => matches(event))?.[1] ?? (kind === undefined ? undefined : () => step(kind));
+      if (action === undefined) return;
 
       event.preventDefault();
-      step(kind);
+      action();
     }
 
     window.addEventListener('keydown', handleKey);
 
     return () => window.removeEventListener('keydown', handleKey);
-  }, [step, onCodeSearch]);
+  }, [step, handlers]);
 }
