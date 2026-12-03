@@ -5,7 +5,7 @@ use tauri::async_runtime::spawn_blocking;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
-use crate::debugger::{self, Browser, DebugConnection, DebugEvent, InstallFolders, Profile};
+use crate::debugger::{self, Browser, DebugConnection, DebugEvent, Profile};
 use crate::edit_store;
 use crate::open::{OpenerInfo, Openers};
 use crate::preview::{self, Preview};
@@ -102,50 +102,32 @@ pub fn open_with(
     openers.open(&id, &checked_path(&path)?, line)
 }
 
-/// Returns once the browser accepted; the connection then lives on its own thread until it closes.
+/// Returns once the browser accepted; the connection then lives on its own thread until it closes. `url` is
+/// opened when the app starts the browser; only a web address is passed on, never a command-line switch.
 #[tauri::command]
 pub async fn debugger_connect(
     browser: Browser,
     profile: Profile,
+    url: Option<String>,
     on_event: Channel<DebugEvent>,
     connection: State<'_, DebugConnection>,
     app: AppHandle,
 ) -> Result<(), String> {
-    let (port, path) = debugger::socket_address(&user_data(&app, browser, profile)?)?;
-    let mut socket = spawn_blocking(move || debugger::connect(port, &path))
-        .await
-        .map_err(|_| "unknown".to_owned())??;
+    let url = url.filter(|url| url.starts_with("http://") || url.starts_with("https://"));
+    let user_data = user_data(&app, browser, profile)?;
+    let link =
+        spawn_blocking(move || debugger::open_link(browser, profile, &user_data, url.as_deref()))
+            .await
+            .map_err(|_| "unknown".to_owned())??;
     let (outgoing, receiver) = std::sync::mpsc::channel();
 
     connection.replace(Some(outgoing));
     std::thread::spawn(move || {
-        debugger::pump(&mut socket, &receiver, &|event| {
+        link.pump(receiver, &|event| {
             let _ = on_event.send(event);
         });
     });
     Ok(())
-}
-
-/// `url` is opened when the browser starts; only a web address is passed on, never a command-line switch.
-#[tauri::command]
-pub async fn debugger_launch(
-    browser: Browser,
-    url: Option<String>,
-    app: AppHandle,
-) -> Result<(), String> {
-    let url = url.filter(|url| url.starts_with("http://") || url.starts_with("https://"));
-    let user_data = user_data(&app, browser, Profile::Dedicated)?;
-
-    spawn_blocking(move || {
-        debugger::launch(
-            browser,
-            &user_data,
-            url.as_deref(),
-            &InstallFolders::from_environment(),
-        )
-    })
-    .await
-    .map_err(|_| "unknown".to_owned())?
 }
 
 fn user_data(app: &AppHandle, browser: Browser, profile: Profile) -> Result<PathBuf, String> {

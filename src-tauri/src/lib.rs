@@ -28,7 +28,6 @@ pub fn run() {
             commands::openers_for,
             commands::open_with,
             commands::debugger_connect,
-            commands::debugger_launch,
             commands::debugger_send,
             commands::debugger_disconnect,
             commands::save_source_lines,
