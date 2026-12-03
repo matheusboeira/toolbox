@@ -1,3 +1,4 @@
+import { ArrowDownUp, Bug, type LucideIcon, SquareTerminal } from 'lucide-react';
 import { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
@@ -33,30 +34,18 @@ export function SidePanel({ debug, onOpen }: SidePanelProps) {
       onValueChange={(value) => setTab(SIDE_TABS.find((known) => known === value) ?? 'debug')}
       className="flex min-h-0 flex-col gap-2"
     >
-      <TabsList className="w-full">
-        <TabsTrigger value="debug">{t('debugger.panel.debug')}</TabsTrigger>
-        <TabsTrigger value="network">
-          {t('debugger.panel.network')}
-          {failedCount > 0 && (
-            <span
-              className="text-destructive text-xs tabular-nums"
-              title={t('debugger.network.failedCount', { count: failedCount })}
-            >
-              {failedCount}
-            </span>
-          )}
-        </TabsTrigger>
-        <TabsTrigger value="logs">
-          {t('debugger.panel.logs')}
-          {errorCount > 0 && (
-            <span
-              className="text-destructive text-xs tabular-nums"
-              title={t('debugger.console.errorCount', { count: errorCount })}
-            >
-              {errorCount}
-            </span>
-          )}
-        </TabsTrigger>
+      <TabsList variant="line" className="w-full justify-start border-b px-1">
+        <SideTrigger tab="debug" />
+        <SideTrigger
+          tab="network"
+          count={failedCount}
+          countTitle={t('debugger.network.failedCount', { count: failedCount })}
+        />
+        <SideTrigger
+          tab="logs"
+          count={errorCount}
+          countTitle={t('debugger.console.errorCount', { count: errorCount })}
+        />
       </TabsList>
       <TabsContent value="debug" className="flex min-h-0 flex-col">
         <DebugSidebar debug={debug} onOpen={onOpen} />
@@ -68,6 +57,34 @@ export function SidePanel({ debug, onOpen }: SidePanelProps) {
         <ConsolePanel logs={debug.logs} onOpen={onOpen} />
       </TabsContent>
     </Tabs>
+  );
+}
+
+const TAB_ICONS: Readonly<Record<SideTab, LucideIcon>> = { debug: Bug, network: ArrowDownUp, logs: SquareTerminal };
+
+type SideTriggerProps = { tab: SideTab; count?: number; countTitle?: string };
+
+function SideTrigger({ tab, count = 0, countTitle }: SideTriggerProps) {
+  const { t } = useTranslation();
+  const Icon = TAB_ICONS[tab];
+
+  return (
+    <TabsTrigger
+      value={tab}
+      title={t(`debugger.panel.${tab}`)}
+      aria-label={t(`debugger.panel.${tab}`)}
+      className="relative h-8 flex-none px-2.5"
+    >
+      <Icon aria-hidden className="size-[18px]" />
+      {count > 0 && (
+        <span
+          title={countTitle}
+          className="absolute top-0 right-0 min-w-4 rounded-full bg-destructive px-1 text-[0.65rem] text-background tabular-nums leading-4"
+        >
+          {count}
+        </span>
+      )}
+    </TabsTrigger>
   );
 }
 
