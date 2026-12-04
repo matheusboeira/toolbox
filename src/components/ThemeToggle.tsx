@@ -1,10 +1,11 @@
+import { cn } from 'cn';
 import { Moon, Sun } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { pickTheme, shownTheme, subscribeToShownTheme } from '@/lib/theme.ts';
 
-export function ThemeToggle() {
+export function ThemeToggle({ className }: { className?: string }) {
   const { t } = useTranslation();
   const theme = useSyncExternalStore(subscribeToShownTheme, shownTheme);
   const next = theme === 'dark' ? 'light' : 'dark';
@@ -23,7 +24,7 @@ export function ThemeToggle() {
       size="icon-sm"
       aria-label={label}
       title={label}
-      className="text-muted-foreground"
+      className={cn('text-muted-foreground', className)}
       onClick={toggle}
     >
       <Icon aria-hidden />

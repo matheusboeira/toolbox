@@ -3,9 +3,12 @@
     "title": "Toolbox",
     "subtitle": "Tudo em um",
     "utilities": "Utilitários",
-    "sidebar": {
-      "collapse": "Recolher a barra lateral (Ctrl+B)",
-      "expand": "Expandir a barra lateral (Ctrl+B)"
+    "panels": {
+      "label": "Painéis",
+      "files": "Arquivos da página",
+      "search": "Buscar no código (Ctrl+Shift+F)",
+      "edited": "Arquivos editados",
+      "needsConnection": "Conecte um navegador para abrir os painéis"
     },
     "theme": {
       "dark": "Usar tema escuro",
@@ -324,7 +327,6 @@
     },
     "edited": {
       "tab": "Editados",
-      "tabTitle": "Arquivos editados",
       "empty": "Nenhum arquivo editado. Abra o cadeado ao lado de copiar para editar.",
       "lines": {
         "one": "{count} linha",
@@ -347,8 +349,6 @@
         "one": "Arquivos: {count} carregado (Ctrl+F filtra pelo nome)",
         "other": "Arquivos: {count} carregados (Ctrl+F filtra pelo nome)"
       },
-      "hide": "Esconder os arquivos",
-      "show": "Mostrar os arquivos",
       "internal": {
         "zero": "Nenhum arquivo interno do servidor",
         "one": "1 arquivo interno do servidor",
@@ -362,7 +362,6 @@
     "codeSearch": {
       "label": "Buscar no código de todos os arquivos",
       "placeholder": "Buscar no código…",
-      "tabTitle": "Buscar no código de todos os arquivos (Ctrl+Shift+F)",
       "hint": "Busque um texto em todos os arquivos carregados. Enter abre o primeiro resultado.",
       "tab": "Buscar",
       "scope": "Escolher os arquivos da busca",

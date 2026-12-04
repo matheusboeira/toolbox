@@ -1,29 +1,27 @@
 import { cn } from 'cn';
-import { Ellipsis, Files, Pencil, Search } from 'lucide-react';
-import { type KeyboardEvent, useRef, useState } from 'react';
+import { Ellipsis } from 'lucide-react';
+import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
 import { FileScopeChip, FileScopeFields } from '@/components/FileScopeFields.tsx';
 import { SearchInput } from '@/components/SearchInput.tsx';
+import type { SidePanel } from '@/components/side-panel.ts';
 import { Button } from '@/components/ui/button.tsx';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs.tsx';
+import { LOCALE } from '@/i18n/translate.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { EVERY_FILE, type FileScope, isScoped } from '@/lib/file-scope.ts';
 import { CodeSearch } from './CodeSearch.tsx';
 import { EditedFiles, type EditedFilesProps } from './EditedFiles.tsx';
 import { FileList } from './FileList.tsx';
 import { isHiddenByFilter } from './file-rows.ts';
-import { PANEL_CARD, PANEL_CONTENT, PANEL_FIELD, PANEL_TAB, PANEL_TABS, TAB_COUNT } from './panel-classes.ts';
+import { PANEL_CARD, PANEL_CONTENT, PANEL_FIELD, PANEL_HEADER } from './panel-classes.ts';
 import { SourceSearchBar, type SourceSearchBarProps } from './SourceSearchBar.tsx';
 import { isLibrarySource, type Source } from './scripts.ts';
 import type { SourceSearch } from './search-sources.ts';
-
-export const SOURCE_TABS = ['files', 'search', 'edited'] as const;
 
 export type SourceListProps = {
   sources: ReadonlyMap<string, Source>;
   shownUrl: string | undefined;
   revealKey: number;
-  tab: SourceTab;
-  onTabChange: (tab: SourceTab) => void;
+  panel: SidePanel;
   searchBar: SourceSearchBarProps;
   scope: FileScope;
   onScopeChange: (scope: FileScope) => void;
@@ -33,51 +31,23 @@ export type SourceListProps = {
   onPickPinned: (url: string) => void;
 };
 
+const PANEL_TITLES = {
+  files: 'debugger.files.label',
+  search: 'debugger.codeSearch.tab',
+  edited: 'debugger.edited.tab',
+} as const satisfies Record<SidePanel, string>;
+
 const isFindKey = (event: KeyboardEvent): boolean =>
   event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'f';
 
-export function SourceList({ sources, tab, onTabChange, search, edited, ...props }: SourceListProps) {
+/**
+ * The panel the activity bar opened, under a header as tall as the other columns' tabs, so the three line up.
+ */
+export function SourceList({ sources, panel, search, edited, ...props }: SourceListProps) {
   const { t } = useTranslation();
   const fileCount = [...sources.keys()].filter((url) => !isLibrarySource(url)).length;
-
-  return (
-    <Tabs
-      value={tab}
-      onValueChange={(value) => onTabChange(SOURCE_TABS.find((known) => known === value) ?? 'files')}
-      className={PANEL_CARD}
-    >
-      <TabsList variant="line" className={PANEL_TABS}>
-        <TabsTrigger
-          value="files"
-          className={PANEL_TAB}
-          title={t('debugger.files.tabTitle', { count: fileCount })}
-          aria-label={t('debugger.files.label')}
-        >
-          <Files aria-hidden className="size-[18px]" />
-        </TabsTrigger>
-        <TabsTrigger
-          value="search"
-          className={PANEL_TAB}
-          title={t('debugger.codeSearch.tabTitle')}
-          aria-label={t('debugger.codeSearch.tab')}
-        >
-          <Search aria-hidden className="size-[18px]" />
-          {search !== undefined && (
-            <span className={cn(TAB_COUNT, 'bg-primary text-primary-foreground')}>{search.hitCount}</span>
-          )}
-        </TabsTrigger>
-        <TabsTrigger
-          value="edited"
-          className={PANEL_TAB}
-          title={t('debugger.edited.tabTitle')}
-          aria-label={t('debugger.edited.tab')}
-        >
-          <Pencil aria-hidden className="size-[18px]" />
-          {edited.files.length > 0 && (
-            <span className={cn(TAB_COUNT, 'bg-edited text-background')}>{edited.files.length}</span>
-          )}
-        </TabsTrigger>
-      </TabsList>
+  const panels: Record<SidePanel, ReactNode> = {
+    files: (
       <FilesTab
         sources={sources}
         shownUrl={props.shownUrl}
@@ -85,13 +55,26 @@ export function SourceList({ sources, tab, onTabChange, search, edited, ...props
         onPick={(url) => props.onPick(url, undefined)}
         onPickPinned={props.onPickPinned}
       />
-      <TabsContent value="search" className={PANEL_CONTENT}>
-        <SearchTab search={search} {...props} />
-      </TabsContent>
-      <TabsContent value="edited" className={PANEL_CONTENT}>
-        <EditedFiles {...edited} onPick={props.onPick} />
-      </TabsContent>
-    </Tabs>
+    ),
+    search: <SearchTab search={search} {...props} />,
+    edited: <EditedFiles {...edited} onPick={props.onPick} />,
+  };
+
+  return (
+    <section aria-label={t(PANEL_TITLES[panel])} className={PANEL_CARD}>
+      <header className={PANEL_HEADER}>
+        <h2 className="truncate font-medium">{t(PANEL_TITLES[panel])}</h2>
+        {panel === 'files' && (
+          <span
+            title={t('debugger.files.tabTitle', { count: fileCount })}
+            className="ml-auto text-muted-foreground tabular-nums"
+          >
+            {fileCount.toLocaleString(LOCALE)}
+          </span>
+        )}
+      </header>
+      <div className={PANEL_CONTENT}>{panels[panel]}</div>
+    </section>
   );
 }
 
@@ -123,7 +106,7 @@ function FilesTab({ sources, shownUrl, revealKey, onPick, onPickPinned }: FilesT
   }
 
   return (
-    <TabsContent value="files" onKeyDownCapture={selectOnFindKey} className={PANEL_CONTENT}>
+    <div onKeyDownCapture={selectOnFindKey} className="contents">
       <SearchInput
         ref={inputRef}
         value={filter}
@@ -140,7 +123,7 @@ function FilesTab({ sources, shownUrl, revealKey, onPick, onPickPinned }: FilesT
         onPick={onPick}
         onPickPinned={onPickPinned}
       />
-    </TabsContent>
+    </div>
   );
 }
 
@@ -181,5 +164,3 @@ function SearchTab({ searchBar, scope, onScopeChange, search, onPick }: SearchTa
     </>
   );
 }
-
-export type SourceTab = (typeof SOURCE_TABS)[number];

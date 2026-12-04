@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { BROWSERS, type Browser } from '@/api/debugger.ts';
 import type { ContentOptions, FoundFile } from '@/api/search.ts';
 import { useLiveIndicator, usePageCommands } from '@/components/page-activity.ts';
+import { useSidePanel } from '@/components/side-panel.ts';
 import { useStoredValue } from '@/components/useStoredValue.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { EVERY_FILE, type FileScope } from '@/lib/file-scope.ts';
@@ -18,7 +19,7 @@ import { NoSourceOpen } from './NoSourceOpen.tsx';
 import { type Place, recentUrls, unsavedUrls } from './open-files.ts';
 import { QuickOpen } from './QuickOpen.tsx';
 import { SidePanel } from './SidePanel.tsx';
-import { SOURCE_TABS, SourceList, type SourceTab } from './SourceList.tsx';
+import { SourceList } from './SourceList.tsx';
 import { SourceTabs } from './SourceTabs.tsx';
 import { SourceView } from './SourceView.tsx';
 import { breakpointKey, type RuleEditing } from './scripts.ts';
@@ -59,12 +60,8 @@ export default function DebuggerPage() {
   );
   const [searchFocusKey, setSearchFocusKey] = useState(-1);
   const [revealKey, setRevealKey] = useState(0);
-  const [sourceTab, setSourceTab] = useStoredValue<SourceTab>(
-    'toolbox.debugger.sourceTab',
-    'files',
-    isOneOf(SOURCE_TABS),
-  );
-  const [isFilesOpen, toggleFiles, showFiles] = usePanelOpen('toolbox.debugger.isFilesOpen');
+  const sidePanel = useSidePanel();
+  const isFilesOpen = sidePanel.panel !== undefined;
   const [isSidebarOpen, toggleSidebar, showSidebar] = usePanelOpen('toolbox.debugger.isSidebarOpen');
   const [ruleEditing, setRuleEditing] = useState<RuleEditing>();
   const debug = useDebugger();
@@ -84,6 +81,12 @@ export default function DebuggerPage() {
   const recent = recentUrls(files, (url) => debug.sources.has(url));
   const layout = usePanelLayout({ isFilesOpen, isSidebarOpen });
 
+  const editedCount = editedFiles(debug.lineEdits.values()).length;
+  const { onCountChange } = sidePanel;
+
+  useEffect(() => onCountChange('search', search?.hitCount), [search?.hitCount, onCountChange]);
+  useEffect(() => onCountChange('edited', editedCount > 0 ? editedCount : undefined), [editedCount, onCountChange]);
+
   const followFrame = useEffectEvent(files.follow);
 
   useEffect(() => {
@@ -95,14 +98,12 @@ export default function DebuggerPage() {
   }
 
   function openCodeSearch() {
-    showFiles();
-    setSourceTab('search');
+    sidePanel.show('search');
     setSearchFocusKey((current) => current + 1);
   }
 
   function revealShownFile() {
-    showFiles();
-    setSourceTab('files');
+    sidePanel.show('files');
     setRevealKey((current) => current + 1);
   }
 
@@ -138,12 +139,9 @@ export default function DebuggerPage() {
         onBrowserChange={setBrowser}
         debug={debug}
         onRevealPaused={() => revealPaused(debug, files.visit)}
-        panels={{ isFilesOpen, onToggleFiles: toggleFiles, isSidebarOpen, onToggleSidebar: toggleSidebar }}
+        panels={{ isSidebarOpen, onToggleSidebar: toggleSidebar }}
         projectFolder={projectFolder}
-        onShowEdited={() => {
-          showFiles();
-          setSourceTab('edited');
-        }}
+        onShowEdited={() => sidePanel.show('edited')}
       />
       {debug.status === 'connected' ? (
         <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]" style={layout.style}>
@@ -168,7 +166,7 @@ export default function DebuggerPage() {
               </div>
             </>
           )}
-          {isFilesOpen && (
+          {sidePanel.panel !== undefined && (
             <>
               <div className="grid [grid-area:files-handle]">
                 <ColumnHandle
@@ -184,8 +182,7 @@ export default function DebuggerPage() {
                   sources={debug.sources}
                   shownUrl={shownUrl}
                   revealKey={revealKey}
-                  tab={sourceTab}
-                  onTabChange={setSourceTab}
+                  panel={sidePanel.panel}
                   searchBar={{
                     query,
                     onQueryChange: setQuery,

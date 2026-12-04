@@ -1,44 +1,33 @@
 import { Button } from '@/components/ui/button.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 
-const PANEL_SIDES = { left: { divider: 9, panelX: 3 }, right: { divider: 15, panelX: 15 } } as const;
+const PANEL_SIDE = { divider: 15, panelX: 15 } as const;
 
 const PANEL_WIDTH = 6;
 
 export type PanelTogglesProps = {
-  isFilesOpen: boolean;
-  onToggleFiles: () => void;
   isSidebarOpen: boolean;
   onToggleSidebar: () => void;
 };
 
-export function PanelToggles({ isFilesOpen, onToggleFiles, isSidebarOpen, onToggleSidebar }: PanelTogglesProps) {
+/**
+ * The column on the left opens from the activity bar; this shows or hides the one on the right.
+ */
+export function PanelToggles({ isSidebarOpen, onToggleSidebar }: PanelTogglesProps) {
   const { t } = useTranslation();
-  const filesLabel = t(isFilesOpen ? 'debugger.files.hide' : 'debugger.files.show');
-  const sidebarLabel = t(isSidebarOpen ? 'debugger.sidebar.hide' : 'debugger.sidebar.show');
+  const label = t(isSidebarOpen ? 'debugger.sidebar.hide' : 'debugger.sidebar.show');
 
-  return (
-    <div className="flex shrink-0 items-center gap-1">
-      <PanelButton side="left" isOpen={isFilesOpen} label={filesLabel} onToggle={onToggleFiles} />
-      <PanelButton side="right" isOpen={isSidebarOpen} label={sidebarLabel} onToggle={onToggleSidebar} />
-    </div>
-  );
-}
-
-type PanelButtonProps = { side: keyof typeof PANEL_SIDES; isOpen: boolean; label: string; onToggle: () => void };
-
-function PanelButton({ side, isOpen, label, onToggle }: PanelButtonProps) {
   return (
     <Button
       type="button"
       variant="outline"
       size="icon"
-      aria-pressed={isOpen}
+      aria-pressed={isSidebarOpen}
       aria-label={label}
       title={label}
-      onClick={onToggle}
+      onClick={onToggleSidebar}
     >
-      <PanelIcon side={side} isOpen={isOpen} />
+      <PanelIcon isOpen={isSidebarOpen} />
     </Button>
   );
 }
@@ -46,8 +35,8 @@ function PanelButton({ side, isOpen, label, onToggle }: PanelButtonProps) {
 /**
  * The window outline with the panel's column filled while it is open, as VS Code draws its layout toggles.
  */
-function PanelIcon({ side, isOpen }: Pick<PanelButtonProps, 'side' | 'isOpen'>) {
-  const { divider, panelX } = PANEL_SIDES[side];
+function PanelIcon({ isOpen }: { isOpen: boolean }) {
+  const { divider, panelX } = PANEL_SIDE;
 
   return (
     <svg
