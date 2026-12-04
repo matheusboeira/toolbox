@@ -125,23 +125,11 @@ function withoutLineEndMark(mappings: readonly Mapping[], indexes: readonly numb
   return isMark ? indexes.slice(0, -1) : indexes;
 }
 
-/**
- * The generated code of a range of original lines, when it compiled to one stretch that holds nothing else.
- */
-export function generatedRegion(
+function regionOfIndexes(
   mappings: readonly Mapping[],
-  sourceIndex: number,
-  range: LineRange,
+  indexes: readonly number[],
   generatedLines: readonly string[],
 ): GeneratedRegion | undefined {
-  const indexes = withoutLineEndMark(
-    mappings,
-    mappings.flatMap((mapping, index) =>
-      mapping.sourceIndex === sourceIndex && mapping.originalLine >= range.first && mapping.originalLine <= range.last
-        ? [index]
-        : [],
-    ),
-  );
   const firstIndex = indexes[0] ?? -1;
   const lastIndex = indexes.at(-1) ?? -1;
   const first = mappings[firstIndex];
@@ -156,6 +144,28 @@ export function generatedRegion(
 }
 
 /**
+ * The generated code of each range of original lines, when it compiled to one stretch that holds nothing else; one
+ * pass over the mappings for all ranges, since a large bundle has millions.
+ */
+export function generatedRegions(
+  mappings: readonly Mapping[],
+  sourceIndex: number,
+  ranges: readonly LineRange[],
+  generatedLines: readonly string[],
+): (GeneratedRegion | undefined)[] {
+  const indexes = ranges.map(() => [] as number[]);
+
+  for (let index = 0; index < mappings.length; index += 1) {
+    const mapping = mappings[index];
+    const line = mapping?.sourceIndex === sourceIndex ? mapping.originalLine : -1;
+    const rangeIndex = line < 0 ? -1 : ranges.findIndex((range) => line >= range.first && line <= range.last);
+
+    indexes[rangeIndex]?.push(index);
+  }
+  return indexes.map((found) => regionOfIndexes(mappings, withoutLineEndMark(mappings, found), generatedLines));
+}
+
+/**
  * A script without a source map runs its lines as written.
  */
 export const wholeLines = (generatedLines: readonly string[], range: LineRange): GeneratedRegion => ({
@@ -165,8 +175,8 @@ export const wholeLines = (generatedLines: readonly string[], range: LineRange):
   endColumn: (generatedLines[range.last] ?? '').replace(/\r$/, '').length,
 });
 
-export function regionText(generated: string, region: GeneratedRegion): string {
-  const lines = generated.split('\n').slice(region.startLine, region.endLine + 1);
+export function regionText(generatedLines: readonly string[], region: GeneratedRegion): string {
+  const lines = generatedLines.slice(region.startLine, region.endLine + 1);
   const lastIndex = lines.length - 1;
 
   return lines

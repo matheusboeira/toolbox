@@ -1,6 +1,12 @@
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { readStoredEdits, writeStoredEdits } from '@/api/debugger.ts';
+import {
+  readStoredEdits,
+  readStoredPart,
+  removeStoredPart,
+  writeStoredEdits,
+  writeStoredPart,
+} from '@/api/debugger.ts';
 import { errorText, t } from '@/i18n/translate.ts';
 import { readStored, writeStored } from '@/lib/browser-storage.ts';
 import { fileHunks } from './file-hunks.ts';
@@ -8,7 +14,7 @@ import {
   editedRows,
   editKey,
   type GeneratedRegion,
-  generatedRegion,
+  generatedRegions,
   isSettled,
   isVerbatim,
   type LineEdit,
@@ -24,7 +30,18 @@ import {
 import { externalMapUrl } from './script-overrides.ts';
 import { type LoadedScript, mappingsOf, pathOf, type Source } from './scripts.ts';
 import { mapWithMappings, servedScript } from './served-script.ts';
-import { type BuiltScript, builtScriptOf, parsedStoredEdits, storedEdits } from './stored-edits.ts';
+import {
+  type BuiltScript,
+  builtScriptOf,
+  PART_KINDS,
+  parsedStoredEdits,
+  partFile,
+  partName,
+  partTexts,
+  type StoredEdits,
+  storedBuiltScript,
+  storedEdits,
+} from './stored-edits.ts';
 import type { SetFetchPatterns } from './useFetchPatterns.ts';
 import { useScriptOverrides } from './useScriptOverrides.ts';
 
@@ -53,6 +70,8 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
   const builtScripts = useRef(new Map<string, BuiltScript>());
   const builtLines = useRef(new Map<string, readonly string[]>());
   const mapUrls = useRef(new Map<string, string>());
+  const writtenParts = useRef(new Map<string, BuiltScript>());
+  const storing = useRef(Promise.resolve());
 
   useEffect(() => {
     lineEditsRef.current = lineEdits;
@@ -67,7 +86,8 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
     };
     const mapUrl = mapUrls.current.get(script.url);
     const mapText = mapUrl === undefined ? undefined : await context.fetchInPage(mapUrl);
-    const built = { text: scriptSource, mappings: mappingsOf(script), mapUrl, mapText };
+    const parts = { text: scriptSource, encodedMappings: script.encodedMappings ?? '', mapText };
+    const built = builtScriptOf(parts, mapUrl, mappingsOf(script));
 
     builtScripts.current.set(script.url, built);
     return built;
@@ -80,17 +100,20 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
     return known;
   }
 
-  function regionOf(source: Source, built: BuiltScript, range: LineRange): GeneratedRegion | undefined {
-    const lines = built.text.split('\n');
-    const region =
+  function regionsOf(source: Source, built: BuiltScript, ranges: readonly LineRange[]) {
+    const regions =
       source.sourceIndex === undefined
-        ? wholeLines(lines, range)
-        : generatedRegion(built.mappings, source.sourceIndex, range, lines);
-    const compiled = builtSourceLines(source)
-      .slice(range.first, range.last + 1)
-      .join('\n');
+        ? ranges.map((range) => wholeLines(built.lines, range))
+        : generatedRegions(built.mappings, source.sourceIndex, ranges, built.lines);
+    const sourceLines = builtSourceLines(source);
 
-    return region !== undefined && isVerbatim(compiled, regionText(built.text, region)) ? region : undefined;
+    return regions.map((region, index): GeneratedRegion | undefined => {
+      const range = ranges[index];
+      if (region === undefined || range === undefined) return undefined;
+
+      const compiled = sourceLines.slice(range.first, range.last + 1).join('\n');
+      return isVerbatim(compiled, regionText(built.lines, region)) ? region : undefined;
+    });
   }
 
   async function serve(scriptUrl: string, edits: readonly LineEdit[]) {
@@ -102,7 +125,7 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
       await overrides.remove(servedUrls(scriptUrl, built));
       return;
     }
-    const served = servedScript(built.text, built.mappings, own);
+    const served = servedScript(built.lines, built.mappings, own);
     await overrides.set(scriptUrl, { original: built.text, served: served.text });
     if (built.mapUrl !== undefined && built.mapText !== undefined) {
       await overrides.set(built.mapUrl, {
@@ -113,15 +136,53 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
   }
 
   /**
-   * Kept per page origin, so the next session serves them again.
+   * Only a built script not written yet: the same one is never written twice.
+   */
+  async function writeNewParts(builts: ReadonlyMap<string, BuiltScript>) {
+    for (const [part, built] of builts) {
+      if (writtenParts.current.get(part) === built) continue;
+
+      for (const [name, text] of partTexts(part, built)) await writeStoredPart(name, text);
+      writtenParts.current.set(part, built);
+    }
+  }
+
+  async function removeUnusedParts(kept: ReadonlyMap<string, BuiltScript>) {
+    for (const part of [...writtenParts.current.keys()].filter((written) => !kept.has(written))) {
+      writtenParts.current.delete(part);
+      for (const kind of PART_KINDS) await removeStoredPart(partFile(part, kind));
+    }
+  }
+
+  /**
+   * The parts first, so the stored edits never name a part not written yet.
+   */
+  async function writeKeptEdits(pageOrigin: string, stored: StoredEdits | undefined, builts: Map<string, BuiltScript>) {
+    await writeNewParts(builts);
+    await writeStoredEdits(pageOrigin, stored === undefined ? null : JSON.stringify(stored));
+    await removeUnusedParts(builts);
+  }
+
+  /**
+   * Kept per page origin, so the next session serves them again; one write at a time, so a slow first write of a
+   * large script never races the next edit's.
    */
   function keep(edits: Iterable<LineEdit>) {
-    const stored = storedEdits(edits, builtScripts.current, builtLines.current);
-    if (origin.current === undefined) return;
+    const pageOrigin = origin.current;
+    if (pageOrigin === undefined) return;
 
-    writeStoredEdits(origin.current, stored === undefined ? null : JSON.stringify(stored)).catch((error: unknown) =>
-      toast.error(t('debugger.storedEdits.keepFailed'), { description: errorText(error) }),
+    const stored = storedEdits(edits, builtScripts.current, builtLines.current, (url) => partName(pageOrigin, url));
+    const builts = new Map(
+      (stored?.scripts ?? []).flatMap((script) => {
+        const built = builtScripts.current.get(script.url);
+        return built === undefined ? [] : [[script.part, built] as const];
+      }),
     );
+    storing.current = storing.current
+      .then(() => writeKeptEdits(pageOrigin, stored, builts))
+      .catch((error: unknown) => {
+        toast.error(t('debugger.storedEdits.keepFailed'), { description: errorText(error) });
+      });
   }
 
   function apply(next: readonly LineEdit[], shown: readonly LineEdit[]) {
@@ -165,7 +226,11 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
     const stored = await keptEdits(pageOrigin, isOn);
     if (stored === undefined) return;
 
-    for (const script of stored.scripts) builtScripts.current.set(script.url, builtScriptOf(script));
+    for (const script of stored.scripts) {
+      const built = await storedBuiltScript(script, readStoredPart);
+      builtScripts.current.set(script.url, built);
+      writtenParts.current.set(script.part, built);
+    }
     for (const [url, lines] of stored.sourceLines) builtLines.current.set(url, lines);
     lineEditsRef.current = toMap(stored.edits);
     setLineEdits(lineEditsRef.current);
@@ -211,7 +276,7 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
     if (source === undefined || script === undefined) return;
 
     const built = await builtScript(script);
-    const region = regionOf(source, built, range);
+    const [region] = regionsOf(source, built, [range]);
     if (region === undefined) throw new Error(t('debugger.lineEdit.notVerbatim'));
 
     const compiledLines = builtSourceLines(source).slice(range.first, range.last + 1);
@@ -238,7 +303,11 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
     const all = [...lineEdits.values()];
     const earlier = all.filter((edit) => edit.sourceUrl === sourceUrl);
     const hunks = fileHunks(compiled, text.split('\n'), earlier);
-    const regions = hunks.map((hunk) => regionOf(source, built, hunk.range));
+    const regions = regionsOf(
+      source,
+      built,
+      hunks.map((hunk) => hunk.range),
+    );
     const refused = hunks.filter((_, index) => regions[index] === undefined).map((hunk) => rangeLabel(hunk.range));
     if (refused.length > 0) throw new Error(t('debugger.lineEdit.refused', { lines: refused.join(', ') }));
 
@@ -332,6 +401,7 @@ export function useLineEdits(sources: ReadonlyMap<string, Source>, context: Line
     builtScripts.current = new Map();
     builtLines.current = new Map();
     mapUrls.current = new Map();
+    writtenParts.current = new Map();
     setLineEdits(new Map());
   }
 

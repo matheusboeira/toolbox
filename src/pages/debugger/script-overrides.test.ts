@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { base64Of, exactUrlPattern, externalMapUrl } from './script-overrides.ts';
+import { base64Of, exactUrlPattern, externalMapUrl, textOfBase64 } from './script-overrides.ts';
 
 describe('exactUrlPattern', () => {
   it('escapes the wildcards so only this URL matches', () => {
@@ -13,6 +13,12 @@ describe('base64Of', () => {
 
     const long = 'x'.repeat(100_000);
     expect(atob(base64Of(long))).toBe(long);
+  });
+
+  it('comes back whole through textOfBase64, past chunks that split a character', () => {
+    const text = `${'é'.repeat(50_001)}x`;
+
+    expect(textOfBase64(base64Of(text))).toBe(text);
   });
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LineEdit } from './line-edit.ts';
 import { base64Of } from './script-overrides.ts';
-import { servedScript } from './served-script.ts';
+import { mapWithMappings, servedScript } from './served-script.ts';
 import { decodeMappings, encodeMappings, type Mapping } from './source-map.ts';
 
 const edit = (startLine: number, endLine: number, endColumn: number, text: string): LineEdit => ({
@@ -23,7 +23,7 @@ const at = (generatedLine: number, generatedColumn: number, originalLine: number
 });
 
 describe('servedScript', () => {
-  const built = ['run(() => {', '  a();', '  b();', '});'].join('\n');
+  const built = ['run(() => {', '  a();', '  b();', '});'];
   const mappings = [at(0, 0, 0), at(1, 2, 1, 2), at(2, 2, 2, 2), at(3, 0, 3)];
 
   it('puts an edit in place and keeps the semicolon the compiler added', () => {
@@ -54,11 +54,23 @@ describe('servedScript', () => {
 
   it('rewrites an inline source map', () => {
     const map = base64Of(JSON.stringify({ mappings: encodeMappings(mappings) }));
-    const served = servedScript(`${built}\n//# sourceMappingURL=data:application/json;base64,${map}`, mappings, [
+    const served = servedScript([...built, `//# sourceMappingURL=data:application/json;base64,${map}`], mappings, [
       edit(1, 1, 6, 'c()\nd()'),
     ]);
     const servedMap = served.text.match(/base64,(\S+)/)?.[1] ?? '';
 
     expect(JSON.parse(atob(servedMap))).toEqual({ mappings: served.mappings });
+  });
+});
+
+describe('mapWithMappings', () => {
+  it('swaps the mappings key only, never text inside a source', () => {
+    const map = JSON.stringify({ sourcesContent: ['const x = {"mappings": "no"}'], mappings: 'AAAA', names: [] });
+
+    expect(JSON.parse(mapWithMappings(map, 'CCCC'))).toEqual({
+      sourcesContent: ['const x = {"mappings": "no"}'],
+      mappings: 'CCCC',
+      names: [],
+    });
   });
 });

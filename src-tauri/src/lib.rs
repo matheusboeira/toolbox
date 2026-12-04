@@ -34,6 +34,9 @@ pub fn run() {
             commands::save_source_lines,
             commands::read_stored_edits,
             commands::write_stored_edits,
+            commands::read_stored_part,
+            commands::write_stored_part,
+            commands::remove_stored_part,
             commands::read_text_file,
             commands::write_text_file,
         ])

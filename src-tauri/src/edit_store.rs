@@ -25,10 +25,28 @@ pub fn write(folder: &Path, origin: &str, text: Option<&str>) -> io::Result<()> 
     fs::write(path, text)
 }
 
+/// A large piece of the kept edits (a built script, its map), written once and named by the UI.
+pub fn read_part(folder: &Path, name: &str) -> io::Result<Vec<u8>> {
+    fs::read(part_of(folder, name))
+}
+
+pub fn write_part(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
+    let path = part_of(folder, name);
+
+    fs::create_dir_all(path.parent().unwrap_or(folder))?;
+    fs::write(path, bytes)
+}
+
+pub fn remove_part(folder: &Path, name: &str) -> io::Result<()> {
+    match fs::remove_file(part_of(folder, name)) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    }
+}
+
 /// Only letters and digits reach the file name, so an origin can't name a path outside the folder.
-fn file_of(folder: &Path, origin: &str) -> PathBuf {
-    let name: String = origin
-        .chars()
+fn safe_name(text: &str) -> String {
+    text.chars()
         .map(|character| {
             if character.is_ascii_alphanumeric() {
                 character
@@ -36,9 +54,15 @@ fn file_of(folder: &Path, origin: &str) -> PathBuf {
                 '_'
             }
         })
-        .collect();
+        .collect()
+}
 
-    folder.join(format!("{name}.json"))
+fn file_of(folder: &Path, origin: &str) -> PathBuf {
+    folder.join(format!("{}.json", safe_name(origin)))
+}
+
+fn part_of(folder: &Path, name: &str) -> PathBuf {
+    folder.join("parts").join(safe_name(name))
 }
 
 #[cfg(test)]
@@ -66,5 +90,19 @@ mod tests {
         let folder = Path::new("edits");
 
         assert_eq!(file_of(folder, "../../x"), folder.join("______x.json"));
+        assert_eq!(part_of(folder, "../x"), folder.join("parts").join("___x"));
+    }
+
+    #[test]
+    fn keeps_and_removes_a_part() {
+        let folder = tempfile::tempdir().unwrap();
+        let edits = folder.path().join("edits");
+
+        assert!(read_part(&edits, "a1-script").is_err());
+        write_part(&edits, "a1-script", "olá".as_bytes()).unwrap();
+        assert_eq!(read_part(&edits, "a1-script").unwrap(), "olá".as_bytes());
+        remove_part(&edits, "a1-script").unwrap();
+        remove_part(&edits, "a1-script").unwrap();
+        assert!(read_part(&edits, "a1-script").is_err());
     }
 }

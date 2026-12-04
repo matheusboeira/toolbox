@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   editedRows,
-  generatedRegion,
+  generatedRegions,
   isLineChanged,
   isVerbatim,
   type LineEdit,
@@ -32,19 +32,19 @@ const edit = (firstLine: number, compiledLines: string[], text: string, savedLin
   region: { startLine: 0, startColumn: 0, endLine: 0, endColumn: 0 },
 });
 
-describe('generatedRegion', () => {
+describe('generatedRegions', () => {
   const lines = generated.split('\n');
 
   it('spans from the first mapping to the next code, or the line end', () => {
     const mappings = [at(0, 0, 4), at(1, 2, 5), at(1, 6, 5), at(1, 22, 6), at(2, 0, 7)];
 
-    expect(generatedRegion(mappings, 0, { first: 5, last: 5 }, lines)).toEqual({
+    expect(generatedRegions(mappings, 0, [{ first: 5, last: 5 }], lines)[0]).toEqual({
       startLine: 1,
       startColumn: 2,
       endLine: 1,
       endColumn: 22,
     });
-    expect(generatedRegion(mappings, 0, { first: 5, last: 6 }, lines)).toEqual({
+    expect(generatedRegions(mappings, 0, [{ first: 5, last: 6 }], lines)[0]).toEqual({
       startLine: 1,
       startColumn: 2,
       endLine: 1,
@@ -55,7 +55,7 @@ describe('generatedRegion', () => {
   it('ignores the mapping Vite adds at the start of the next generated line', () => {
     const mappings = [at(1, 2, 5), at(1, 6, 5, 4), at(2, 0, 5, 4), at(2, 0, 6)];
 
-    expect(generatedRegion(mappings, 0, { first: 5, last: 5 }, lines)).toEqual({
+    expect(generatedRegions(mappings, 0, [{ first: 5, last: 5 }], lines)[0]).toEqual({
       startLine: 1,
       startColumn: 2,
       endLine: 1,
@@ -66,14 +66,37 @@ describe('generatedRegion', () => {
   it('covers several generated lines for a block', () => {
     const mappings = [at(0, 0, 3), at(1, 2, 4), at(2, 0, 5)];
 
-    expect(regionText(generated, generatedRegion(mappings, 0, { first: 3, last: 5 }, lines) ?? never())).toBe(
+    expect(regionText(lines, generatedRegions(mappings, 0, [{ first: 3, last: 5 }], lines)[0] ?? never())).toBe(
       generated,
     );
   });
 
+  it('finds every range in one pass', () => {
+    const mappings = [at(0, 0, 4), at(1, 2, 5), at(1, 22, 6), at(2, 0, 7)];
+
+    expect(
+      generatedRegions(
+        mappings,
+        0,
+        [
+          { first: 4, last: 4 },
+          { first: 7, last: 7 },
+          { first: 9, last: 9 },
+        ],
+        lines,
+      ),
+    ).toEqual([
+      { startLine: 0, startColumn: 0, endLine: 0, endColumn: lines[0]?.length },
+      { startLine: 2, startColumn: 0, endLine: 2, endColumn: lines[2]?.length },
+      undefined,
+    ]);
+  });
+
   it('refuses code mixed with other lines', () => {
-    expect(generatedRegion([at(1, 2, 5), at(1, 6, 6), at(1, 9, 5)], 0, { first: 5, last: 5 }, lines)).toBeUndefined();
-    expect(generatedRegion([at(1, 2, 5)], 0, { first: 9, last: 9 }, lines)).toBeUndefined();
+    expect(
+      generatedRegions([at(1, 2, 5), at(1, 6, 6), at(1, 9, 5)], 0, [{ first: 5, last: 5 }], lines)[0],
+    ).toBeUndefined();
+    expect(generatedRegions([at(1, 2, 5)], 0, [{ first: 9, last: 9 }], lines)[0]).toBeUndefined();
   });
 });
 

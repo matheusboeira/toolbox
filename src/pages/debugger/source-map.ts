@@ -92,22 +92,23 @@ export function encodeMappings(mappings: readonly Mapping[]): string {
   const sorted = [...mappings].sort(
     (one, other) => one.generatedLine - other.generatedLine || one.generatedColumn - other.generatedColumn,
   );
-  const lines = Array.from({ length: (sorted.at(-1)?.generatedLine ?? -1) + 1 }, () => [] as string[]);
-  const last = { generatedLine: -1, generatedColumn: 0, sourceIndex: 0, originalLine: 0, originalColumn: 0 };
+  const pieces: string[] = [];
+  const last = { generatedLine: 0, generatedColumn: 0, sourceIndex: 0, originalLine: 0, originalColumn: 0 };
 
-  for (const mapping of sorted) {
-    const previousColumn = mapping.generatedLine === last.generatedLine ? last.generatedColumn : 0;
-    const fields = [
-      mapping.generatedColumn - previousColumn,
-      mapping.sourceIndex - last.sourceIndex,
-      mapping.originalLine - last.originalLine,
-      mapping.originalColumn - last.originalColumn,
-    ];
+  for (const [index, mapping] of sorted.entries()) {
+    const isSameLine = mapping.generatedLine === last.generatedLine;
+    const separator = isSameLine ? (index === 0 ? '' : ',') : ';'.repeat(mapping.generatedLine - last.generatedLine);
 
-    lines[mapping.generatedLine]?.push(fields.map(encodeValue).join(''));
+    pieces.push(
+      separator +
+        encodeValue(mapping.generatedColumn - (isSameLine ? last.generatedColumn : 0)) +
+        encodeValue(mapping.sourceIndex - last.sourceIndex) +
+        encodeValue(mapping.originalLine - last.originalLine) +
+        encodeValue(mapping.originalColumn - last.originalColumn),
+    );
     Object.assign(last, mapping);
   }
-  return lines.map((segments) => segments.join(',')).join(';');
+  return pieces.join('');
 }
 
 /**

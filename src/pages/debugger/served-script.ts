@@ -11,7 +11,7 @@ const indentationOf = (line: string): number => /^\s*/.exec(line)?.[0].length ??
  * line count when shorter.
  */
 function servedLines(lines: readonly string[], region: GeneratedRegion, text: string): string[] {
-  const current = regionText(lines.join('\n'), region);
+  const current = regionText(lines, region);
   const needsSemicolon = current.trimEnd().endsWith(';') && !text.trimEnd().endsWith(';');
   const inserted = `${text.trim()}${needsSemicolon ? ';' : ''}`.split('\n');
   const regionLineCount = region.endLine - region.startLine + 1;
@@ -78,16 +78,25 @@ function replaceRegion(lines: string[], region: GeneratedRegion, served: readonl
   );
 }
 
-export function mapWithMappings(mapText: string, mappings: string): string {
-  return JSON.stringify({ ...(JSON.parse(mapText) as object), mappings });
-}
+/**
+ * Only a key can hold `"mappings"` between bare quotes: inside a JSON string they are escaped. Swapped as text, since
+ * parsing a large bundle's map, with every source in it, costs more memory than the page has.
+ */
+const MAPPINGS_FIELD = /("mappings"\s*:\s*")[^"]*"/;
+
+export const mapWithMappings = (mapText: string, mappings: string): string =>
+  mapText.replace(MAPPINGS_FIELD, (_, opening: string) => `${opening}${mappings}"`);
 
 /**
  * The script as built with every edit of it in place, and its mappings moved along; a map inline in the script is
  * rewritten here, an external one takes `mappings`.
  */
-export function servedScript(built: string, builtMappings: readonly Mapping[], edits: readonly LineEdit[]) {
-  const lines = built.split('\n');
+export function servedScript(
+  builtLines: readonly string[],
+  builtMappings: readonly Mapping[],
+  edits: readonly LineEdit[],
+) {
+  const lines = [...builtLines];
   const bottomUp = [...edits].sort(
     (one, other) => other.region.startLine - one.region.startLine || other.region.startColumn - one.region.startColumn,
   );

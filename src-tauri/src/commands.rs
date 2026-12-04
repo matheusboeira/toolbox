@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tauri::async_runtime::spawn_blocking;
-use tauri::ipc::Channel;
+use tauri::ipc::{Channel, InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager, State};
 
 use crate::debugger::{self, Browser, DebugConnection, DebugEvent, Profile};
@@ -12,6 +12,9 @@ use crate::preview::{self, Preview};
 use crate::search::{self, ContentQuery, NameQuery, SearchEvent, SearchGeneration, SearchSummary};
 use crate::source_file::{self, LineChange};
 use crate::text_file;
+
+/// The header naming the part `write_stored_part` writes; the UI sends the same name.
+const PART_HEADER: &str = "x-stored-part";
 
 #[tauri::command]
 pub fn default_roots() -> Vec<String> {
@@ -192,6 +195,48 @@ pub async fn write_stored_edits(
     let folder = edits_folder(&app)?;
 
     spawn_blocking(move || edit_store::write(&folder, &origin, text.as_deref()))
+        .await
+        .map_err(|_| "unknown".to_owned())?
+        .map_err(|_| "write-failed".to_owned())
+}
+
+#[tauri::command]
+pub async fn read_stored_part(name: String, app: AppHandle) -> Result<Response, String> {
+    let folder = edits_folder(&app)?;
+
+    spawn_blocking(move || edit_store::read_part(&folder, &name))
+        .await
+        .map_err(|_| "unknown".to_owned())?
+        .map(Response::new)
+        .map_err(|_| "read-failed".to_owned())
+}
+
+/// The bytes come as the raw request body, not JSON: a large bundle's script and map are hundreds of megabytes.
+#[tauri::command]
+pub async fn write_stored_part(request: Request<'_>, app: AppHandle) -> Result<(), String> {
+    let folder = edits_folder(&app)?;
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("unknown".to_owned());
+    };
+    let name = request
+        .headers()
+        .get(PART_HEADER)
+        .and_then(|value| value.to_str().ok())
+        .ok_or_else(|| "unknown".to_owned())?
+        .to_owned();
+    let bytes = bytes.clone();
+
+    spawn_blocking(move || edit_store::write_part(&folder, &name, &bytes))
+        .await
+        .map_err(|_| "unknown".to_owned())?
+        .map_err(|_| "write-failed".to_owned())
+}
+
+#[tauri::command]
+pub async fn remove_stored_part(name: String, app: AppHandle) -> Result<(), String> {
+    let folder = edits_folder(&app)?;
+
+    spawn_blocking(move || edit_store::remove_part(&folder, &name))
         .await
         .map_err(|_| "unknown".to_owned())?
         .map_err(|_| "write-failed".to_owned())

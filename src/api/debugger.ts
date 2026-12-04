@@ -46,6 +46,17 @@ export const readStoredEdits = (origin: string): Promise<string | null> => invok
 export const writeStoredEdits = (origin: string, text: string | null): Promise<void> =>
   invoke('write_stored_edits', { origin, text });
 
+export const readStoredPart = async (name: string): Promise<string> =>
+  new TextDecoder().decode(await invoke<ArrayBuffer>('read_stored_part', { name }));
+
+/**
+ * Sent as raw bytes, not JSON, since a part can be hundreds of megabytes.
+ */
+export const writeStoredPart = (name: string, text: string): Promise<void> =>
+  invoke('write_stored_part', new TextEncoder().encode(text), { headers: { 'x-stored-part': name } });
+
+export const removeStoredPart = (name: string): Promise<void> => invoke('remove_stored_part', { name });
+
 export type Browser = (typeof BROWSERS)[number];
 
 export type Profile = (typeof PROFILES)[number];
