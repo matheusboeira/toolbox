@@ -1,5 +1,14 @@
 import type { KeyboardEvent } from 'react';
-import { closerFor, lineBreak, lineStart, outdentLength, stepsOverCloser } from './code-indent.ts';
+import {
+  closerFor,
+  indentBlock,
+  lineBreak,
+  lineStart,
+  outdentBlock,
+  outdentLength,
+  selectedLines,
+  stepsOverCloser,
+} from './code-indent.ts';
 
 type CodeField = HTMLTextAreaElement | HTMLInputElement;
 
@@ -19,14 +28,34 @@ function outdent(field: CodeField, unit: string) {
   field.setSelectionRange(Math.max(start, caret - length), Math.max(start, caret - length));
 }
 
+function shiftLines(field: CodeField, unit: string, reshape: (block: string, unit: string) => string) {
+  const { start, end } = selectedLines(field.value, field.selectionStart ?? 0, field.selectionEnd ?? 0);
+  const block = field.value.slice(start, end);
+  const shifted = reshape(block, unit);
+  if (shifted === block) return;
+
+  field.setSelectionRange(start, end);
+  typeText(shifted);
+  field.setSelectionRange(start, start + shifted.length);
+}
+
+const spansLines = (field: CodeField): boolean =>
+  field.value.slice(field.selectionStart ?? 0, field.selectionEnd ?? 0).includes('\n');
+
 /**
- * Tab indents one step and Shift+Tab takes one back, instead of moving the focus; tells whether it handled the key.
+ * Tab indents one step and Shift+Tab takes one back, instead of moving the focus, on every selected line when the
+ * selection spans lines; tells whether it handled the key.
  */
 export function typeIndentKey(event: KeyboardEvent<CodeField>, unit: string): boolean {
   if (event.key !== 'Tab') return false;
 
   event.preventDefault();
-  if (event.shiftKey) outdent(event.currentTarget, unit);
+  const field = event.currentTarget;
+  if (spansLines(field)) {
+    shiftLines(field, unit, event.shiftKey ? outdentBlock : indentBlock);
+    return true;
+  }
+  if (event.shiftKey) outdent(field, unit);
   else typeText(unit);
   return true;
 }

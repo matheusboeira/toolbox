@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { closerFor, indentUnit, lineBreak, outdentLength, stepsOverCloser } from './code-indent.ts';
+import {
+  closerFor,
+  indentBlock,
+  indentUnit,
+  lineBreak,
+  outdentBlock,
+  outdentLength,
+  selectedLines,
+  stepsOverCloser,
+} from './code-indent.ts';
 
 describe('indentUnit', () => {
   it('follows the file, ignoring comment stars, and falls back to four spaces', () => {
@@ -42,5 +51,20 @@ describe('outdentLength', () => {
     expect(outdentLength('a\n      run()', 9, '    ')).toBe(4);
     expect(outdentLength('a\n  run()', 5, '    ')).toBe(2);
     expect(outdentLength('\t\trun()', 3, '  ')).toBe(1);
+  });
+});
+
+describe('selectedLines', () => {
+  it('widens a selection to whole lines, leaving out the line after a trailing break', () => {
+    expect(selectedLines('ab\ncd\nef', 1, 4)).toEqual({ start: 0, end: 5 });
+    expect(selectedLines('ab\ncd\nef', 0, 3)).toEqual({ start: 0, end: 2 });
+    expect(selectedLines('ab\ncd', 4, 5)).toEqual({ start: 3, end: 5 });
+  });
+});
+
+describe('indentBlock and outdentBlock', () => {
+  it('shift every line one step, leaving blank lines alone', () => {
+    expect(indentBlock('a\n\n  b', '  ')).toBe('  a\n\n    b');
+    expect(outdentBlock('    a\n  b\nc\n\tdone', '    ')).toBe('a\nb\nc\ndone');
   });
 });

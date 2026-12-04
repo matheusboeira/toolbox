@@ -68,3 +68,27 @@ export function outdentLength(text: string, caret: number, unit: string): number
 
   return indentation.startsWith('\t') ? 1 : Math.min(indentation.length, unit.length);
 }
+
+export type LineBlock = { start: number; end: number };
+
+/**
+ * The whole lines a selection touches; a selection ending right after a line break leaves the next line out.
+ */
+export function selectedLines(text: string, start: number, end: number): LineBlock {
+  const lastCharacter = end > start && text[end - 1] === '\n' ? end - 1 : end;
+  const blockEnd = text.indexOf('\n', lastCharacter);
+
+  return { start: lineStart(text, start), end: blockEnd === -1 ? text.length : blockEnd };
+}
+
+export const indentBlock = (block: string, unit: string): string =>
+  block
+    .split('\n')
+    .map((line) => (line.trim() === '' ? line : `${unit}${line}`))
+    .join('\n');
+
+export const outdentBlock = (block: string, unit: string): string =>
+  block
+    .split('\n')
+    .map((line) => line.slice(outdentLength(line, 0, unit)))
+    .join('\n');
