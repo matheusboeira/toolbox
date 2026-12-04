@@ -53,6 +53,7 @@ export function SourceSearchBar({
         placeholder={t('debugger.codeSearch.placeholder')}
         aria-label={t('debugger.codeSearch.label')}
         className={cn(PANEL_FIELD, 'pr-[4.75rem] pl-7 font-mono')}
+        pendingClassName="right-[4.75rem]"
       />
       <fieldset
         aria-label={t('search.options.label')}

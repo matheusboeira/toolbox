@@ -1,3 +1,5 @@
+import { cn } from 'cn';
+import { LoaderCircle } from 'lucide-react';
 import { type ComponentProps, type FocusEvent, type KeyboardEvent, useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input.tsx';
 
@@ -7,6 +9,10 @@ export type SearchInputProps = Omit<ComponentProps<typeof Input>, 'type' | 'valu
   value: string;
   onValueChange: (value: string) => void;
   delayMilliseconds?: number;
+  /**
+   * Where the waiting spinner sits, for a field with controls of its own at its end.
+   */
+  pendingClassName?: string;
 };
 
 /**
@@ -20,6 +26,8 @@ export function SearchInput({
   delayMilliseconds = SEARCH_DELAY_MILLISECONDS,
   onKeyDown,
   onBlur,
+  pendingClassName,
+  className,
   ...props
 }: SearchInputProps) {
   const [text, setText] = useState(value);
@@ -48,16 +56,31 @@ export function SearchInput({
     onBlur?.(event);
   }
 
+  const isPending = text !== value;
+
   return (
-    <Input
-      type="search"
-      spellCheck={false}
-      autoComplete="off"
-      {...props}
-      value={text}
-      onChange={(event) => setText(event.target.value)}
-      onKeyDown={handleKey}
-      onBlur={handleBlur}
-    />
+    <div className="relative w-full min-w-0">
+      <Input
+        type="search"
+        spellCheck={false}
+        autoComplete="off"
+        {...props}
+        aria-busy={isPending}
+        className={cn(isPending && '[&::-webkit-search-cancel-button]:hidden', className)}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={handleKey}
+        onBlur={handleBlur}
+      />
+      {isPending && (
+        <LoaderCircle
+          aria-hidden
+          className={cn(
+            'pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground motion-reduce:animate-none',
+            pendingClassName,
+          )}
+        />
+      )}
+    </div>
   );
 }
