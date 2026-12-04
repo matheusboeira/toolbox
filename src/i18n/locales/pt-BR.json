@@ -1,8 +1,5 @@
 {
   "app": {
-    "title": "Toolbox",
-    "subtitle": "Tudo em um",
-    "utilities": "Utilitários",
     "panels": {
       "label": "Painéis",
       "files": "Arquivos da página",
@@ -14,7 +11,20 @@
       "dark": "Usar tema escuro",
       "light": "Usar tema claro"
     },
-    "live": "conectado"
+    "live": "conectado",
+    "picker": {
+      "change": "{tool} · Trocar de ferramenta",
+      "title": "Ferramentas",
+      "placeholder": "Buscar ferramenta…",
+      "empty": "Nenhuma ferramenta com “{query}”",
+      "open": "Aberta",
+      "live": "Conectado",
+      "hints": {
+        "move": "escolher",
+        "open": "abrir",
+        "direct": "direto, sem abrir aqui"
+      }
+    }
   },
   "pages": {
     "search": {

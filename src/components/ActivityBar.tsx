@@ -1,12 +1,13 @@
 import { cn } from 'cn';
-import { FilePen, Files, type LucideIcon, Search } from 'lucide-react';
-import type { ReactElement } from 'react';
+import { ArrowLeftRight, FilePen, Files, type LucideIcon, Search } from 'lucide-react';
+import { type ReactElement, useEffect, useState } from 'react';
 import { SIDE_PANELS, type SidePanel, useSidePanel } from '@/components/side-panel.ts';
 import { ThemeToggle } from '@/components/ThemeToggle.tsx';
+import { ToolPicker } from '@/components/ToolPicker.tsx';
 import { Separator } from '@/components/ui/separator.tsx';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
-import { APP_PAGES, type AppPage, PAGE_ICONS } from '@/lib/app-pages.ts';
+import { type AppPage, PAGE_ICONS, shortcutPage } from '@/lib/app-pages.ts';
 
 const PANEL_ICONS: Readonly<Record<SidePanel, LucideIcon>> = { files: Files, search: Search, edited: FilePen };
 
@@ -78,70 +79,105 @@ function PanelButton({ panel, isCurrent, isDisabled, onPick }: PanelButtonProps)
   );
 }
 
-function PageLink({ page, isCurrent, isLive }: { page: AppPage; isCurrent: boolean; isLive: boolean }) {
+type PickerButtonProps = { page: AppPage; isLive: boolean; onOpen: () => void };
+
+/**
+ * The current tool's icon, with a corner that says it swaps tools.
+ */
+function PickerButton({ page, isLive, onOpen }: PickerButtonProps) {
   const { t } = useTranslation();
   const Icon = PAGE_ICONS[page];
   const title = t(`pages.${page}.title`);
-  const label = isLive ? `${title} · ${t('app.live')}` : title;
+  const label = t('app.picker.change', { tool: isLive ? `${title} · ${t('app.live')}` : title });
 
   return (
     <ActivityTooltip label={label}>
-      <a
-        href={`#${page}`}
+      <button
+        type="button"
+        aria-haspopup="dialog"
         aria-label={label}
-        aria-current={isCurrent ? 'page' : undefined}
-        className={cn(ACTIVITY_ITEM, isCurrent && CURRENT_ITEM)}
+        onClick={onOpen}
+        className={cn(
+          ACTIVITY_ITEM,
+          'border border-primary/40 bg-primary/10 text-primary-ink hover:bg-primary/20 hover:text-primary-ink',
+        )}
       >
         <Icon aria-hidden />
         {isLive && (
-          <span aria-hidden className="absolute right-2 bottom-2 size-2 rounded-full bg-running ring-2 ring-sidebar" />
+          <span aria-hidden className="absolute top-1 right-1 size-2 rounded-full bg-running ring-2 ring-sidebar" />
         )}
-      </a>
+        <span
+          aria-hidden
+          className="absolute right-0.5 bottom-0.5 grid size-3 place-items-center rounded-sm bg-sidebar text-muted-foreground"
+        >
+          <ArrowLeftRight strokeWidth={2.5} className="size-2.5!" />
+        </span>
+      </button>
     </ActivityTooltip>
   );
+}
+
+/**
+ * Ctrl and a digit swap tools from anywhere, as the picker's cards say.
+ */
+function usePageShortcuts() {
+  useEffect(() => {
+    function openOnShortcut(event: KeyboardEvent) {
+      const page = shortcutPage(event);
+      if (page === undefined) return;
+
+      event.preventDefault();
+      window.location.hash = page;
+    }
+
+    window.addEventListener('keydown', openOnShortcut);
+
+    return () => window.removeEventListener('keydown', openOnShortcut);
+  }, []);
 }
 
 export type ActivityBarProps = { page: AppPage; livePages: ReadonlySet<AppPage> };
 
 /**
- * The panels beside the code on top, the pages below, as in VS Code's activity bar. The files and edited panels need
- * the debugger connected, since they list the page's files; the search covers the system folders without it.
+ * The tool picker first, then the panels of the tool in front, as VS Code's activity bar shows a view's panels.
+ * The debugger's panels list the page's files, so they wait for a browser to connect.
  */
 export function ActivityBar({ page, livePages }: ActivityBarProps) {
   const { t } = useTranslation();
   const sidePanel = useSidePanel();
-  const isDebuggerShown = page === 'debugger';
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const isConnected = livePages.has('debugger');
 
-  function pick(panel: SidePanel) {
-    if (isDebuggerShown) {
-      sidePanel.toggle(panel);
-      return;
-    }
-    sidePanel.show(panel);
-    window.location.hash = 'debugger';
+  usePageShortcuts();
+
+  function pick(picked: AppPage) {
+    setIsPickerOpen(false);
+    window.location.hash = picked;
   }
 
   return (
     <aside className="flex w-12 shrink-0 flex-col items-center gap-1 border-sidebar-border border-r bg-sidebar py-2 text-sidebar-foreground">
-      <img src="/favicon.png" alt={t('app.title')} className="mb-2 size-8" />
-      <nav aria-label={t('app.panels.label')} className="flex flex-col items-center gap-1">
-        {SIDE_PANELS.map((panel) => (
-          <PanelButton
-            key={panel}
-            panel={panel}
-            isCurrent={isDebuggerShown && sidePanel.panel === panel}
-            isDisabled={panel !== 'search' && !livePages.has('debugger')}
-            onPick={() => pick(panel)}
-          />
-        ))}
-      </nav>
-      <nav aria-label={t('app.utilities')} className="mt-auto flex flex-col items-center gap-1">
-        {APP_PAGES.map((option) => (
-          <PageLink key={option} page={option} isCurrent={option === page} isLive={livePages.has(option)} />
-        ))}
-      </nav>
-      <Separator className="my-1 data-horizontal:w-6" />
-      <ThemeToggle className={ACTIVITY_ITEM} />
+      <PickerButton page={page} isLive={livePages.has(page)} onOpen={() => setIsPickerOpen(true)} />
+      {page === 'debugger' && (
+        <>
+          <Separator className="my-1 data-horizontal:w-6" />
+          <nav aria-label={t('app.panels.label')} className="flex flex-col items-center gap-1">
+            {SIDE_PANELS.map((panel) => (
+              <PanelButton
+                key={panel}
+                panel={panel}
+                isCurrent={sidePanel.panel === panel}
+                isDisabled={!isConnected}
+                onPick={() => sidePanel.toggle(panel)}
+              />
+            ))}
+          </nav>
+        </>
+      )}
+      <ThemeToggle className={cn(ACTIVITY_ITEM, 'mt-auto')} />
+      {isPickerOpen && (
+        <ToolPicker page={page} livePages={livePages} onPick={pick} onClose={() => setIsPickerOpen(false)} />
+      )}
     </aside>
   );
 }
