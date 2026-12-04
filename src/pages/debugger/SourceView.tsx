@@ -25,6 +25,7 @@ import {
   type Breakpoint,
   type BreakpointRule,
   isBreakpointOn,
+  isReadOnlySource,
   pathOf,
   ruleOf,
   type Source,
@@ -116,15 +117,16 @@ export function SourceView({ source, tabBar, placeholder, ...lines }: SourceView
  * The header's lock and the code share one editing state, which starts over with each file.
  */
 function OpenSource({ source, ...lines }: Omit<CodeLinesProps, 'fileEditing'>) {
-  const fileEditing = useFileEditing(source, lines.lineEditing);
+  const lineEditing = isReadOnlySource(source) ? { ...lines.lineEditing, isEditingOn: false } : lines.lineEditing;
+  const fileEditing = useFileEditing(source, lineEditing);
 
   return (
     <>
       <header className="flex min-h-9 min-w-0 items-center gap-2 border-b py-1 pr-2 pl-4">
         <SourcePath url={source.url} />
-        <SourceActions source={source} lineEditing={lines.lineEditing} fileEditing={fileEditing} />
+        <SourceActions source={source} lineEditing={lineEditing} fileEditing={fileEditing} />
       </header>
-      <CodeLines source={source} fileEditing={fileEditing} {...lines} />
+      <CodeLines source={source} fileEditing={fileEditing} {...lines} lineEditing={lineEditing} />
     </>
   );
 }

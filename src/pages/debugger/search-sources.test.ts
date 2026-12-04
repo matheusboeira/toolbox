@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { ContentOptions } from '@/api/search.ts';
 import { EVERY_FILE } from '@/lib/file-scope.ts';
 import type { Source } from './scripts.ts';
-import { hitRows, MAX_SOURCE_HITS, PLAIN_TEXT, scopeMatcher, searchSources, textPattern } from './search-sources.ts';
+import {
+  groupedRows,
+  hitRows,
+  MAX_SOURCE_HITS,
+  PLAIN_TEXT,
+  scopeMatcher,
+  searchSources,
+  textPattern,
+} from './search-sources.ts';
 
 const plain = (text: string) => ({ text, options: PLAIN_TEXT, scope: EVERY_FILE });
 
@@ -99,6 +107,27 @@ describe('hitRows', () => {
 
     expect(rows.map((row) => row.type)).toEqual(['file', 'hit', 'file']);
     expect(rows[2]).toMatchObject({ type: 'file', url: LOGIN.url, count: 2, isOpen: false });
+  });
+});
+
+describe('groupedRows', () => {
+  const files = () => searchSources([LOGIN, AUTH], plain('setToken')).files;
+
+  it('adds no group heading without system hits', () => {
+    expect(groupedRows(files(), undefined, new Set()).map((row) => row.type)).toEqual(
+      hitRows(files(), new Set()).map((row) => row.type),
+    );
+  });
+
+  it('heads the page and the system hits with their counts, keeping an empty system group', () => {
+    const rows = groupedRows(files(), [], new Set());
+
+    expect(rows[0]).toEqual({ type: 'group', group: 'page', count: 3 });
+    expect(rows.at(-1)).toEqual({ type: 'group', group: 'system', count: 0 });
+  });
+
+  it('leaves out an empty page group', () => {
+    expect(groupedRows([], [], new Set())).toEqual([{ type: 'group', group: 'system', count: 0 }]);
   });
 });
 

@@ -5,11 +5,11 @@ import { Button } from '@/components/ui/button.tsx';
 import { Toggle } from '@/components/ui/toggle.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { goToFile } from '@/pages/search/go-to-file.ts';
-import { diskPathOf } from './disk-hits.ts';
 import { editedLineCount, unsavedChanges } from './line-edit.ts';
 import { folderName, projectPath } from './project-folder.ts';
 import type { LineEditing } from './SourceView.tsx';
-import type { Source } from './scripts.ts';
+import { isReadOnlySource, type Source } from './scripts.ts';
+import { filePathOf } from './system-files.ts';
 import type { FileEditing } from './useFileEditing.ts';
 
 /**
@@ -78,7 +78,7 @@ export function SourceActions({ source, lineEditing, fileEditing }: SourceAction
       >
         <Copy aria-hidden />
       </Button>
-      <EditLock fileEditing={fileEditing} />
+      <EditLock fileEditing={fileEditing} isReadOnly={isReadOnlySource(source)} />
     </div>
   );
 }
@@ -86,7 +86,7 @@ export function SourceActions({ source, lineEditing, fileEditing }: SourceAction
 function GoToFileButton({ source, lineEditing }: Pick<SourceActionsProps, 'source' | 'lineEditing'>) {
   const { t } = useTranslation();
   const { project } = lineEditing.projectFolder;
-  const path = project === undefined ? undefined : diskPathOf(project.folder, source.url);
+  const path = filePathOf(project?.folder, source.url);
   const label = t(path === undefined ? 'debugger.lineEdit.goToFileNoProject' : 'debugger.lineEdit.goToFile');
 
   return (
@@ -109,10 +109,10 @@ function GoToFileButton({ source, lineEditing }: Pick<SourceActionsProps, 'sourc
 /**
  * Locking again leaves the editor without applying, as Esc does.
  */
-function EditLock({ fileEditing }: { fileEditing: FileEditing }) {
+function EditLock({ fileEditing, isReadOnly }: { fileEditing: FileEditing; isReadOnly: boolean }) {
   const { t } = useTranslation();
   const isUnlocked = fileEditing.editing !== undefined;
-  const label = t(lockLabelKey(fileEditing.isEditingOn, isUnlocked));
+  const label = t(isReadOnly ? 'debugger.lineEdit.readOnly' : lockLabelKey(fileEditing.isEditingOn, isUnlocked));
 
   return (
     <Toggle

@@ -27,7 +27,10 @@ export type SourceSearch = {
   isInvalidPattern: boolean;
 };
 
+export const HIT_GROUPS = ['page', 'system'] as const;
+
 export type HitRow =
+  | { type: 'group'; group: HitGroup; count: number }
   | { type: 'file'; url: string; count: number; firstLine: number; isOpen: boolean; isOnDisk: boolean }
   | { type: 'hit'; url: string; hit: SourceHit };
 
@@ -173,3 +176,27 @@ export function hitRows(files: readonly SourceHits[], collapsedUrls: ReadonlySet
     return [header, ...(isOpen ? hits.map((hit) => ({ type: 'hit' as const, url, hit })) : [])];
   });
 }
+
+/**
+ * Without system hits the page's files need no group heading. An empty page group is left out, as it is without a
+ * page; the system group stays, since it shows the folder search running.
+ */
+export function groupedRows(
+  page: readonly SourceHits[],
+  system: readonly SourceHits[] | undefined,
+  collapsedUrls: ReadonlySet<string>,
+): HitRow[] {
+  if (system === undefined) return hitRows(page, collapsedUrls);
+
+  const groups: Readonly<Record<HitGroup, readonly SourceHits[]>> = { page, system };
+
+  return HIT_GROUPS.flatMap((group) => {
+    if (group === 'page' && page.length === 0) return [];
+
+    const count = groups[group].reduce((sum, file) => sum + file.hits.length, 0);
+
+    return [{ type: 'group' as const, group, count }, ...hitRows(groups[group], collapsedUrls)];
+  });
+}
+
+export type HitGroup = (typeof HIT_GROUPS)[number];

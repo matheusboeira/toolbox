@@ -104,8 +104,8 @@ function PageLink({ page, isCurrent, isLive }: { page: AppPage; isCurrent: boole
 export type ActivityBarProps = { page: AppPage; livePages: ReadonlySet<AppPage> };
 
 /**
- * The panels beside the code on top, the pages below, as in VS Code's activity bar. A panel needs the debugger
- * connected, since it lists the page's files.
+ * The panels beside the code on top, the pages below, as in VS Code's activity bar. The files and edited panels need
+ * the debugger connected, since they list the page's files; the search covers the system folders without it.
  */
 export function ActivityBar({ page, livePages }: ActivityBarProps) {
   const { t } = useTranslation();
@@ -130,7 +130,7 @@ export function ActivityBar({ page, livePages }: ActivityBarProps) {
             key={panel}
             panel={panel}
             isCurrent={isDebuggerShown && sidePanel.panel === panel}
-            isDisabled={!livePages.has('debugger')}
+            isDisabled={panel !== 'search' && !livePages.has('debugger')}
             onPick={() => pick(panel)}
           />
         ))}

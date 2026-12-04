@@ -8,7 +8,7 @@ import type { SourceHit, SourceHits, SourceSearch } from './search-sources.ts';
  */
 export type ProjectPlace = { origin: string; folder: string };
 
-const slashed = (path: string): string => path.replaceAll('\\', '/').replace(/\/+$/, '');
+export const slashed = (path: string): string => path.replaceAll('\\', '/').replace(/\/+$/, '');
 
 /**
  * Windows paths compare without case, as the file system does.
@@ -36,7 +36,7 @@ export function diskPathOf(folder: string, url: string): string | undefined {
   return relative === undefined ? undefined : `${slashed(folder)}/${relative}`;
 }
 
-function hitOnDisk({ line, text, ranges }: LineHit): SourceHit {
+export function hitOnDisk({ line, text, ranges }: LineHit): SourceHit {
   const trimmed = text.trimStart();
   const indent = text.length - trimmed.length;
 

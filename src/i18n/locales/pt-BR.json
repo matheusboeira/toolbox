@@ -362,12 +362,12 @@
     "codeSearch": {
       "label": "Buscar no código de todos os arquivos",
       "placeholder": "Buscar no código…",
-      "hint": "Busque um texto em todos os arquivos carregados. Enter abre o primeiro resultado.",
+      "hint": "Busque um texto nos arquivos da página e nas pastas do sistema. Enter abre o primeiro resultado.",
       "tab": "Buscar",
       "scope": "Escolher os arquivos da busca",
       "onDisk": "A página ainda não carregou este arquivo: o resultado vem da pasta do projeto",
-      "diskFailed": "Não foi possível buscar na pasta do projeto",
-      "readFailed": "Não foi possível ler o arquivo da pasta do projeto",
+      "diskFailed": "Não foi possível buscar nas pastas",
+      "readFailed": "Não foi possível ler o arquivo",
       "summary": {
         "zero": "Nenhum resultado",
         "one": "{count} resultado em {files} arquivo",
@@ -375,7 +375,17 @@
       },
       "collapse": "Recolher os resultados deste arquivo",
       "expand": "Mostrar os resultados deste arquivo",
-      "truncated": "Mostrando só os primeiros. Refine a busca."
+      "truncated": "Mostrando só os primeiros. Refine a busca.",
+      "system": {
+        "zero": "No sistema, nenhuma pasta",
+        "one": "No sistema · {count} pasta",
+        "other": "No sistema · {count} pastas"
+      },
+      "groups": {
+        "page": "Nesta página",
+        "system": "No sistema"
+      },
+      "searching": "Buscando nas pastas"
     },
     "lineEdit": {
       "apply": "Aplicar",
@@ -406,7 +416,8 @@
       "notVerbatim": "O compilador mudou esta linha (imports renomeados, sintaxe convertida ou tipos), então ela não pode ser editada como TypeScript.",
       "unlock": "Desbloquear para editar",
       "lock": "Bloquear sem aplicar",
-      "editingOff": "Edição desligada nas edições da página"
+      "editingOff": "Edição desligada nas edições da página",
+      "readOnly": "Somente leitura, a página não carregou este arquivo"
     },
     "storedEdits": {
       "label": "Edições locais",

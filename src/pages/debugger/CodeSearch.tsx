@@ -1,28 +1,32 @@
 import { cn } from 'cn';
-import { ChevronRight, HardDrive } from 'lucide-react';
+import { AppWindow, ChevronRight, HardDrive, LoaderCircle, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { VList } from 'virtua';
 import { HighlightedText } from '@/components/HighlightedText.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import type { SyntaxToken } from '@/lib/highlight.ts';
 import { pathOf } from './scripts.ts';
-import { type HitRow, hitRows, type SourceHit, type SourceSearch } from './search-sources.ts';
+import { groupedRows, type HitGroup, type HitRow, type SourceHit, type SourceSearch } from './search-sources.ts';
+import type { SystemHits } from './useCodeSearch.ts';
 import { hitKey, useHitColors } from './useHitColors.ts';
 
 export type CodeSearchProps = {
   search: SourceSearch;
+  system: SystemHits | undefined;
   onPick: (url: string, line: number) => void;
 };
 
 /**
  * Collapsed files stay collapsed until the query changes; new files loading in the meantime keep them so.
  */
-export function CodeSearch({ search, onPick }: CodeSearchProps) {
+export function CodeSearch({ search, system, onPick }: CodeSearchProps) {
   const { t } = useTranslation();
   const [collapsedUrls, setCollapsedUrls] = useState<ReadonlySet<string>>(new Set());
   const [collapsedQuery, setCollapsedQuery] = useState(search.query);
-  const rows = hitRows(search.files, collapsedUrls);
-  const colors = useHitColors(search.files);
+  const rows = groupedRows(search.files, system?.files, collapsedUrls);
+  const colors = useHitColors([...search.files, ...(system?.files ?? [])]);
+  const hitCount = search.hitCount + (system?.hitCount ?? 0);
+  const fileCount = search.files.length + (system?.files.length ?? 0);
 
   if (search.query !== collapsedQuery) {
     setCollapsedQuery(search.query);
@@ -42,15 +46,28 @@ export function CodeSearch({ search, onPick }: CodeSearchProps) {
         <p className="px-1 text-destructive text-xs">{t('errors.invalid-pattern')}</p>
       ) : (
         <p className="px-1 text-muted-foreground text-xs">
-          {t('debugger.codeSearch.summary', { count: search.hitCount, files: search.files.length })}
-          {search.isTruncated && ` ${t('debugger.codeSearch.truncated')}`}
+          {t('debugger.codeSearch.summary', { count: hitCount, files: fileCount })}
+          {(search.isTruncated || system?.isTruncated) && ` ${t('debugger.codeSearch.truncated')}`}
         </p>
       )}
       <VList className="min-h-0 flex-1">
-        {rows.map((row, index) =>
-          row.type === 'file' ? (
-            <FileHeader key={row.url} row={row} isFirst={index === 0} onToggle={toggle} onPick={onPick} />
-          ) : (
+        {rows.map((row, index) => {
+          if (row.type === 'group') {
+            return (
+              <GroupHeader
+                key={row.group}
+                row={row}
+                isFirst={index === 0}
+                isSearching={row.group === 'system' && system?.isSearching === true}
+              />
+            );
+          }
+          if (row.type === 'file') {
+            const isFirst = index === 0 || rows[index - 1]?.type === 'group';
+
+            return <FileHeader key={row.url} row={row} isFirst={isFirst} onToggle={toggle} onPick={onPick} />;
+          }
+          return (
             <HitLine
               key={`${row.url}:${row.hit.line}`}
               url={row.url}
@@ -58,10 +75,41 @@ export function CodeSearch({ search, onPick }: CodeSearchProps) {
               tokens={colors?.get(hitKey(row.url, row.hit.line))}
               onPick={onPick}
             />
-          ),
-        )}
+          );
+        })}
       </VList>
     </>
+  );
+}
+
+const GROUP_ICONS: Readonly<Record<HitGroup, LucideIcon>> = { page: AppWindow, system: HardDrive };
+
+type GroupHeaderProps = { row: Extract<HitRow, { type: 'group' }>; isFirst: boolean; isSearching: boolean };
+
+function GroupHeader({ row, isFirst, isSearching }: GroupHeaderProps) {
+  const { t } = useTranslation();
+  const Icon = GROUP_ICONS[row.group];
+
+  return (
+    <div className={cn(!isFirst && 'pt-2')}>
+      <div
+        className={cn(
+          'flex h-7 min-w-0 items-center gap-1.5 px-1 font-medium text-muted-foreground text-xs',
+          !isFirst && 'border-t',
+        )}
+      >
+        <Icon aria-hidden className="size-3.5 shrink-0" />
+        <span className="truncate">{t(`debugger.codeSearch.groups.${row.group}`)}</span>
+        {isSearching && (
+          <LoaderCircle
+            role="img"
+            aria-label={t('debugger.codeSearch.searching')}
+            className="size-3.5 shrink-0 animate-spin"
+          />
+        )}
+        <span className="ml-auto shrink-0 rounded-full bg-muted px-1.5 tabular-nums">{row.count}</span>
+      </div>
+    </div>
   );
 }
 

@@ -16,6 +16,11 @@ export type LoadedScript = {
  */
 export type Source = { url: string; scriptId: string; sourceIndex: number | undefined; lines: string[] };
 
+/**
+ * A file read from disk has no script to edit until the page loads it.
+ */
+export const isReadOnlySource = (source: Source): boolean => source.scriptId === '';
+
 export type SourceLine = { sourceUrl: string; line: number };
 
 export type BreakpointTarget = { urlRegex: string; lineNumber: number; columnNumber: number; line: number };
