@@ -5,11 +5,11 @@ import { Button } from '@/components/ui/button.tsx';
 import { Toggle } from '@/components/ui/toggle.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { goToFile } from '@/pages/search/go-to-file.ts';
+import { diskPathOf } from './disk-hits.ts';
 import { editedLineCount, unsavedChanges } from './line-edit.ts';
 import { folderName, projectPath } from './project-folder.ts';
 import type { LineEditing } from './SourceView.tsx';
 import { isReadOnlySource, type Source } from './scripts.ts';
-import { filePathOf } from './system-files.ts';
 import type { FileEditing } from './useFileEditing.ts';
 
 /**
@@ -86,7 +86,7 @@ export function SourceActions({ source, lineEditing, fileEditing }: SourceAction
 function GoToFileButton({ source, lineEditing }: Pick<SourceActionsProps, 'source' | 'lineEditing'>) {
   const { t } = useTranslation();
   const { project } = lineEditing.projectFolder;
-  const path = filePathOf(project?.folder, source.url);
+  const path = project === undefined ? undefined : diskPathOf(project.folder, source.url);
   const label = t(path === undefined ? 'debugger.lineEdit.goToFileNoProject' : 'debugger.lineEdit.goToFile');
 
   return (

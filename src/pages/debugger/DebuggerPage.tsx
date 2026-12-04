@@ -2,13 +2,13 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { BROWSERS, type Browser } from '@/api/debugger.ts';
 import type { ContentOptions } from '@/api/search.ts';
 import { useLiveIndicator, usePageCommands } from '@/components/page-activity.ts';
-import { type SidePanel as PanelName, useSidePanel } from '@/components/side-panel.ts';
+import { useSidePanel } from '@/components/side-panel.ts';
 import { useStoredValue } from '@/components/useStoredValue.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { EVERY_FILE, type FileScope } from '@/lib/file-scope.ts';
 import { hasShapeOf, isOneOf, isString } from '@/lib/stored-value.ts';
 import { ColumnHandle } from './ColumnHandle.tsx';
-import { ConnectChoices, type ConnectChoicesProps } from './ConnectChoices.tsx';
+import { ConnectChoices } from './ConnectChoices.tsx';
 import { FILES_COLUMN, SIDEBAR_COLUMN } from './column-widths.ts';
 import { DebugToolbar } from './DebugToolbar.tsx';
 import { debuggerCommands } from './debugger-commands.ts';
@@ -53,11 +53,11 @@ export default function DebuggerPage() {
   const [searchFocusKey, setSearchFocusKey] = useState(-1);
   const [revealKey, setRevealKey] = useState(0);
   const sidePanel = useSidePanel();
+  const isFilesOpen = sidePanel.panel !== undefined;
   const [isSidebarOpen, toggleSidebar, showSidebar] = usePanelOpen('toolbox.debugger.isSidebarOpen');
   const [ruleEditing, setRuleEditing] = useState<RuleEditing>();
   const debug = useDebugger();
-  const shown = shownColumns(debug.status === 'connected', sidePanel.panel, isSidebarOpen);
-  useLiveIndicator(shown.isConnected);
+  useLiveIndicator(debug.status === 'connected');
   const { frame } = debug;
   const files = useOpenFiles(debug.sources);
   const picked = files.current;
@@ -68,13 +68,13 @@ export default function DebuggerPage() {
   const {
     pattern,
     search,
-    system,
+    target,
     hitCount: searchCount,
   } = useCodeSearch(debug.sources, { text: query, options, scope }, project);
   const diskFiles = useDiskFiles(project?.folder, debug.sources, files.visit);
   const [isQuickOpen, setIsQuickOpen] = useState(false);
   const recent = recentUrls(files, (url) => debug.sources.has(url));
-  const layout = usePanelLayout({ isFilesOpen: shown.panel !== undefined, isSidebarOpen: shown.isSidebarOpen });
+  const layout = usePanelLayout({ isFilesOpen, isSidebarOpen });
 
   const editedCount = editedFiles(debug.lineEdits.values()).length;
   const { onCountChange } = sidePanel;
@@ -138,164 +138,138 @@ export default function DebuggerPage() {
         projectFolder={projectFolder}
         onShowEdited={() => sidePanel.show('edited')}
       />
-      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]" style={layout.style}>
-        {shown.isSidebarOpen && (
-          <>
-            <div className="grid [grid-area:sidebar-handle]">
-              <ColumnHandle
-                label={t('debugger.resize.sidebar')}
-                side="end"
-                limits={SIDEBAR_COLUMN}
-                width={layout.sidebar.width}
-                onChange={layout.sidebar.onChange}
-              />
-            </div>
-            <div className="grid min-h-0 grid-cols-1 [grid-area:sidebar]">
-              <SidePanel
-                debug={debug}
-                onOpen={(url, line) => diskFiles.pick({ url, line })}
-                ruleEditing={ruleEditing}
-                onRuleEditingChange={setRuleEditing}
-              />
-            </div>
-          </>
-        )}
-        {shown.panel !== undefined && (
-          <>
-            <div className="grid [grid-area:files-handle]">
-              <ColumnHandle
-                label={t('debugger.resize.files')}
-                side="start"
-                limits={FILES_COLUMN}
-                width={layout.files.width}
-                onChange={layout.files.onChange}
-              />
-            </div>
-            <div className="grid min-h-0 grid-cols-1 [grid-area:files]">
-              <SourceList
-                sources={debug.sources}
-                shownUrl={shownUrl}
-                revealKey={revealKey}
-                panel={shown.panel}
-                searchBar={{
-                  query,
-                  onQueryChange: setQuery,
-                  options,
-                  onOptionsChange: setOptions,
-                  focusKey: searchFocusKey,
-                  onSubmit: (typed) =>
-                    pickFirstHit(
-                      typed === query
-                        ? [search, system.hits]
-                        : [settledSearch(debug.sources, { text: typed, options, scope }, NO_DISK)],
-                      diskFiles.pick,
-                    ),
-                }}
-                scope={scope}
-                onScopeChange={setScope}
-                search={search}
-                system={system}
-                edited={{
-                  files: editedFiles(debug.lineEdits.values()),
-                  onRestore: debug.restoreFile,
-                  onRestoreAll: debug.restoreEveryFile,
-                }}
-                onPick={(url, line) => diskFiles.pick({ url, line })}
-                onPickPinned={(url) => diskFiles.pick({ url, line: undefined }, files.visitPinned)}
-              />
-            </div>
-          </>
-        )}
-        <div className="grid min-h-0 grid-cols-1 [grid-area:code]">
-          <SourceView
-            source={diskFiles.sourceOf(shownUrl)}
-            tabBar={<SourceTabs files={files} unsavedUrls={unsavedUrls(debug.lineEdits)} onReveal={onReveal} />}
-            placeholder={
-              <CodePlaceholder
-                connection={{ browser, debug }}
-                recentUrls={recent}
-                onOpen={(url) => files.visit({ url, line: undefined })}
-              />
-            }
-            pausedLine={frame?.sourceUrl === shownUrl ? frame?.line : undefined}
-            revealLine={picked?.url === shownUrl ? picked?.line : undefined}
-            revealCount={files.reveals}
-            highlight={pattern}
-            breakpoints={debug.breakpoints}
-            areBreakpointsActive={debug.areBreakpointsActive}
-            onSwitchBreakpoint={debug.switchBreakpoint}
-            onEditBreakpointRule={(url, line, rule) => {
-              const key = breakpointKey({ sourceUrl: url, line });
-              if (!debug.breakpoints.some((breakpoint) => breakpointKey(breakpoint) === key)) {
+      {debug.status === 'connected' ? (
+        <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)]" style={layout.style}>
+          {isSidebarOpen && (
+            <>
+              <div className="grid [grid-area:sidebar-handle]">
+                <ColumnHandle
+                  label={t('debugger.resize.sidebar')}
+                  side="end"
+                  limits={SIDEBAR_COLUMN}
+                  width={layout.sidebar.width}
+                  onChange={layout.sidebar.onChange}
+                />
+              </div>
+              <div className="grid min-h-0 grid-cols-1 [grid-area:sidebar]">
+                <SidePanel
+                  debug={debug}
+                  onOpen={(url, line) => diskFiles.pick({ url, line })}
+                  ruleEditing={ruleEditing}
+                  onRuleEditingChange={setRuleEditing}
+                />
+              </div>
+            </>
+          )}
+          {sidePanel.panel !== undefined && (
+            <>
+              <div className="grid [grid-area:files-handle]">
+                <ColumnHandle
+                  label={t('debugger.resize.files')}
+                  side="start"
+                  limits={FILES_COLUMN}
+                  width={layout.files.width}
+                  onChange={layout.files.onChange}
+                />
+              </div>
+              <div className="grid min-h-0 grid-cols-1 [grid-area:files]">
+                <SourceList
+                  sources={debug.sources}
+                  shownUrl={shownUrl}
+                  revealKey={revealKey}
+                  panel={sidePanel.panel}
+                  searchBar={{
+                    query,
+                    onQueryChange: setQuery,
+                    options,
+                    onOptionsChange: setOptions,
+                    focusKey: searchFocusKey,
+                    target,
+                    onSubmit: (typed) =>
+                      pickFirstHit(
+                        typed === query
+                          ? search
+                          : settledSearch(
+                              debug.sources,
+                              { text: typed, options, scope, target: target.value },
+                              NO_DISK,
+                            ),
+                        diskFiles.pick,
+                      ),
+                  }}
+                  scope={scope}
+                  onScopeChange={setScope}
+                  search={search}
+                  edited={{
+                    files: editedFiles(debug.lineEdits.values()),
+                    onRestore: debug.restoreFile,
+                    onRestoreAll: debug.restoreEveryFile,
+                  }}
+                  onPick={(url, line) => diskFiles.pick({ url, line })}
+                  onPickPinned={(url) => diskFiles.pick({ url, line: undefined }, files.visitPinned)}
+                />
+              </div>
+            </>
+          )}
+          <div className="grid min-h-0 grid-cols-1 [grid-area:code]">
+            <SourceView
+              source={diskFiles.sourceOf(shownUrl)}
+              tabBar={<SourceTabs files={files} unsavedUrls={unsavedUrls(debug.lineEdits)} onReveal={onReveal} />}
+              placeholder={<NoSourceOpen recentUrls={recent} onOpen={(url) => files.visit({ url, line: undefined })} />}
+              pausedLine={frame?.sourceUrl === shownUrl ? frame?.line : undefined}
+              revealLine={picked?.url === shownUrl ? picked?.line : undefined}
+              revealCount={files.reveals}
+              highlight={pattern}
+              breakpoints={debug.breakpoints}
+              areBreakpointsActive={debug.areBreakpointsActive}
+              onSwitchBreakpoint={debug.switchBreakpoint}
+              onEditBreakpointRule={(url, line, rule) => {
+                const key = breakpointKey({ sourceUrl: url, line });
+                if (!debug.breakpoints.some((breakpoint) => breakpointKey(breakpoint) === key)) {
+                  files.pin(url);
+                  debug.toggleBreakpoint(url, line);
+                }
+                showSidebar();
+                setRuleEditing({ key, rule });
+              }}
+              onToggleBreakpoint={(url, line) => {
                 files.pin(url);
                 debug.toggleBreakpoint(url, line);
-              }
-              showSidebar();
-              setRuleEditing({ key, rule });
-            }}
-            onToggleBreakpoint={(url, line) => {
-              files.pin(url);
-              debug.toggleBreakpoint(url, line);
-            }}
-            valueSource={valueSource}
-            onGoToDefinition={files.goToDefinition}
-            lineEditing={{
-              lineEdits: debug.lineEdits,
-              editBlock: (url, range, text) => {
-                files.pin(url);
-                return debug.editBlock(url, range, text);
-              },
-              editFile: (url, text) => {
-                files.pin(url);
-                return debug.editFile(url, text);
-              },
-              markSaved: debug.markSaved,
-              restoreFile: debug.restoreFile,
-              reloadPage: debug.reloadPage,
-              isReloadPending: debug.isReloadPending,
-              isEditingOn: debug.isEditingOn,
-              changeEditingOn: debug.changeEditingOn,
-              projectFolder,
-            }}
-          />
+              }}
+              valueSource={valueSource}
+              onGoToDefinition={files.goToDefinition}
+              lineEditing={{
+                lineEdits: debug.lineEdits,
+                editBlock: (url, range, text) => {
+                  files.pin(url);
+                  return debug.editBlock(url, range, text);
+                },
+                editFile: (url, text) => {
+                  files.pin(url);
+                  return debug.editFile(url, text);
+                },
+                markSaved: debug.markSaved,
+                restoreFile: debug.restoreFile,
+                reloadPage: debug.reloadPage,
+                isReloadPending: debug.isReloadPending,
+                isEditingOn: debug.isEditingOn,
+                changeEditingOn: debug.changeEditingOn,
+                projectFolder,
+              }}
+            />
+          </div>
         </div>
-      </div>
+      ) : (
+        <ConnectChoices browser={browser} debug={debug} />
+      )}
     </div>
   );
 }
 
-/**
- * Without a page, only the search panel has something to show: the system folders.
- */
-function shownColumns(isConnected: boolean, panel: PanelName | undefined, isSidebarOpen: boolean) {
-  return {
-    isConnected,
-    panel: isConnected || panel === 'search' ? panel : undefined,
-    isSidebarOpen: isConnected && isSidebarOpen,
-  };
-}
+function pickFirstHit(search: SourceSearch | undefined, pick: (place: Place) => void) {
+  const first = search?.files[0];
 
-type CodePlaceholderProps = {
-  connection: ConnectChoicesProps;
-  recentUrls: string[];
-  onOpen: (url: string) => void;
-};
-
-function CodePlaceholder({ connection, recentUrls, onOpen }: CodePlaceholderProps) {
-  if (connection.debug.status === 'connected') return <NoSourceOpen recentUrls={recentUrls} onOpen={onOpen} />;
-
-  return (
-    <div className="grid flex-1 place-items-center overflow-y-auto p-10">
-      <ConnectChoices {...connection} />
-    </div>
-  );
-}
-
-function pickFirstHit(searches: readonly (Pick<SourceSearch, 'files'> | undefined)[], pick: (place: Place) => void) {
-  const first = searches.flatMap((search) => search?.files ?? [])[0];
-  const line = first?.hits[0]?.line;
-
-  if (first !== undefined && line !== undefined) pick({ url: first.url, line });
+  if (first !== undefined) pick({ url: first.url, line: first.hits[0]?.line });
 }
 
 function revealPaused(debug: DebuggerState, pick: (place: Place) => void) {

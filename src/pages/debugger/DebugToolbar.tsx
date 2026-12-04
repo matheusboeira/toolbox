@@ -1,5 +1,4 @@
 import { BROWSERS, type Browser } from '@/api/debugger.ts';
-import { Button } from '@/components/ui/button.tsx';
 import { Separator } from '@/components/ui/separator.tsx';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
@@ -86,14 +85,6 @@ function ConnectControls({
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
-      <Button
-        type="button"
-        variant="outline"
-        disabled={debug.status === 'connecting'}
-        onClick={() => debug.connect(browser, 'dedicated')}
-      >
-        {t('debugger.profiles.dedicated.action')}
-      </Button>
       {debug.status === 'connecting' && (
         <span className="text-muted-foreground text-sm">{t('debugger.connecting')}</span>
       )}

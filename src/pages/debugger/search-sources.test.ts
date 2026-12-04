@@ -3,11 +3,12 @@ import type { ContentOptions } from '@/api/search.ts';
 import { EVERY_FILE } from '@/lib/file-scope.ts';
 import type { Source } from './scripts.ts';
 import {
-  groupedRows,
   hitRows,
   MAX_SOURCE_HITS,
   PLAIN_TEXT,
+  resultCount,
   scopeMatcher,
+  searchNames,
   searchSources,
   textPattern,
 } from './search-sources.ts';
@@ -110,24 +111,21 @@ describe('hitRows', () => {
   });
 });
 
-describe('groupedRows', () => {
-  const files = () => searchSources([LOGIN, AUTH], plain('setToken')).files;
+describe('searchNames', () => {
+  it('finds the page files whose path holds the text, skipping libraries and the dev server files', () => {
+    const vite = source('http://localhost:9090/@vite/client', []);
+    const search = searchNames([LOGIN, LIBRARY, vite, AUTH], plain('LOG'));
 
-  it('adds no group heading without system hits', () => {
-    expect(groupedRows(files(), undefined, new Set()).map((row) => row.type)).toEqual(
-      hitRows(files(), new Set()).map((row) => row.type),
-    );
+    expect(search.files).toEqual([{ url: LOGIN.url, hits: [], diskPath: undefined }]);
+    expect(search.hitCount).toBe(1);
   });
+});
 
-  it('heads the page and the system hits with their counts, keeping an empty system group', () => {
-    const rows = groupedRows(files(), [], new Set());
+describe('resultCount', () => {
+  it('counts the lines of a file, or the file itself when it was found by name', () => {
+    const found = searchSources([LOGIN], plain('setToken')).files;
 
-    expect(rows[0]).toEqual({ type: 'group', group: 'page', count: 3 });
-    expect(rows.at(-1)).toEqual({ type: 'group', group: 'system', count: 0 });
-  });
-
-  it('leaves out an empty page group', () => {
-    expect(groupedRows([], [], new Set())).toEqual([{ type: 'group', group: 'system', count: 0 }]);
+    expect(resultCount([...found, { url: AUTH.url, hits: [], diskPath: undefined }])).toBe(3);
   });
 });
 

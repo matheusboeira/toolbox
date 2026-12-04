@@ -25,8 +25,6 @@ export const isOneOf =
 
 export const isString = (value: unknown): value is string => typeof value === 'string';
 
-export const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
-
 export const isRecordOf =
   <Item>(isItem: (value: unknown) => value is Item) =>
   (value: unknown): value is Record<string, Item> =>

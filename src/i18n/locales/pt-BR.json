@@ -361,12 +361,11 @@
     },
     "codeSearch": {
       "label": "Buscar no código de todos os arquivos",
-      "placeholder": "Buscar no código…",
-      "hint": "Busque um texto nos arquivos da página e nas pastas do sistema. Enter abre o primeiro resultado.",
+      "hint": "Busque nos arquivos da página e na pasta do projeto. Enter abre o primeiro resultado.",
       "tab": "Buscar",
       "scope": "Escolher os arquivos da busca",
       "onDisk": "A página ainda não carregou este arquivo: o resultado vem da pasta do projeto",
-      "diskFailed": "Não foi possível buscar nas pastas",
+      "diskFailed": "Não foi possível buscar na pasta do projeto",
       "readFailed": "Não foi possível ler o arquivo",
       "summary": {
         "zero": "Nenhum resultado",
@@ -376,16 +375,15 @@
       "collapse": "Recolher os resultados deste arquivo",
       "expand": "Mostrar os resultados deste arquivo",
       "truncated": "Mostrando só os primeiros. Refine a busca.",
-      "system": {
-        "zero": "No sistema, nenhuma pasta",
-        "one": "No sistema · {count} pasta",
-        "other": "No sistema · {count} pastas"
+      "targets": {
+        "label": "Buscar por",
+        "content": "No conteúdo",
+        "name": "Pelo nome"
       },
-      "groups": {
-        "page": "Nesta página",
-        "system": "No sistema"
-      },
-      "searching": "Buscando nas pastas"
+      "placeholders": {
+        "content": "Buscar no código…",
+        "name": "Buscar pelo nome…"
+      }
     },
     "lineEdit": {
       "apply": "Aplicar",

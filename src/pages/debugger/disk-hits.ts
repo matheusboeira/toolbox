@@ -1,14 +1,14 @@
 import type { FoundFile, LineHit } from '@/api/search.ts';
 import { projectPath } from './project-folder.ts';
 import type { Source } from './scripts.ts';
-import type { SourceHit, SourceHits, SourceSearch } from './search-sources.ts';
+import { resultCount, type SourceHit, type SourceHits, type SourceSearch } from './search-sources.ts';
 
 /**
  * Where a page's files live on disk, and the address the page serves them from.
  */
 export type ProjectPlace = { origin: string; folder: string };
 
-export const slashed = (path: string): string => path.replaceAll('\\', '/').replace(/\/+$/, '');
+const slashed = (path: string): string => path.replaceAll('\\', '/').replace(/\/+$/, '');
 
 /**
  * Windows paths compare without case, as the file system does.
@@ -36,7 +36,7 @@ export function diskPathOf(folder: string, url: string): string | undefined {
   return relative === undefined ? undefined : `${slashed(folder)}/${relative}`;
 }
 
-export function hitOnDisk({ line, text, ranges }: LineHit): SourceHit {
+function hitOnDisk({ line, text, ranges }: LineHit): SourceHit {
   const trimmed = text.trimStart();
   const indent = text.length - trimmed.length;
 
@@ -65,7 +65,5 @@ export function withDiskHits(
 
     return url === undefined || loaded.has(relative) || !context.isInScope(url) ? [] : [hitsOnDisk(file, url)];
   });
-  const addedCount = added.reduce((sum, file) => sum + file.hits.length, 0);
-
-  return { ...search, files: [...search.files, ...added], hitCount: search.hitCount + addedCount };
+  return { ...search, files: [...search.files, ...added], hitCount: search.hitCount + resultCount(added) };
 }

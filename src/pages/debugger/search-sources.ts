@@ -1,8 +1,11 @@
 import type { ContentOptions } from '@/api/search.ts';
 import { type FileScope, globsOf } from '@/lib/file-scope.ts';
+import { isHiddenByFilter, isInternalSource } from './file-rows.ts';
 import { isLibrarySource, pathOf, type Source } from './scripts.ts';
 
 export const MAX_SOURCE_HITS = 150;
+
+export const SEARCH_TARGETS = ['content', 'name'] as const;
 
 export const PLAIN_TEXT: ContentOptions = { isCaseSensitive: false, isWholeWord: false, isRegex: false };
 
@@ -27,10 +30,7 @@ export type SourceSearch = {
   isInvalidPattern: boolean;
 };
 
-export const HIT_GROUPS = ['page', 'system'] as const;
-
 export type HitRow =
-  | { type: 'group'; group: HitGroup; count: number }
   | { type: 'file'; url: string; count: number; firstLine: number; isOpen: boolean; isOnDisk: boolean }
   | { type: 'hit'; url: string; hit: SourceHit };
 
@@ -178,25 +178,24 @@ export function hitRows(files: readonly SourceHits[], collapsedUrls: ReadonlySet
 }
 
 /**
- * Without system hits the page's files need no group heading. An empty page group is left out, as it is without a
- * page; the system group stays, since it shows the folder search running.
+ * A file found by its name, without lines, is one result.
  */
-export function groupedRows(
-  page: readonly SourceHits[],
-  system: readonly SourceHits[] | undefined,
-  collapsedUrls: ReadonlySet<string>,
-): HitRow[] {
-  if (system === undefined) return hitRows(page, collapsedUrls);
+export const resultCount = (files: readonly SourceHits[]): number =>
+  files.reduce((sum, file) => sum + Math.max(file.hits.length, 1), 0);
 
-  const groups: Readonly<Record<HitGroup, readonly SourceHits[]>> = { page, system };
+/**
+ * The page's own files whose path holds the query, as the files panel filters them.
+ */
+export function searchNames(sources: Iterable<Source>, query: SourceQuery): SourceSearch {
+  const isInScope = scopeMatcher(query.scope);
+  const files = [...sources]
+    .map((source) => source.url)
+    .filter((url) => !isLibrarySource(url) && !isInternalSource(url) && isInScope(url))
+    .filter((url) => !isHiddenByFilter(query.text, url))
+    .sort((left, right) => left.localeCompare(right))
+    .map((url) => ({ url, hits: [], diskPath: undefined }));
 
-  return HIT_GROUPS.flatMap((group) => {
-    if (group === 'page' && page.length === 0) return [];
-
-    const count = groups[group].reduce((sum, file) => sum + file.hits.length, 0);
-
-    return [{ type: 'group' as const, group, count }, ...hitRows(groups[group], collapsedUrls)];
-  });
+  return { query: query.text.trim(), files, hitCount: files.length, isTruncated: false, isInvalidPattern: false };
 }
 
-export type HitGroup = (typeof HIT_GROUPS)[number];
+export type SearchTarget = (typeof SEARCH_TARGETS)[number];

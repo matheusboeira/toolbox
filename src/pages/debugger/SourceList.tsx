@@ -1,11 +1,11 @@
 import { cn } from 'cn';
-import { Ellipsis, HardDrive } from 'lucide-react';
+import { Ellipsis, FileSearch, type LucideIcon, TextSearch } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
 import { FileScopeChip, FileScopeFields } from '@/components/FileScopeFields.tsx';
 import { SearchInput } from '@/components/SearchInput.tsx';
 import type { SidePanel } from '@/components/side-panel.ts';
 import { Button } from '@/components/ui/button.tsx';
-import { Toggle } from '@/components/ui/toggle.tsx';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx';
 import { LOCALE } from '@/i18n/translate.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { EVERY_FILE, type FileScope, isScoped } from '@/lib/file-scope.ts';
@@ -16,8 +16,7 @@ import { isHiddenByFilter } from './file-rows.ts';
 import { PANEL_CARD, PANEL_CONTENT, PANEL_FIELD, PANEL_HEADER } from './panel-classes.ts';
 import { SourceSearchBar, type SourceSearchBarProps } from './SourceSearchBar.tsx';
 import { isLibrarySource, type Source } from './scripts.ts';
-import type { SourceSearch } from './search-sources.ts';
-import type { SystemSearch } from './useCodeSearch.ts';
+import { SEARCH_TARGETS, type SearchTarget, type SourceSearch } from './search-sources.ts';
 
 export type SourceListProps = {
   sources: ReadonlyMap<string, Source>;
@@ -28,7 +27,6 @@ export type SourceListProps = {
   scope: FileScope;
   onScopeChange: (scope: FileScope) => void;
   search: SourceSearch | undefined;
-  system: SystemSearch;
   edited: Omit<EditedFilesProps, 'onPick'>;
   onPick: (url: string, line: number | undefined) => void;
   onPickPinned: (url: string) => void;
@@ -130,9 +128,9 @@ function FilesTab({ sources, shownUrl, revealKey, onPick, onPickPinned }: FilesT
   );
 }
 
-type SearchTabProps = Pick<SourceListProps, 'searchBar' | 'scope' | 'onScopeChange' | 'search' | 'system' | 'onPick'>;
+type SearchTabProps = Pick<SourceListProps, 'searchBar' | 'scope' | 'onScopeChange' | 'search' | 'onPick'>;
 
-function SearchTab({ searchBar, scope, onScopeChange, search, system, onPick }: SearchTabProps) {
+function SearchTab({ searchBar, scope, onScopeChange, search, onPick }: SearchTabProps) {
   const { t } = useTranslation();
   const [isScopeShown, setIsScopeShown] = useState(isScoped(scope));
 
@@ -155,7 +153,7 @@ function SearchTab({ searchBar, scope, onScopeChange, search, system, onPick }: 
           <Ellipsis aria-hidden />
         </Button>
       </div>
-      <SystemToggle system={system} />
+      <TargetChoice target={searchBar.target} />
       {isScopeShown && <FileScopeFields scope={scope} onScopeChange={onScopeChange} fieldClassName={PANEL_FIELD} />}
       {!isScopeShown && isScoped(scope) && (
         <FileScopeChip scope={scope} onOpen={() => setIsScopeShown(true)} onClear={() => onScopeChange(EVERY_FILE)} />
@@ -163,29 +161,43 @@ function SearchTab({ searchBar, scope, onScopeChange, search, system, onPick }: 
       {search === undefined ? (
         <p className="px-1 text-muted-foreground text-xs">{t('debugger.codeSearch.hint')}</p>
       ) : (
-        <CodeSearch search={search} system={system.hits} onPick={onPick} />
+        <CodeSearch search={search} onPick={onPick} />
       )}
     </>
   );
 }
 
-/**
- * The folders are the Search page's, listed in the title.
- */
-function SystemToggle({ system }: { system: SystemSearch }) {
+const TARGET_ICONS: Readonly<Record<SearchTarget, LucideIcon>> = { content: TextSearch, name: FileSearch };
+
+function TargetChoice({ target }: Pick<SourceSearchBarProps, 'target'>) {
   const { t } = useTranslation();
 
+  function change(value: string) {
+    const picked = SEARCH_TARGETS.find((option) => option === value);
+
+    if (picked !== undefined) target.onChange(picked);
+  }
+
   return (
-    <Toggle
-      size="sm"
+    <ToggleGroup
+      type="single"
       variant="outline"
-      pressed={system.isOn}
-      onPressedChange={system.onIsOnChange}
-      title={system.folders.join('\n')}
-      className="self-start data-[state=on]:border-primary/40 data-[state=on]:bg-primary/10 data-[state=on]:text-primary-ink"
+      spacing={0}
+      value={target.value}
+      onValueChange={change}
+      aria-label={t('debugger.codeSearch.targets.label')}
+      className="w-full"
     >
-      <HardDrive aria-hidden />
-      {t('debugger.codeSearch.system', { count: system.folders.length })}
-    </Toggle>
+      {SEARCH_TARGETS.map((option) => {
+        const Icon = TARGET_ICONS[option];
+
+        return (
+          <ToggleGroupItem key={option} value={option} className="flex-1 data-[state=on]:bg-selected">
+            <Icon aria-hidden />
+            {t(`debugger.codeSearch.targets.${option}`)}
+          </ToggleGroupItem>
+        );
+      })}
+    </ToggleGroup>
   );
 }
