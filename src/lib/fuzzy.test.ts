@@ -15,6 +15,12 @@ describe('fuzzyMatch', () => {
     expect(fuzzyMatch('', 'anything')).toEqual({ score: 0, ranges: [] });
   });
 
+  it('ignores accents both ways, marking the original characters', () => {
+    expect(fuzzyMatch('codigo', 'Buscar no código')?.ranges).toEqual([[10, 16]]);
+    expect(fuzzyMatch('função', 'funcao.ts')?.ranges).toEqual([[0, 6]]);
+    expect(fuzzyMatch('rapidas', 'Ações 🚀 rápidas')?.ranges).toEqual([[9, 16]]);
+  });
+
   it('ranks a run of characters over scattered ones, and word starts over the middle of words', () => {
     expect(score('form', 'sign-in.form.tsx')).toBeGreaterThan(score('form', 'f-o-r-m.ts'));
     expect(score('uau', 'useAuth.ts')).toBeGreaterThan(score('uau', 'queue.ts'));

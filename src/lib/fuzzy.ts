@@ -20,6 +20,13 @@ function isWordStart(text: string, index: number): boolean {
   );
 }
 
+/**
+ * Each character keeps its place, so positions in the folded text are positions in the original: "ç" folds to "c"
+ * alone, without the accent NFD would put after it.
+ */
+const folded = (text: string): string =>
+  text.replace(/[\u0080-\uffff]/g, (char) => char.normalize('NFD')[0] ?? char).toLowerCase();
+
 function rangesOf(positions: readonly number[]): [number, number][] {
   const ranges: [number, number][] = [];
 
@@ -47,13 +54,14 @@ function scatteredPositions(needle: string, haystack: string): number[] | undefi
 
 /**
  * The typed characters must appear in order. A run of them together wins over scattered ones, and characters that
- * start a word (after a slash, a dot, a capital) count more, so "uau" finds `useAuth.ts` before `queue.ts`.
+ * start a word (after a slash, a dot, a capital) count more, so "uau" finds `useAuth.ts` before `queue.ts`. Accents
+ * and case are ignored, so "codigo" finds "Código".
  */
 export function fuzzyMatch(query: string, text: string): FuzzyMatch | undefined {
-  const needle = query.replaceAll(' ', '').toLowerCase();
+  const needle = folded(query.replaceAll(' ', ''));
   if (needle === '') return { score: 0, ranges: [] };
 
-  const haystack = text.toLowerCase();
+  const haystack = folded(text);
   const at = haystack.indexOf(needle);
   if (at >= 0) {
     const bonus = CONTIGUOUS_BONUS + (isWordStart(text, at) ? WORD_START_BONUS : 0);
