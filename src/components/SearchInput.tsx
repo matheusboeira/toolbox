@@ -1,7 +1,7 @@
 import { type ComponentProps, type FocusEvent, type KeyboardEvent, useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input.tsx';
 
-export const SEARCH_DELAY_MILLISECONDS = 200;
+export const SEARCH_DELAY_MILLISECONDS = 750;
 
 export type SearchInputProps = Omit<ComponentProps<typeof Input>, 'type' | 'value' | 'onChange'> & {
   value: string;
