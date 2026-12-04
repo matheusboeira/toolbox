@@ -18,6 +18,7 @@ import { useSyntaxColors } from '../search/useSyntaxColors.ts';
 import { type Word, wordAt, wordSpan } from './definitions.ts';
 import { FileEditor, type ScrollSpot } from './FileEditor.tsx';
 import { isLineChanged, type LineEdit, type LineRange } from './line-edit.ts';
+import { scrollLineIntoView } from './reveal-line.ts';
 import { SourceActions } from './SourceActions.tsx';
 import {
   BREAKPOINT_RULES,
@@ -211,7 +212,8 @@ function CodeLines({
   useEffect(() => {
     const line = foundLine ?? scrollTarget.line;
 
-    if (line !== undefined) listRef.current?.scrollToIndex(line, { align: 'center' });
+    const view = listRef.current;
+    if (line !== undefined && view !== null) scrollLineIntoView(view, line);
   }, [foundLine, scrollTarget]);
 
   function codeOf(line: number, text: string) {
