@@ -1,9 +1,11 @@
-import { Copy, Lock, LockOpen, RotateCcw, Save } from 'lucide-react';
+import { Copy, Lock, LockOpen, RotateCcw, Save, SquareArrowOutUpRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { saveSourceLines } from '@/api/debugger.ts';
 import { Button } from '@/components/ui/button.tsx';
 import { Toggle } from '@/components/ui/toggle.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
+import { goToFile } from '@/pages/search/go-to-file.ts';
+import { diskPathOf } from './disk-hits.ts';
 import { editedLineCount, unsavedChanges } from './line-edit.ts';
 import { folderName, projectPath } from './project-folder.ts';
 import type { LineEditing } from './SourceView.tsx';
@@ -64,6 +66,7 @@ export function SourceActions({ source, lineEditing, fileEditing }: SourceAction
           </Button>
         </span>
       )}
+      <GoToFileButton source={source} lineEditing={lineEditing} />
       <Button
         type="button"
         variant="ghost"
@@ -77,6 +80,29 @@ export function SourceActions({ source, lineEditing, fileEditing }: SourceAction
       </Button>
       <EditLock fileEditing={fileEditing} />
     </div>
+  );
+}
+
+function GoToFileButton({ source, lineEditing }: Pick<SourceActionsProps, 'source' | 'lineEditing'>) {
+  const { t } = useTranslation();
+  const { project } = lineEditing.projectFolder;
+  const path = project === undefined ? undefined : diskPathOf(project.folder, source.url);
+  const label = t(path === undefined ? 'debugger.lineEdit.goToFileNoProject' : 'debugger.lineEdit.goToFile');
+
+  return (
+    <span title={path ?? label}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={label}
+        disabled={path === undefined}
+        onClick={() => path !== undefined && goToFile(path, undefined)}
+        className="text-muted-foreground"
+      >
+        <SquareArrowOutUpRight aria-hidden />
+      </Button>
+    </span>
   );
 }
 

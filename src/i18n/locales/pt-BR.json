@@ -400,6 +400,8 @@
       "copyTitle": "Copiar o arquivo inteiro, com as edições, para colar no projeto",
       "copied": "Arquivo copiado: cole no arquivo do projeto.",
       "copyFailed": "Não foi possível copiar o arquivo.",
+      "goToFile": "Ir para o arquivo",
+      "goToFileNoProject": "Escolha a pasta do projeto para ir ao arquivo",
       "failed": "Não foi possível editar o arquivo.",
       "refused": "O compilador reescreve estas linhas (imports, tipos, JSX), então nada foi aplicado. Desfaça a mudança nelas e aplique de novo: {lines}",
       "notVerbatim": "O compilador mudou esta linha (imports renomeados, sintaxe convertida ou tipos), então ela não pode ser editada como TypeScript.",
