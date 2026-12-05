@@ -13,6 +13,7 @@ import {
   type Place,
   pin,
   visit,
+  visitDefinition,
   visitPinned,
 } from './open-files.ts';
 import type { Source } from './scripts.ts';
@@ -28,7 +29,7 @@ export function useOpenFiles(sources: ReadonlyMap<string, Source>) {
       toast.info(t('debugger.definition.notFound', { name: word.name }));
       return;
     }
-    setFiles((current) => visit({ ...current, current: { url, line } }, definition));
+    setFiles((current) => visitDefinition(current, { url, line }, definition));
   }
 
   return {

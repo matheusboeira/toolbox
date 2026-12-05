@@ -89,6 +89,16 @@ export function visit(files: OpenFiles, place: Place): OpenFiles {
 export const visitPinned = (files: OpenFiles, place: Place): OpenFiles => visit(pin(files, place.url), place);
 
 /**
+ * Goes to a definition from the place clicked, which back returns to. A definition in another file opens in a tab of
+ * its own, so the file read before stays open.
+ */
+export function visitDefinition(files: OpenFiles, from: Place, definition: Place): OpenFiles {
+  const opened = { ...files, current: from };
+
+  return from.url === definition.url ? visit(opened, definition) : visitPinned(opened, definition);
+}
+
+/**
  * Opens a place without a history entry, for following the paused line through steps.
  */
 export function follow(files: OpenFiles, place: Place): OpenFiles {

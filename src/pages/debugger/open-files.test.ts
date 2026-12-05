@@ -9,6 +9,7 @@ import {
   pin,
   recentUrls,
   visit,
+  visitDefinition,
   visitPinned,
 } from './open-files.ts';
 
@@ -45,6 +46,24 @@ describe('open files', () => {
     ]);
     expect(opened.current).toEqual(B);
     expect(urls(visit(opened, C))).toEqual([C.url, B.url]);
+  });
+
+  it('opens a definition in another file in a tab of its own, keeping the previewed file open', () => {
+    const previewed = visit(NO_OPEN_FILES, A);
+    const opened = visitDefinition(previewed, { url: A.url, line: 9 }, B);
+
+    expect(opened.tabs).toEqual([
+      { url: A.url, isPinned: false },
+      { url: B.url, isPinned: true },
+    ]);
+    expect(opened.current).toEqual(B);
+    expect(goBack(opened).current).toEqual({ url: A.url, line: 9 });
+  });
+
+  it('goes to a definition in the same file without pinning its tab', () => {
+    const opened = visitDefinition(visit(NO_OPEN_FILES, A), { url: A.url, line: 9 }, { url: A.url, line: 3 });
+
+    expect(opened.tabs).toEqual([{ url: A.url, isPinned: false }]);
   });
 
   it('goes back and forward through visits, and a new visit drops the forward ones', () => {
