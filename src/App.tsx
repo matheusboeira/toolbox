@@ -15,6 +15,7 @@ const PAGES: Readonly<Record<AppPage, LazyExoticComponent<ComponentType>>> = {
   json: lazy(() => import('./pages/json/JsonPage.tsx')),
   decoder: lazy(() => import('./pages/decoder/DecoderPage.tsx')),
   ports: lazy(() => import('./pages/ports/PortsPage.tsx')),
+  compare: lazy(() => import('./pages/compare/ComparePage.tsx')),
 };
 
 function subscribeToHash(onChange: () => void): () => void {

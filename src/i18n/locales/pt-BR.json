@@ -46,6 +46,10 @@
     "ports": {
       "title": "Portas e processos",
       "description": "Veja que programa está usando cada porta e encerre o processo que a prende."
+    },
+    "compare": {
+      "title": "Comparar textos",
+      "description": "Cole dois textos e veja as linhas e as palavras que mudaram."
     }
   },
   "shortcuts": {
@@ -940,5 +944,49 @@
       "24678": "Vite HMR",
       "27017": "MongoDB"
     }
+  },
+  "compare": {
+    "views": {
+      "label": "Visualização",
+      "split": "Lado a lado",
+      "unified": "Unificado"
+    },
+    "options": {
+      "label": "Opções da comparação",
+      "ignoreSpaces": "Ignorar espaços",
+      "ignoreCase": "Ignorar maiúsculas"
+    },
+    "sides": {
+      "original": "Original",
+      "modified": "Modificado"
+    },
+    "placeholders": {
+      "original": "Cole o texto original",
+      "modified": "Cole o texto modificado"
+    },
+    "lines": {
+      "zero": "nenhuma linha",
+      "one": "{count} linha",
+      "other": "{count} linhas"
+    },
+    "added": "+{count}",
+    "removed": "−{count}",
+    "changes": {
+      "zero": "nenhuma diferença",
+      "one": "{count} trecho diferente",
+      "other": "{count} trechos diferentes"
+    },
+    "previous": "Diferença anterior",
+    "next": "Próxima diferença",
+    "result": "Diferenças",
+    "folded": {
+      "one": "{count} linha igual",
+      "other": "{count} linhas iguais"
+    },
+    "empty": {
+      "title": "Cole dois textos para comparar",
+      "hint": "As linhas e as palavras que mudaram aparecem aqui."
+    },
+    "same": "Os dois textos são iguais."
   }
 }

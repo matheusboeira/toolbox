@@ -26,6 +26,8 @@
   --color-paused: var(--paused);
   --color-running: var(--running);
   --color-edited: var(--edited);
+  --color-added: var(--added);
+  --color-removed: var(--removed);
   --color-kind-app: var(--kind-app);
   --color-kind-document: var(--kind-document);
   --color-kind-code: var(--kind-code);
@@ -102,6 +104,8 @@
   --paused: var(--warning);
   --running: var(--success);
   --edited: var(--info);
+  --added: #1a7f37;
+  --removed: #cf222e;
   --selected: #cfe0f5;
   --kind-app: #7a3fd1;
   --kind-document: #c2410c;
@@ -152,6 +156,8 @@
   --info-foreground: #1b1b1b;
   --match: #623315;
   --selected: #04395e;
+  --added: #3fb950;
+  --removed: #f85149;
   --kind-app: #b392f0;
   --kind-document: #f0883e;
   --kind-code: #56d4dd;
