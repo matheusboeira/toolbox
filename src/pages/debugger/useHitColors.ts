@@ -1,62 +1,67 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import type { SyntaxToken } from '@/lib/highlight.ts';
 import type { SyntaxRequest, SyntaxResponse } from '../search/syntax-worker.ts';
+import { type ColorCache, cacheKey, hitColors, hitKey, mergedCache, missingRequests } from './hit-colors.ts';
 import type { SourceHits } from './search-sources.ts';
 
-type Colored = { requestKey: string; colors: ReadonlyMap<string, SyntaxToken[]> };
-
-export const hitKey = (url: string, line: number): string => `${url}\n${line}`;
+export { hitKey };
 
 /**
  * Each line is colored on its own: joined, a backtick or comment left open on one hit would color the hits after it.
- * The colors arrive together, so the list renders once rather than once per line.
+ * Lines keep their colors while more results stream in, and only the new ones go to the worker. The colors that
+ * arrive are applied together, so the list renders once rather than once per line.
  */
-export function useHitColors(files: readonly SourceHits[]): ReadonlyMap<string, SyntaxToken[]> | undefined {
+export function useHitColors(files: readonly SourceHits[]): ReadonlyMap<string, SyntaxToken[]> {
   const [worker, setWorker] = useState<Worker>();
-  const [colored, setColored] = useState<Colored>();
+  const [cache, setCache] = useState<ColorCache>(new Map());
+  const inFlight = useRef(new Set<string>());
   const requests = files.flatMap(({ url, hits }) => {
     const fileName = url.replace(/[?#].*$/, '');
 
     return hits.map((hit) => ({ key: hitKey(url, hit.line), fileName, code: hit.text }));
   });
-  const requestKey = requests.map((request) => `${request.key}\n${request.code}`).join('\n\n');
-  const currentRequests = useEffectEvent(() => requests);
+  const missing = missingRequests(requests, cache);
+  const missingKey = missing.map(cacheKey).join('\n\n');
+  const currentMissing = useEffectEvent(() => missing);
+  const shownKeys = useEffectEvent(() => new Set(requests.map(cacheKey)));
 
   useEffect(() => {
     const created = new Worker(new URL('../search/syntax-worker.ts', import.meta.url), { type: 'module' });
+    const received = new Map<string, SyntaxToken[] | undefined>();
+    const pending = inFlight.current;
 
+    function receive(event: MessageEvent<SyntaxResponse>) {
+      if (!pending.delete(event.data.id)) return;
+
+      received.set(event.data.id, event.data.lines?.[0]);
+      if (pending.size > 0) return;
+
+      const batch = new Map(received);
+      const keys = shownKeys();
+      received.clear();
+      setCache((current) => mergedCache(current, batch, keys));
+    }
+
+    created.addEventListener('message', receive);
     setWorker(created);
 
-    return () => created.terminate();
+    return () => {
+      created.terminate();
+      pending.clear();
+    };
   }, []);
 
   useEffect(() => {
-    const pending = currentRequests();
-    if (worker === undefined || pending.length === 0) return;
+    if (worker === undefined || missingKey === '') return;
 
-    const batch = crypto.randomUUID();
-    const keys = new Map(pending.map((request, index) => [`${batch}:${index}`, request.key]));
-    const colors = new Map<string, SyntaxToken[]>();
-    let waiting = pending.length;
+    for (const request of currentMissing()) {
+      const id = cacheKey(request);
+      if (inFlight.current.has(id)) continue;
 
-    function receive(event: MessageEvent<SyntaxResponse>) {
-      const key = keys.get(event.data.id);
-      if (key === undefined) return;
-
-      const tokens = event.data.lines?.[0];
-      if (tokens !== undefined) colors.set(key, tokens);
-      waiting -= 1;
-      if (waiting === 0) setColored({ requestKey, colors });
+      inFlight.current.add(id);
+      worker.postMessage({ id, fileName: request.fileName, lines: [request.code] } satisfies SyntaxRequest);
     }
+  }, [worker, missingKey]);
 
-    worker.addEventListener('message', receive);
-    pending.forEach((request, index) => {
-      const message: SyntaxRequest = { id: `${batch}:${index}`, fileName: request.fileName, lines: [request.code] };
-      worker.postMessage(message);
-    });
-
-    return () => worker.removeEventListener('message', receive);
-  }, [worker, requestKey]);
-
-  return colored?.requestKey === requestKey ? colored.colors : undefined;
+  return hitColors(requests, cache);
 }
