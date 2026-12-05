@@ -116,7 +116,7 @@ function EditLock({ fileEditing, isReadOnly }: { fileEditing: FileEditing; isRea
 
   return (
     <Toggle
-      size="sm"
+      size="icon-sm"
       pressed={isUnlocked}
       disabled={!fileEditing.isEditingOn}
       onPressedChange={(isPressed) => (isPressed ? fileEditing.unlock() : fileEditing.cancel())}
@@ -170,7 +170,7 @@ function SaveToProject({ source, lineEditing }: Pick<SourceActionsProps, 'source
         </Button>
       )}
       <Toggle
-        size="sm"
+        size="icon-sm"
         pressed={isEditable}
         onPressedChange={toggleEditable}
         aria-label={lockLabel}
