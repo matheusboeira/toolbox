@@ -82,6 +82,19 @@ describe('createHighlighter', () => {
     );
   });
 
+  it('colors C++ with its own patterns and the C ones under them', async () => {
+    const lines = await colorLines('class Motor {\n  virtual int ligar() { return 0; }\n};', 'cpp');
+
+    expect(coloredWords(lines[0])).toContainEqual(['class', '#cf222e']);
+    expect(coloredWords(lines[1])).toEqual(
+      expect.arrayContaining([
+        ['virtual', '#cf222e'],
+        ['ligar', '#8250df'],
+        ['return', '#cf222e'],
+      ]),
+    );
+  });
+
   it('colors Delphi', async () => {
     const lines = await colorLines("procedure TForm1.Run;\nbegin\n  ShowMessage('Olá');\nend;", 'pascal');
 

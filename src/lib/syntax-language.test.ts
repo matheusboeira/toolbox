@@ -7,6 +7,7 @@ describe('syntaxLanguage', () => {
     expect(syntaxLanguage('App.tsx')).toBe('tsx');
     expect(syntaxLanguage('main.rs')).toBe('rust');
     expect(syntaxLanguage('Program.cs')).toBe('csharp');
+    expect(syntaxLanguage('engine.hpp')).toBe('cpp');
     expect(syntaxLanguage('index.HTML')).toBe('html');
   });
 

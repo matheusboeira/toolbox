@@ -4,6 +4,7 @@
 export const SYNTAX_LANGUAGES = [
   'bash',
   'c',
+  'cpp',
   'csharp',
   'css',
   'go',
@@ -27,6 +28,12 @@ export const EXTENSION_LANGUAGES: Readonly<Record<string, SyntaxLanguage>> = {
   bash: 'bash',
   c: 'c',
   h: 'c',
+  cpp: 'cpp',
+  cc: 'cpp',
+  cxx: 'cpp',
+  hpp: 'cpp',
+  hh: 'cpp',
+  hxx: 'cpp',
   cs: 'csharp',
   csx: 'csharp',
   css: 'css',
@@ -65,10 +72,10 @@ export const EXTENSION_LANGUAGES: Readonly<Record<string, SyntaxLanguage>> = {
   yaml: 'yaml',
 };
 
-export function syntaxLanguage(fileName: string): SyntaxLanguage | undefined {
-  const extension = fileName.includes('.') ? (fileName.split('.').pop()?.toLowerCase() ?? '') : '';
+export const extensionOf = (fileName: string): string =>
+  fileName.includes('.') ? (fileName.split('.').pop()?.toLowerCase() ?? '') : '';
 
-  return EXTENSION_LANGUAGES[extension];
-}
+export const syntaxLanguage = (fileName: string): SyntaxLanguage | undefined =>
+  EXTENSION_LANGUAGES[extensionOf(fileName)];
 
 export type SyntaxLanguage = (typeof SYNTAX_LANGUAGES)[number];
