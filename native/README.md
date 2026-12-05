@@ -176,10 +176,12 @@ A rule's body can also be JavaScript, run in the app by QuickJS (`rquickjs`), ne
 request and, with "Chamar a API real", the real response, which it changes before the page sees it (the call is
 paused at the response stage). What it returns becomes the body, as JSON unless it is text. A script that fails
 answers 500 with its error, which the rule's row and editor show; "Testar com a última chamada" runs it on a call the
-page already made. Scripts stop after 2 seconds and have no `URL`, `fetch` or timers.
+page already made. Scripts stop after 2 seconds and have no `URL`, `fetch` or timers. The "…" menu by "Nova regra"
+exports the rules to a JSON file and imports them back, in the web UI's format, so rules move between both apps;
+imported rules get new ids and go after the ones kept.
 
 Known gaps: no double click to edit; a function's value starts with its source instead of empty; mocks have no
-import or export and no drag to reorder, the body's broken line is named below it but not marked in it, and scripts
+drag to reorder, the body's broken line is named below it but not marked in it, and scripts
 are not syntax colored (gpui-component is built with its JSON grammar only); the network tab's slowed button
 is gray, not the web's blue tint; the logs' and network filter fields run on every key instead of after a pause; no column handles or side panels; search in code covers only the loaded files (no project folder yet) and its lines are not syntax colored; Ctrl+P lists only the loaded files (no project folder yet), folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not

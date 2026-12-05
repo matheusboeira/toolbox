@@ -70,6 +70,7 @@ gpui_kit_assets::icon_assets!(
         TriangleAlert,
         Trash,
         Unplug,
+        Upload,
         WandSparkles,
         X
     ]

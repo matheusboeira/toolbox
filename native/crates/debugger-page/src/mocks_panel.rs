@@ -79,6 +79,7 @@ impl DebuggerPage {
                         page.open_mock(new_mock_rule(new_rule_id()), window, cx)
                     })),
             )
+            .child(self.render_mocks_file_menu(cx))
     }
 
     /// The switch for every rule sits where the eye lands first: paused, no rule answers, whatever its own switch says.

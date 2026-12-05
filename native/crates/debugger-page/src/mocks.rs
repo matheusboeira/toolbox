@@ -324,7 +324,11 @@ impl DebuggerPage {
         self.reset_network_list(cx);
     }
 
-    fn change_rules(&mut self, change: impl FnOnce(&mut Vec<MockRule>), cx: &mut Context<Self>) {
+    pub(crate) fn change_rules(
+        &mut self,
+        change: impl FnOnce(&mut Vec<MockRule>),
+        cx: &mut Context<Self>,
+    ) {
         change(&mut self.mocks.rules);
         let _ = cx.store_mut().set(RULES_KEY, &self.mocks.rules);
         self.apply_mock_patterns();

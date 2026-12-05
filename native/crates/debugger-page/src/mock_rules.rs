@@ -9,6 +9,7 @@ pub const SCRIPT_TEMPLATE: &str = "  return {\n    ...responseBody,\n  };";
 const MIN_STATUS: u16 = 100;
 const MAX_STATUS: u16 = 599;
 const HTTP_OK: u16 = 200;
+const EXPORT_VERSION: u64 = 1;
 const DEFAULT_CONTENT_TYPE: &str = "application/json";
 const ALLOW_ORIGIN: &str = "Access-Control-Allow-Origin";
 /// The browser works these out again for the body it is given.
@@ -110,6 +111,35 @@ pub fn stored_rules(values: Vec<Value>) -> Vec<MockRule> {
         .filter_map(|value| serde_json::from_value::<MockRule>(value).ok())
         .filter(|rule| is_valid_status(rule.status))
         .collect()
+}
+
+/// The file the web UI writes too, so rules move between both apps.
+pub fn exported_rules(rules: &[MockRule]) -> String {
+    let file = json!({ "toolboxMocks": EXPORT_VERSION, "rules": rules });
+    serde_json::to_string_pretty(&file).unwrap_or_default()
+}
+
+/// The rules of an exported file, or a bare list of them, each with a new id so they never replace the ones kept.
+/// Entries that are not rules are left out; text that is not JSON is an error.
+pub fn imported_rules(
+    text: &str,
+    mut new_id: impl FnMut() -> String,
+) -> Result<Vec<MockRule>, serde_json::Error> {
+    let list = match serde_json::from_str(text)? {
+        Value::Array(list) => list,
+        Value::Object(mut file) => match file.remove("rules") {
+            Some(Value::Array(list)) => list,
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    };
+    Ok(stored_rules(list)
+        .into_iter()
+        .map(|rule| MockRule {
+            id: new_id(),
+            ..rule
+        })
+        .collect())
 }
 
 pub fn new_mock_rule(id: String) -> MockRule {
@@ -491,6 +521,50 @@ mod tests {
             response_headers_of(&own, Some("http://localhost:9090"), &[]),
             own.headers
         );
+    }
+
+    #[test]
+    fn reads_back_exported_rules_with_new_ids_and_skips_what_is_not_a_rule() {
+        let kept = [
+            rule("a", MockMethod::Get, "/members"),
+            MockRule {
+                body_mode: BodyMode::Javascript,
+                ..rule("b", MockMethod::Any, "/teams")
+            },
+        ];
+        let mut next = 0;
+        let imported = imported_rules(&exported_rules(&kept), || {
+            next += 1;
+            format!("new-{next}")
+        });
+        let bare = format!(
+            "[{}, {{\"id\": \"x\"}}]",
+            serde_json::to_string(&kept[0]).unwrap_or_default()
+        );
+
+        assert_eq!(
+            imported.ok(),
+            Some(vec![
+                MockRule {
+                    id: "new-1".to_owned(),
+                    ..kept[0].clone()
+                },
+                MockRule {
+                    id: "new-2".to_owned(),
+                    ..kept[1].clone()
+                },
+            ])
+        );
+        let ids = |text: &str| -> Vec<String> {
+            imported_rules(text, || "y".to_owned())
+                .unwrap_or_default()
+                .into_iter()
+                .map(|rule| rule.id)
+                .collect()
+        };
+        assert_eq!(ids(&bare), ["y"]);
+        assert!(ids(r#"{"other": true}"#).is_empty());
+        assert!(imported_rules("not json", || "z".to_owned()).is_err());
     }
 
     #[test]
