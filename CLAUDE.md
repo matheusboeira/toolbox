@@ -20,7 +20,7 @@ same code style. Its colors are its own: the VS Code theme (below). Where this f
   repository or not) and `grep-searcher` / `grep-regex` (the line searcher, binary detection).
 - UI: React 19 + TypeScript (`strict`) + Vite, with the React Compiler on. shadcn/ui (Radix, `radix-nova` style),
   Tailwind CSS v4, lucide-react, sonner for toasts, virtua for long lists, tree-sitter (`web-tree-sitter`) for syntax
-  colors.
+  colors, with Shiki's TextMate grammars (Oniguruma engine) for the languages tree-sitter does not cover.
 - Tools: Biome (lint + format), `tsc` (type-check only), Vitest, `cargo test` and `cargo clippy`.
 
 ## Commands
@@ -132,7 +132,10 @@ toast.
   tokens, mapped from tree-sitter capture names in `syntax-colors.ts`. They are computed in `syntax-worker.ts`, never
   on the main thread. A new language is a grammar and its `highlights.scm` in `src/lib/grammars/` and its extensions in
   `syntax-language.ts`. Most grammars ship a `.wasm` in their npm package. Pascal (Isopod/tree-sitter-pascal) and XML
-  (tree-sitter-grammars/tree-sitter-xml) are built with `tree-sitter build --wasm`.
+  (tree-sitter-grammars/tree-sitter-xml) are built with `tree-sitter build --wasm`. A file no grammar there covers
+  falls back to Shiki (`textmate-language.ts`), loaded only then and limited to `MAX_TEXTMATE_LINES`. A language joins
+  tree-sitter when its grammar is worth its size: Markdown (needs a second grammar for inline text) and SQL (13 MB)
+  stay on Shiki.
 
 ## Tests
 

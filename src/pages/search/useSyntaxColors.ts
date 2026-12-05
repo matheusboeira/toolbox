@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import type { SyntaxToken } from '@/lib/highlight.ts';
-import { syntaxLanguage } from '@/lib/syntax-language.ts';
 import type { SyntaxRequest, SyntaxResponse } from './syntax-worker.ts';
 
 type Colored = { path: string; lines: SyntaxToken[][] };
@@ -8,7 +7,6 @@ type Colored = { path: string; lines: SyntaxToken[][] };
 export function useSyntaxColors(path: string | undefined, lines: readonly string[] | undefined) {
   const [worker, setWorker] = useState<Worker>();
   const [colored, setColored] = useState<Colored>();
-  const language = path === undefined ? undefined : syntaxLanguage(path);
 
   useEffect(() => {
     const created = new Worker(new URL('./syntax-worker.ts', import.meta.url), { type: 'module' });
@@ -19,10 +17,10 @@ export function useSyntaxColors(path: string | undefined, lines: readonly string
   }, []);
 
   useEffect(() => {
-    if (worker === undefined || path === undefined || lines === undefined || language === undefined) return;
+    if (worker === undefined || path === undefined || lines === undefined) return;
 
     const id = crypto.randomUUID();
-    const request: SyntaxRequest = { id, language, code: lines.join('\n') };
+    const request: SyntaxRequest = { id, fileName: path, lines };
 
     function receive(event: MessageEvent<SyntaxResponse>) {
       if (event.data.id !== id || event.data.lines === undefined || path === undefined) return;
@@ -34,7 +32,7 @@ export function useSyntaxColors(path: string | undefined, lines: readonly string
     worker.postMessage(request);
 
     return () => worker.removeEventListener('message', receive);
-  }, [worker, path, lines, language]);
+  }, [worker, path, lines]);
 
   return colored?.path === path ? colored?.lines : undefined;
 }

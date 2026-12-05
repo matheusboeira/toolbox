@@ -1,6 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { SyntaxToken } from '@/lib/highlight.ts';
-import { syntaxLanguage } from '@/lib/syntax-language.ts';
 import type { SyntaxRequest, SyntaxResponse } from '../search/syntax-worker.ts';
 import type { SourceHits } from './search-sources.ts';
 
@@ -16,9 +15,9 @@ export function useHitColors(files: readonly SourceHits[]): ReadonlyMap<string, 
   const [worker, setWorker] = useState<Worker>();
   const [colored, setColored] = useState<Colored>();
   const requests = files.flatMap(({ url, hits }) => {
-    const language = syntaxLanguage(url.replace(/[?#].*$/, ''));
+    const fileName = url.replace(/[?#].*$/, '');
 
-    return language === undefined ? [] : hits.map((hit) => ({ key: hitKey(url, hit.line), language, code: hit.text }));
+    return hits.map((hit) => ({ key: hitKey(url, hit.line), fileName, code: hit.text }));
   });
   const requestKey = requests.map((request) => `${request.key}\n${request.code}`).join('\n\n');
   const currentRequests = useEffectEvent(() => requests);
@@ -52,7 +51,7 @@ export function useHitColors(files: readonly SourceHits[]): ReadonlyMap<string, 
 
     worker.addEventListener('message', receive);
     pending.forEach((request, index) => {
-      const message: SyntaxRequest = { id: `${batch}:${index}`, language: request.language, code: request.code };
+      const message: SyntaxRequest = { id: `${batch}:${index}`, fileName: request.fileName, lines: [request.code] };
       worker.postMessage(message);
     });
 
