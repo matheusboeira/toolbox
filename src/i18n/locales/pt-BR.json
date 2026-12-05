@@ -38,6 +38,10 @@
     "json": {
       "title": "JSON",
       "description": "Formate, valide e navegue por um JSON colado."
+    },
+    "decoder": {
+      "title": "Decoder",
+      "description": "Decodifique ou codifique um texto em Base64, URL, JWT, Hex e outros formatos."
     }
   },
   "shortcuts": {
@@ -777,6 +781,76 @@
         "one": "[] {count} item",
         "other": "[] {count} itens"
       }
+    }
+  },
+  "decoder": {
+    "directions": {
+      "label": "Direção",
+      "decode": "Decodificar",
+      "encode": "Codificar"
+    },
+    "input": "Texto",
+    "placeholder": "Cole um texto, um token ou um trecho de URL",
+    "clear": "Limpar",
+    "results": {
+      "decode": "O que esse texto pode ser",
+      "encode": "Esse texto codificado"
+    },
+    "best": "Mais provável",
+    "again": "Decodificar de novo",
+    "copy": "Copiar",
+    "trail": "Camadas decodificadas",
+    "original": "Original",
+    "skipped": {
+      "one": "{count} formato não se aplica a esse texto.",
+      "other": "{count} formatos não se aplicam a esse texto."
+    },
+    "characters": {
+      "one": "{count} caractere",
+      "other": "{count} caracteres"
+    },
+    "bytes": {
+      "one": "{count} byte em UTF-8",
+      "other": "{count} bytes em UTF-8"
+    },
+    "found": {
+      "zero": "nenhum formato reconhecido",
+      "one": "{count} formato reconhecido",
+      "other": "{count} formatos reconhecidos"
+    },
+    "nothingSaved": "Nada fica salvo.",
+    "empty": {
+      "decode": "Nada para decodificar",
+      "encode": "Nada para codificar",
+      "hint": "Cole um texto ao lado. Cada formato que der certo aparece aqui, o mais provável primeiro."
+    },
+    "noneFound": {
+      "title": "Nenhum formato reconhecido",
+      "hint": "O texto não parece Base64, URL, JWT, Hex nem os outros formatos conhecidos."
+    },
+    "jwt": {
+      "header": "Header",
+      "payload": "Payload",
+      "unverified": "{algorithm}, assinatura não verificada",
+      "noAlgorithm": "sem algoritmo",
+      "expires": "Expira em {date}, {relative}",
+      "expired": "Expirou em {date}, {relative}"
+    },
+    "time": {
+      "seconds": "em segundos",
+      "milliseconds": "em milissegundos"
+    },
+    "formats": {
+      "jwt": "JWT",
+      "gzipBase64": "Gzip em Base64",
+      "base64": "Base64",
+      "base64Url": "Base64URL",
+      "url": "URL (%XX)",
+      "htmlEntities": "Entidades HTML",
+      "hex": "Hex",
+      "unicodeEscapes": "Escapes Unicode",
+      "jsonString": "String JSON",
+      "unixTime": "Timestamp Unix"
     }
   }
 }

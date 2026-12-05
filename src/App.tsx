@@ -13,6 +13,7 @@ const PAGES: Readonly<Record<AppPage, LazyExoticComponent<ComponentType>>> = {
   search: lazy(() => import('./pages/search/SearchPage.tsx')),
   debugger: lazy(() => import('./pages/debugger/DebuggerPage.tsx')),
   json: lazy(() => import('./pages/json/JsonPage.tsx')),
+  decoder: lazy(() => import('./pages/decoder/DecoderPage.tsx')),
 };
 
 function subscribeToHash(onChange: () => void): () => void {

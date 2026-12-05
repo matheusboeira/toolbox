@@ -1,11 +1,12 @@
-import { Braces, Bug, type LucideIcon, Search } from 'lucide-react';
+import { Binary, Braces, Bug, type LucideIcon, Search } from 'lucide-react';
 
-export const APP_PAGES = ['debugger', 'search', 'json'] as const;
+export const APP_PAGES = ['debugger', 'search', 'json', 'decoder'] as const;
 
 export const PAGE_ICONS: Readonly<Record<AppPage, LucideIcon>> = {
   search: Search,
   debugger: Bug,
   json: Braces,
+  decoder: Binary,
 };
 
 const isAppPage = (value: string): value is AppPage => APP_PAGES.some((page) => page === value);
