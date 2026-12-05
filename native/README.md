@@ -179,10 +179,11 @@ answers 500 with its error, which the rule's row and editor show; "Testar com a 
 page already made. Scripts stop after 2 seconds and have no `URL`, `fetch` or timers. The "…" menu by "Nova regra"
 exports the rules to a JSON file and imports them back, in the web UI's format, so rules move between both apps;
 imported rules get new ids and go after the ones kept. A rule moves by the grip on its left, dragged onto another
-rule or with Alt+↑/↓ once the grip was pressed, since the first rule that matches answers.
+rule or with Alt+↑/↓ once the grip was pressed, since the first rule that matches answers. A JSON body's broken line
+is tinted in the editor; a script's function line and closing brace sit inside its field but cannot be edited.
 
-Known gaps: no double click to edit; a function's value starts with its source instead of empty; a mock body's
-broken line is named below it but not marked in it, and scripts are not syntax colored (gpui-component is built with its JSON grammar only); the network tab's slowed button
+Known gaps: no double click to edit; a function's value starts with its source instead of empty; mock scripts are not syntax colored, and their closing brace sits at the bottom of the field rather than right
+after the code (gpui-component is built with its JSON grammar only); the network tab's slowed button
 is gray, not the web's blue tint; the logs' and network filter fields run on every key instead of after a pause; no column handles or side panels; search in code covers only the loaded files (no project folder yet) and its lines are not syntax colored; Ctrl+P lists only the loaded files (no project folder yet), folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not
 connect, in the Tauri app too; Chrome works. Shift+click, Ctrl+W and Alt+arrows were not driven in the window.

@@ -1,3 +1,5 @@
+use std::{cell::Cell, ops::Range, rc::Rc};
+
 use gpui::{
     AnyElement, AppContext as _, ClickEvent, Context, Div, Entity, FontWeight,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, SharedString, Stateful,
@@ -7,14 +9,18 @@ use gpui::{
 use gpui_component::{
     Disableable as _, Icon, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
-    input::{Editor, EditorState, Input, InputEvent, InputState},
+    input::{
+        Editor, EditorState, Input, InputEvent, InputState, LineDecoration, LineDecorationProvider,
+    },
     popover::{Popover, PopoverState},
     tooltip::Tooltip,
 };
 use gpui_kit_assets::IconName;
 use search_page::match_style;
 use toolbox_i18n::{Param, t, t_with};
-use toolbox_theme::{ActivePalette as _, CONTROL_RADIUS, MONO_FONT, Palette, REM, TINT_EMPHASIS};
+use toolbox_theme::{
+    ActivePalette as _, CONTROL_RADIUS, MONO_FONT, Palette, REM, TINT_EMPHASIS, TINT_STRONG,
+};
 
 use crate::{
     mock_rules::{
@@ -54,7 +60,8 @@ pub struct MockEditor {
     pub is_calling_api: bool,
     pub test: Option<ScriptTest>,
     pub headers: Vec<HeaderInputs>,
-    pub body_error_line: Option<usize>,
+    /// 1-based, shared with the body's line decoration.
+    pub body_error_line: Rc<Cell<Option<usize>>>,
     pub is_expanded: bool,
     pub is_confirming_remove: bool,
     _changes: Vec<Subscription>,
@@ -87,6 +94,14 @@ impl MockEditor {
         let delay_input = field(&rule.delay_milliseconds.to_string(), window, cx);
         let body = code_editor("json", &rule.body, window, cx);
         let script = code_editor("javascript", &rule.script, window, cx);
+        script.update(cx, |script, cx| {
+            script.set_line_number(false, window, cx);
+        });
+        let body_error_line = Rc::new(Cell::new(json_error_line(&rule.body)));
+        let broken_line = Rc::new(BrokenLine(body_error_line.clone()));
+        body.update(cx, |body, cx| {
+            body.create_line_decorations_collection(broken_line, cx);
+        });
         let notify =
             |_: &mut DebuggerPage, _, event: &InputEvent, cx: &mut Context<DebuggerPage>| {
                 if matches!(event, InputEvent::Change) {
@@ -102,7 +117,9 @@ impl MockEditor {
             else {
                 return;
             };
-            editor.body_error_line = json_error_line(&body.read(cx).value());
+            editor
+                .body_error_line
+                .set(json_error_line(&body.read(cx).value()));
             cx.notify();
         });
         let changes = vec![
@@ -117,7 +134,7 @@ impl MockEditor {
                 .iter()
                 .map(|header| header_inputs(header, window, cx))
                 .collect(),
-            body_error_line: json_error_line(&rule.body),
+            body_error_line,
             body_mode: rule.body_mode,
             is_calling_api: rule.is_calling_api,
             script,
@@ -169,6 +186,22 @@ impl MockEditor {
 
     fn can_save(&self, cx: &gpui::App) -> bool {
         !self.url_input.read(cx).value().trim().is_empty() && self.status(cx).is_some()
+    }
+}
+
+/// Paints the row where the JSON breaks.
+struct BrokenLine(Rc<Cell<Option<usize>>>);
+
+impl LineDecorationProvider for BrokenLine {
+    fn line_decorations(&self, rows: Range<usize>, cx: &gpui::App) -> Vec<LineDecoration> {
+        let color = cx.palette().destructive.opacity(TINT_STRONG);
+        self.0
+            .get()
+            .and_then(|line| line.checked_sub(1))
+            .filter(|row| rows.contains(row))
+            .map(|row| LineDecoration::new(row).with_background(color))
+            .into_iter()
+            .collect()
     }
 }
 
@@ -520,7 +553,7 @@ impl DebuggerPage {
         } else {
             body.h(px(BODY_HEIGHT))
         })
-        .children(editor.body_error_line.map(|line| {
+        .children(editor.body_error_line.get().map(|line| {
             div()
                 .text_size(px(LABEL_TEXT))
                 .text_color(palette.destructive)
@@ -776,7 +809,7 @@ fn mode_button(mode: BodyMode, current: BodyMode, cx: &mut Context<DebuggerPage>
 
 fn json_tools(editor: &MockEditor, cx: &mut Context<DebuggerPage>) -> [Button; 2] {
     let body = editor.body.read(cx).value();
-    let can_format = !body.trim().is_empty() && editor.body_error_line.is_none();
+    let can_format = !body.trim().is_empty() && editor.body_error_line.get().is_none();
     [
         tool_button("mock-format", IconName::Braces, t("debugger.mocks.format"))
             .disabled(!can_format)

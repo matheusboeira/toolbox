@@ -27,6 +27,8 @@ use crate::{
 };
 
 const TEST_RESULT_HEIGHT: f32 = 15. * REM;
+/// Where the editor starts its text when it shows no line numbers, so the fixed lines line up with the code.
+const SCRIPT_TEXT_INSET: f32 = 0.5 * REM;
 
 /// What the script gave for one call the page made, shown until it is closed or run again.
 pub struct ScriptTest {
@@ -133,19 +135,6 @@ impl DebuggerPage {
         } else {
             "debugger.mocks.callApiOff"
         };
-        let script = Editor::new(&editor.script)
-            .rounded(px(CONTROL_RADIUS))
-            .border_color(palette.border)
-            .bg(palette.muted.opacity(TINT_EMPHASIS))
-            .font_family(MONO_FONT)
-            .text_size(px(LABEL_TEXT));
-        let code = |text: String| {
-            div()
-                .font_family(MONO_FONT)
-                .text_size(px(LABEL_TEXT))
-                .text_color(palette.muted_foreground)
-                .child(text)
-        };
         let error = self.mocks.script_errors.get(&editor.rule.id);
         div()
             .flex()
@@ -171,13 +160,7 @@ impl DebuggerPage {
                     .child(t("debugger.mocks.callApi")),
             )
             .child(hint(t(call_api_hint), palette))
-            .child(code(script_header()))
-            .child(if editor.is_expanded {
-                script.flex_1().min_h_0()
-            } else {
-                script.h(px(BODY_HEIGHT))
-            })
-            .child(code("}".to_owned()))
+            .child(render_script_field(editor, palette))
             .child(match error {
                 Some(message) => div()
                     .text_size(px(LABEL_TEXT))
@@ -195,6 +178,46 @@ impl DebuggerPage {
                     .map(|test| render_test_result(test, palette, cx)),
             )
     }
+}
+
+/// The function's first and last lines sit inside the field, as the web UI's, but only its body can be edited.
+fn render_script_field(editor: &MockEditor, palette: &Palette) -> Div {
+    let fixed_line = |text: String| {
+        div()
+            .flex_shrink_0()
+            .px(px(SCRIPT_TEXT_INSET))
+            .py(px(0.25 * REM))
+            .text_color(palette.muted_foreground)
+            .child(text)
+    };
+    div()
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+        .rounded(px(CONTROL_RADIUS))
+        .border_1()
+        .border_color(palette.border)
+        .bg(palette.muted.opacity(TINT_EMPHASIS))
+        .font_family(MONO_FONT)
+        .text_size(px(LABEL_TEXT))
+        .map(|field| {
+            if editor.is_expanded {
+                field.flex_1().min_h_0()
+            } else {
+                field.flex_shrink_0().h(px(BODY_HEIGHT))
+            }
+        })
+        .child(fixed_line(script_header()))
+        .child(
+            div().flex_1().min_h_0().child(
+                Editor::new(&editor.script)
+                    .appearance(false)
+                    .h_full()
+                    .font_family(MONO_FONT)
+                    .text_size(px(LABEL_TEXT)),
+            ),
+        )
+        .child(fixed_line("}".to_owned()))
 }
 
 fn script_call_of<'a>(
