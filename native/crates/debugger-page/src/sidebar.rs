@@ -87,6 +87,7 @@ impl DebuggerPage {
                 SideTab::Debug => card.children(self.render_debug_tab(&palette, cx)),
                 SideTab::Network => card.child(self.render_network(&palette, cx)),
                 SideTab::Logs => card.child(self.render_console(&palette, cx)),
+                SideTab::Mocks => card.child(self.render_mocks(&palette, cx)),
             })
     }
 

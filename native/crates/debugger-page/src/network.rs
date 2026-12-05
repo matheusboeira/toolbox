@@ -11,7 +11,7 @@ use gpui_component::{
     button::{Button, ButtonVariants as _},
     checkbox::Checkbox,
     input::{EditorState, Input, InputEvent, InputState},
-    menu::ContextMenuExt as _,
+    menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
     popover::{Popover, PopoverState},
     tooltip::Tooltip,
 };
@@ -169,10 +169,11 @@ struct RequestRow {
     timing: String,
     is_failed: bool,
     is_replayed: bool,
+    is_mocked: bool,
     can_copy_response: bool,
 }
 
-fn request_row(request: &NetworkRequest, is_replayed: bool) -> RequestRow {
+fn request_row(request: &NetworkRequest, is_replayed: bool, is_mocked: bool) -> RequestRow {
     let timing = match request.duration_milliseconds() {
         None => t("debugger.network.pending"),
         Some(milliseconds) => t_with(
@@ -203,6 +204,7 @@ fn request_row(request: &NetworkRequest, is_replayed: bool) -> RequestRow {
         timing,
         is_failed: request.is_failed(),
         is_replayed,
+        is_mocked,
         can_copy_response: can_copy_response(request),
     }
 }
@@ -388,7 +390,8 @@ impl DebuggerPage {
             .iter()
             .map(|request| {
                 let is_replayed = self.network.replayed_ids.contains(&request.request_id);
-                request_row(request, is_replayed)
+                let is_mocked = self.mocks.mocked_ids.contains(&request.request_id);
+                request_row(request, is_replayed, is_mocked)
             })
             .collect();
         let bytes: u64 = shown
@@ -655,6 +658,18 @@ impl DebuggerPage {
     }
 }
 
+fn mock_item(menu: PopupMenu, request_id: &str, page: &WeakEntity<DebuggerPage>) -> PopupMenu {
+    let (page, request_id) = (page.clone(), request_id.to_owned());
+    menu.item(
+        PopupMenuItem::new(t("debugger.network.mock"))
+            .icon(Icon::new(IconName::FlaskConical))
+            .on_click(move |_, window, cx| {
+                page.update(cx, |page, cx| page.mock_request(&request_id, window, cx))
+                    .ok();
+            }),
+    )
+}
+
 fn update_page(
     page: &WeakEntity<DebuggerPage>,
     cx: &mut gpui::App,
@@ -718,6 +733,7 @@ fn render_request_row(
                 .ok();
         })
         .context_menu(move |menu, _, _| {
+            let menu = mock_item(menu, &menu_target.0, &menu_page).separator();
             copy_menu(menu, (&menu_target.0, menu_target.1), &menu_page)
         })
         .child(
@@ -742,6 +758,14 @@ fn render_request_row(
                         .text_color(failed_color(palette.foreground))
                         .child(row.name.clone()),
                 )
+                .when(row.is_mocked, |line| {
+                    line.child(
+                        div()
+                            .flex_shrink_0()
+                            .text_color(palette.edited)
+                            .child(t("debugger.network.mocked")),
+                    )
+                })
                 .when(row.is_replayed, |line| {
                     line.child(
                         div()

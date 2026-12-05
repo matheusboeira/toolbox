@@ -1,6 +1,6 @@
 use gpui::{
-    ClickEvent, Context, Div, InteractiveElement as _, ParentElement as _, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
+    ClickEvent, Context, Div, Hsla, InteractiveElement as _, ParentElement as _, SharedString,
+    Stateful, StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
 };
 use gpui_component::{Icon, tooltip::Tooltip};
 use gpui_kit_assets::IconName;
@@ -23,16 +23,18 @@ pub enum SideTab {
     Debug,
     Network,
     Logs,
+    Mocks,
 }
 
 impl SideTab {
-    const ALL: [Self; 3] = [Self::Debug, Self::Network, Self::Logs];
+    const ALL: [Self; 4] = [Self::Debug, Self::Network, Self::Logs, Self::Mocks];
 
     pub fn key(self) -> &'static str {
         match self {
             Self::Debug => "debug",
             Self::Network => "network",
             Self::Logs => "logs",
+            Self::Mocks => "mocks",
         }
     }
 
@@ -48,6 +50,7 @@ impl SideTab {
             Self::Debug => IconName::Bug,
             Self::Network => IconName::ArrowDownUp,
             Self::Logs => IconName::SquareTerminal,
+            Self::Mocks => IconName::FlaskConical,
         }
     }
 }
@@ -84,15 +87,28 @@ impl DebuggerPage {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let label: SharedString = t(&format!("debugger.panel.{}", tab.key())).into();
-        let (count, count_key) = match tab {
-            SideTab::Debug => (0, ""),
-            SideTab::Network => (self.network.failed_count(), "debugger.network.failedCount"),
-            SideTab::Logs => (self.console.error_count(), "debugger.console.errorCount"),
+        let (count, count_key, count_color) = match tab {
+            SideTab::Debug => (0, "", palette.destructive),
+            SideTab::Network => (
+                self.network.failed_count(),
+                "debugger.network.failedCount",
+                palette.destructive,
+            ),
+            SideTab::Logs => (
+                self.console.error_count(),
+                "debugger.console.errorCount",
+                palette.destructive,
+            ),
+            SideTab::Mocks => (
+                self.mocks.on_count(),
+                "debugger.mocks.onCount",
+                palette.edited,
+            ),
         };
         panel_tab(tab.icon(), label, self.side_tab == tab, palette)
             .on_click(cx.listener(move |page, _: &ClickEvent, _, cx| page.show_side_tab(tab, cx)))
             .when(count > 0, |item| {
-                item.child(render_failure_count(count, count_key, palette))
+                item.child(render_tab_count(count, count_key, count_color, palette))
             })
     }
 }
@@ -134,17 +150,22 @@ pub(crate) fn panel_tab(
         })
 }
 
-fn render_failure_count(count: usize, title_key: &str, palette: &Palette) -> Stateful<Div> {
+fn render_tab_count(
+    count: usize,
+    title_key: &str,
+    color: Hsla,
+    palette: &Palette,
+) -> Stateful<Div> {
     let title: SharedString = t_with(title_key, &[("count", Param::Number(count as i64))]).into();
     div()
-        .id(SharedString::from(format!("failure-count-{title_key}")))
+        .id(SharedString::from(format!("tab-count-{title_key}")))
         .absolute()
         .top(px(COUNT_TOP))
         .right_0()
         .min_w(px(COUNT_MIN_WIDTH))
         .px(px(0.25 * REM))
         .rounded_full()
-        .bg(palette.destructive)
+        .bg(color)
         .text_color(palette.background)
         .text_size(px(COUNT_TEXT))
         .line_height(px(REM))

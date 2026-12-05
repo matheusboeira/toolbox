@@ -164,9 +164,17 @@ fetch, the URL or the response. A right click on a row offers the same copies. "
 type menu, makes the filter look in the posted bodies and in the responses too, read from the browser 100 at a time
 and kept for the HAR export.
 
-Known gaps: no double click to edit; a function's value starts with its source instead of empty; the column has no
-mocks tab; the network tab's slowed button is gray, not the web's blue
-tint; the logs' and
-network filter fields run on every key instead of after a pause; no column handles or side panels; search in code covers only the loaded files (no project folder yet) and its lines are not syntax colored; Ctrl+P lists only the loaded files (no project folder yet), folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
+The Simulações tab answers the page's calls with made-up responses. A rule takes every call whose URL contains a
+piece of text, on any site, with one method or all, and answers with a status, headers and a JSON body, after a delay
+if asked; the first rule that is on wins, and a rule an earlier one hides says so. "Simular resposta", on a call's
+right click, starts a rule from it (its path, method, status, type and body). The editor lists the recent calls the
+rule takes, with the piece marked, and can copy the last real response into the body. Rules can be turned off one by
+one or all at once, duplicated and removed; they are kept between runs with their answer counts, and the calls they
+answered show "simulada" in the Rede tab.
+
+Known gaps: no double click to edit; a function's value starts with its source instead of empty; mocks have no
+JavaScript bodies (the web runs them in its own JavaScript, native has no script engine), no import or export, no
+drag to reorder, and the body's broken line is named below it but not marked in it; the network tab's slowed button
+is gray, not the web's blue tint; the logs' and network filter fields run on every key instead of after a pause; no column handles or side panels; search in code covers only the loaded files (no project folder yet) and its lines are not syntax colored; Ctrl+P lists only the loaded files (no project folder yet), folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not
 connect, in the Tauri app too; Chrome works. Shift+click, Ctrl+W and Alt+arrows were not driven in the window.

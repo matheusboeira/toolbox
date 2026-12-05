@@ -78,6 +78,10 @@ pub enum Reply {
     HarBody {
         request_id: String,
     },
+    MockFrom {
+        request_id: String,
+    },
+    MockRealBody,
 }
 
 impl DebuggerPage {
@@ -108,6 +112,7 @@ impl DebuggerPage {
         self.pending.clear();
         self.tabs.clear();
         self.tab_id = None;
+        self.mocks.mocked_ids.clear();
         self.status = Status::Disconnected;
         self.reset_page();
         cx.notify();
@@ -241,6 +246,10 @@ impl DebuggerPage {
             Reply::HarBody { request_id } => {
                 self.har_body_replied(request_id, Some(&result), window, cx)
             }
+            Reply::MockFrom { request_id } => {
+                self.mock_body_replied(request_id, Some(&result), window, cx)
+            }
+            Reply::MockRealBody => self.real_response_replied(Ok(&result), window, cx),
         }
     }
 
@@ -284,6 +293,14 @@ impl DebuggerPage {
                 self.search_body_replied(request_id, None, cx);
                 return;
             }
+            Reply::MockFrom { request_id } => {
+                self.mock_body_replied(request_id, None, window, cx);
+                return;
+            }
+            Reply::MockRealBody => {
+                self.real_response_replied(Err(message), window, cx);
+                return;
+            }
             _ => {}
         }
         let note = Notification::new()
@@ -319,6 +336,7 @@ impl DebuggerPage {
         self.session_id = result["sessionId"].as_str().map(str::to_owned);
         self.call_in_tab(Reply::Ignored, "Network.enable", json!({}));
         self.apply_speed();
+        self.apply_mock_patterns();
         self.call_in_tab(Reply::Ignored, "Runtime.enable", json!({}));
         self.call_in_tab(Reply::Ignored, "Log.enable", json!({}));
         self.call_in_tab(Reply::Ignored, "Debugger.enable", json!({}));
@@ -338,7 +356,10 @@ impl DebuggerPage {
     }
 
     fn event(&mut self, method: &str, params: &Value, window: &mut Window, cx: &mut Context<Self>) {
-        if self.receive_network(method, params, cx) || self.receive_console(method, params, cx) {
+        if self.receive_network(method, params, cx)
+            || self.receive_console(method, params, cx)
+            || self.receive_mocks(method, params, cx)
+        {
             return;
         }
         match method {
