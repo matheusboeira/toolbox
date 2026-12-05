@@ -14,7 +14,7 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use search_page::{
     expand_tabs,
-    syntax::{color_lines, syntax_for},
+    syntax::{SyntaxKind, color_lines, syntax_for},
 };
 use toolbox_i18n::{Param, t, t_with};
 use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TINT_EMPHASIS, TINT_STRONG};
@@ -493,16 +493,7 @@ impl DebuggerPage {
             .get(url)
             .and_then(|colors| colors.get(index))
             .map_or(&[][..], Vec::as_slice);
-        let ranges: Vec<Range<usize>> = colors.iter().map(|(range, _)| range.clone()).collect();
-        let (text, ranges) = expand_tabs(text, &ranges);
-        let highlights = ranges.into_iter().zip(colors).map(|(range, (_, kind))| {
-            let style = HighlightStyle {
-                color: Some(kind.color(&palette.syntax)),
-                ..Default::default()
-            };
-            (range, style)
-        });
-        StyledText::new(text).with_highlights(highlights.collect::<Vec<_>>())
+        syntax_text(text, colors, palette)
     }
 
     pub(crate) fn paused_line(&self, url: &str) -> Option<u32> {
@@ -546,4 +537,22 @@ fn gutter_dot(dot: Dot, has_rule: bool, group: SharedString, palette: &Palette) 
             .invisible()
             .group_hover(group, |dot| dot.visible()),
     }
+}
+
+/// A line with its syntax colors, tabs expanded.
+pub(crate) fn syntax_text(
+    text: &str,
+    colors: &[(Range<usize>, SyntaxKind)],
+    palette: &Palette,
+) -> StyledText {
+    let ranges: Vec<Range<usize>> = colors.iter().map(|(range, _)| range.clone()).collect();
+    let (text, ranges) = expand_tabs(text, &ranges);
+    let highlights = ranges.into_iter().zip(colors).map(|(range, (_, kind))| {
+        let style = HighlightStyle {
+            color: Some(kind.color(&palette.syntax)),
+            ..Default::default()
+        };
+        (range, style)
+    });
+    StyledText::new(text).with_highlights(highlights.collect::<Vec<_>>())
 }

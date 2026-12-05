@@ -6,7 +6,7 @@ const HEX_RADIX: u32 = 16;
 
 /// shortcut: a hand-rolled reader of the http(s) URLs a dev server serves, not a full URL parser; bring in the `url`
 /// crate if scripts come from other schemes.
-fn split_origin(url: &str) -> Option<(&str, &str)> {
+pub fn split_origin(url: &str) -> Option<(&str, &str)> {
     let scheme_end = url.find(SCHEME_END)? + SCHEME_END.len();
     let path_start = url[scheme_end..]
         .find(['/', '?', '#'])

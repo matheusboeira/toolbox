@@ -81,6 +81,7 @@ impl DebuggerPage {
             .child(self.render_side_tabs(&palette, cx))
             .map(|card| match self.side_tab {
                 SideTab::Debug => card.children(self.render_debug_tab(&palette, cx)),
+                SideTab::Network => card.child(self.render_network(&palette, cx)),
                 SideTab::Logs => card.child(self.render_console(&palette, cx)),
             })
     }

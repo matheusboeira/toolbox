@@ -9,6 +9,7 @@ gpui_kit_assets::icon_assets!(
     [
         AppWindow,
         ArrowDownToDot,
+        ArrowDownUp,
         ArrowLeft,
         ArrowLeftRight,
         ArrowRight,
@@ -20,6 +21,7 @@ gpui_kit_assets::icon_assets!(
         ChevronDown,
         ChevronLeft,
         ChevronRight,
+        ChevronUp,
         ChevronsDownUp,
         ChevronsUpDown,
         CircleOff,

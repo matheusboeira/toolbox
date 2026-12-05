@@ -148,7 +148,14 @@ the code search: every loaded file but the dependencies, with case, whole word a
 exclude globs of the Search page, searched 425 ms after the last key. Results come grouped by file, up to 150 lines,
 each file collapsible; a click opens the line, Enter the first result. The query, toggles and globs are kept.
 
+The Rede tab lists the page's calls, up to 1000, newest at the bottom: Fetch/XHR by default or every type, the
+Toolbox's own source-map fetches hidden unless asked, filtered by URL and by status (Todas, Falhas, 4xx, 5xx), with
+the failures counted on the tab. A reload clears the list unless "Manter ao recarregar" is on (kept between runs). A
+call opens its detail: method and URL, status, time, size and type, the posted and response bodies (JSON pretty-printed
+and colored, copyable) and both header lists; the arrows, or up and down, move to the next call.
+
 Known gaps: no double click to edit; a function's value starts with its source instead of empty; the column has no
-network or mocks tabs; the logs' filter field runs on every key instead of after a pause; no column handles or side panels; search in code covers only the loaded files (no project folder yet) and its lines are not syntax colored; Ctrl+P lists only the loaded files (no project folder yet), folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
+mocks tab; the network tab has no HAR export, speed menu, replay or copy menus, or search in bodies; the logs' and
+network filter fields run on every key instead of after a pause; no column handles or side panels; search in code covers only the loaded files (no project folder yet) and its lines are not syntax colored; Ctrl+P lists only the loaded files (no project folder yet), folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not
 connect, in the Tauri app too; Chrome works. Shift+click, Ctrl+W and Alt+arrows were not driven in the window.

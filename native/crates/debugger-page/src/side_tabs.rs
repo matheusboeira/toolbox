@@ -21,15 +21,17 @@ const COUNT_TEXT: f32 = 0.65 * REM;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SideTab {
     Debug,
+    Network,
     Logs,
 }
 
 impl SideTab {
-    const ALL: [Self; 2] = [Self::Debug, Self::Logs];
+    const ALL: [Self; 3] = [Self::Debug, Self::Network, Self::Logs];
 
     pub fn key(self) -> &'static str {
         match self {
             Self::Debug => "debug",
+            Self::Network => "network",
             Self::Logs => "logs",
         }
     }
@@ -44,6 +46,7 @@ impl SideTab {
     fn icon(self) -> IconName {
         match self {
             Self::Debug => IconName::Bug,
+            Self::Network => IconName::ArrowDownUp,
             Self::Logs => IconName::SquareTerminal,
         }
     }
@@ -81,14 +84,15 @@ impl DebuggerPage {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let label: SharedString = t(&format!("debugger.panel.{}", tab.key())).into();
-        let count = match tab {
-            SideTab::Debug => 0,
-            SideTab::Logs => self.console.error_count(),
+        let (count, count_key) = match tab {
+            SideTab::Debug => (0, ""),
+            SideTab::Network => (self.network.failed_count(), "debugger.network.failedCount"),
+            SideTab::Logs => (self.console.error_count(), "debugger.console.errorCount"),
         };
         panel_tab(tab.icon(), label, self.side_tab == tab, palette)
             .on_click(cx.listener(move |page, _: &ClickEvent, _, cx| page.show_side_tab(tab, cx)))
             .when(count > 0, |item| {
-                item.child(render_error_count(count, palette))
+                item.child(render_failure_count(count, count_key, palette))
             })
     }
 }
@@ -130,14 +134,10 @@ pub(crate) fn panel_tab(
         })
 }
 
-fn render_error_count(count: usize, palette: &Palette) -> Stateful<Div> {
-    let title: SharedString = t_with(
-        "debugger.console.errorCount",
-        &[("count", Param::Number(count as i64))],
-    )
-    .into();
+fn render_failure_count(count: usize, title_key: &str, palette: &Palette) -> Stateful<Div> {
+    let title: SharedString = t_with(title_key, &[("count", Param::Number(count as i64))]).into();
     div()
-        .id("log-error-count")
+        .id(SharedString::from(format!("failure-count-{title_key}")))
         .absolute()
         .top(px(COUNT_TOP))
         .right_0()

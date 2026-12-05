@@ -12,6 +12,8 @@ use crate::{
     breakpoints::{self, BREAKPOINTS_ACTIVE_KEY, BREAKPOINTS_KEY, Breakpoint, RuleEditing},
     edit_value::{EditRequest, ValueEditing},
     inspect::{Inspection, scopes_of},
+    network::BodyPart,
+    network_requests::TOOLBOX_FRAGMENT,
     open_files::Place,
     page::{DebuggerPage, Frame, Status, TargetTab},
     scripts::{LoadedScript, Source, source_lines},
@@ -58,6 +60,10 @@ pub enum Reply {
     Edited {
         editing: ValueEditing,
     },
+    NetworkBody {
+        request_id: String,
+        part: BodyPart,
+    },
 }
 
 impl DebuggerPage {
@@ -103,6 +109,7 @@ impl DebuggerPage {
         self.frames = None;
         self.inspection = Inspection::default();
         self.console.clear();
+        self.network.clear();
     }
 
     fn call(&mut self, reply: Reply, method: &str, params: Value) {
@@ -206,6 +213,9 @@ impl DebuggerPage {
             Reply::Edited { editing } => self.edited(&editing, &result, window, cx),
             Reply::Command => self.command_answered(&result, cx),
             Reply::Hover(request) => self.hover_evaluated(request, &result, cx),
+            Reply::NetworkBody { request_id, part } => {
+                self.body_replied((&request_id, part), Some(&result), cx)
+            }
         }
     }
 
@@ -227,6 +237,10 @@ impl DebuggerPage {
             }
             Reply::Command => {
                 self.command_refused(message, cx);
+                return;
+            }
+            Reply::NetworkBody { request_id, part } => {
+                self.body_replied((&request_id, part), None, cx);
                 return;
             }
             _ => {}
@@ -262,6 +276,7 @@ impl DebuggerPage {
 
     fn attached(&mut self, result: &Value, window: &mut Window, cx: &mut Context<Self>) {
         self.session_id = result["sessionId"].as_str().map(str::to_owned);
+        self.call_in_tab(Reply::Ignored, "Network.enable", json!({}));
         self.call_in_tab(Reply::Ignored, "Runtime.enable", json!({}));
         self.call_in_tab(Reply::Ignored, "Log.enable", json!({}));
         self.call_in_tab(Reply::Ignored, "Debugger.enable", json!({}));
@@ -281,7 +296,7 @@ impl DebuggerPage {
     }
 
     fn event(&mut self, method: &str, params: &Value, window: &mut Window, cx: &mut Context<Self>) {
-        if self.receive_console(method, params, cx) {
+        if self.receive_network(method, params, cx) || self.receive_console(method, params, cx) {
             return;
         }
         match method {
@@ -314,9 +329,10 @@ impl DebuggerPage {
             self.read_map(&script_id, &text, window, cx);
             return;
         }
+        let marked = format!("{}#{TOOLBOX_FRAGMENT}", resolve_source(map_url, None, url));
         let expression = format!(
             "fetch({}).then((response) => (response.ok ? response.text() : ''))",
-            json!(resolve_source(map_url, None, url))
+            json!(marked)
         );
         self.call_in_tab(
             Reply::SourceMap { script_id },

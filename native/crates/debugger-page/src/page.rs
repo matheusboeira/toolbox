@@ -19,6 +19,7 @@ use crate::{
     file_rows::COLLAPSED_FOLDERS_KEY,
     files::{FILES_PANEL_KEY, FilesPanel},
     inspect::{CLOSED_SECTIONS_KEY, Inspection, ScopeRef},
+    network::Network,
     open_files::{OpenFiles, Place},
     protocol::{LAST_ORIGIN_KEY, Reply},
     scripts::{LoadedScript, Source},
@@ -80,6 +81,7 @@ pub struct DebuggerPage {
     pub(crate) is_confirming_remove_all: bool,
     pub(crate) inspection: Inspection,
     pub(crate) console: Console,
+    pub(crate) network: Network,
     pub(crate) hover_task: Option<Task<()>>,
     pub(crate) is_hover_kept: bool,
     pub(crate) hover_generation: usize,
@@ -134,6 +136,7 @@ impl DebuggerPage {
         });
         let value_entries = cx.subscribe_in(&value_input, window, Self::value_input_changed);
         let console = Console::new(window, cx);
+        let network = Network::new(window, cx);
         let code_search = CodeSearch::new(window, cx);
         let side_tab: Option<String> = cx.store().get(SIDE_TAB_KEY);
         let files_panel: Option<String> = cx.store().get(FILES_PANEL_KEY);
@@ -168,6 +171,7 @@ impl DebuggerPage {
             is_confirming_remove_all: false,
             inspection: Inspection::default(),
             console,
+            network,
             hover_task: None,
             is_hover_kept: false,
             hover_generation: 0,
