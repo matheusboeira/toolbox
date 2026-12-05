@@ -6,12 +6,11 @@ use gpui::{
 use gpui_component::{Icon, ThemeMode, tooltip::Tooltip};
 use gpui_kit_assets::IconName;
 use toolbox_i18n::{Param, t, t_with};
-use toolbox_theme::{ActivePalette as _, Palette, REM, TINT_EMPHASIS, TINT_LIGHT};
+use toolbox_theme::{ActivePalette as _, CONTROL_RADIUS, Palette, REM, TINT_EMPHASIS, TINT_LIGHT};
 
 const BAR_WIDTH: f32 = 3. * REM;
 const ITEM_SIZE: f32 = 2.5 * REM;
 const ITEM_ICON_SIZE: f32 = 1.25 * REM;
-const ITEM_RADIUS: f32 = 0.625 * REM;
 const SWAP_BADGE_SIZE: f32 = 0.75 * REM;
 const SWAP_ICON_SIZE: f32 = 0.625 * REM;
 const SWAP_BADGE_INSET: f32 = 0.125 * REM;
@@ -166,6 +165,6 @@ fn activity_item(id: &'static str, label: String) -> Stateful<Div> {
         .items_center()
         .justify_center()
         .size(px(ITEM_SIZE))
-        .rounded(px(ITEM_RADIUS))
+        .rounded(px(CONTROL_RADIUS))
         .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
 }

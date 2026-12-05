@@ -14,7 +14,7 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use search_page::match_style;
 use toolbox_i18n::{Param, t, t_with};
-use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TINT_EMPHASIS};
+use toolbox_theme::{ActivePalette as _, CONTROL_RADIUS, MONO_FONT, Palette, REM, TINT_EMPHASIS};
 
 use crate::{
     mock_rules::{
@@ -32,7 +32,6 @@ const MATCH_METHOD_WIDTH: f32 = 2.75 * REM;
 const LABEL_TEXT: f32 = 0.7 * REM;
 const BODY_HEIGHT: f32 = 14. * REM;
 const BOX_RADIUS: f32 = 0.5 * REM;
-const EDITOR_RADIUS: f32 = 0.375 * REM;
 const ICON_SIZE: f32 = 0.875 * REM;
 
 /// A header being written: its name and value fields.
@@ -462,7 +461,7 @@ impl DebuggerPage {
         cx: &mut Context<Self>,
     ) -> Div {
         let body = Editor::new(&editor.body)
-            .rounded(px(EDITOR_RADIUS))
+            .rounded(px(CONTROL_RADIUS))
             .border_color(palette.border)
             .bg(palette.muted.opacity(TINT_EMPHASIS))
             .font_family(MONO_FONT)

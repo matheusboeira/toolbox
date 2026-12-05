@@ -12,6 +12,9 @@ pub const MONO_FONT: &str = "Consolas";
 /// Tailwind's `rem`: every size below is written as the web UI's class gives it.
 pub const REM: f32 = 16.;
 
+/// The corner of everything the user types in or clicks: fields, editors and buttons.
+pub const CONTROL_RADIUS: f32 = 0.5 * REM;
+
 /// The three tints the web UI allows: `/10`, `/20` and `/40`.
 pub const TINT_LIGHT: f32 = 0.1;
 pub const TINT_STRONG: f32 = 0.2;
@@ -217,7 +220,7 @@ fn paint(theme: &mut Theme, palette: &Palette) {
     theme.font_family = SANS_FONT.into();
     theme.mono_font_family = MONO_FONT.into();
     theme.mono_font_size = px(0.75 * REM);
-    theme.radius = px(0.625 * REM);
+    theme.radius = px(CONTROL_RADIUS);
     theme.shadow = false;
     theme.notification.placement = Anchor::BottomRight;
     theme.scrollbar_mode = ScrollbarMode::Always;

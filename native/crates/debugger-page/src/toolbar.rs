@@ -10,7 +10,7 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use toolbox_core::debugger::Browser;
 use toolbox_i18n::{Param, t, t_with};
-use toolbox_theme::{ActivePalette as _, Palette, REM, TINT_EMPHASIS, TINT_STRONG};
+use toolbox_theme::{ActivePalette as _, CONTROL_RADIUS, Palette, REM, TINT_EMPHASIS, TINT_STRONG};
 
 use crate::{
     page::{DebuggerPage, Status, browser_key},
@@ -21,7 +21,6 @@ use crate::{
 
 const BAR_GAP: f32 = 0.5 * REM;
 const CONTROL_HEIGHT: f32 = 2. * REM;
-const CONTROL_RADIUS: f32 = 0.5 * REM;
 const DOT_SIZE: f32 = 0.5 * REM;
 const ICON_SIZE: f32 = REM;
 const TEXT_SM: f32 = 0.875 * REM;

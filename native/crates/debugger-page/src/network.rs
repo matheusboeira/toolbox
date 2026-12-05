@@ -19,7 +19,7 @@ use gpui_kit_assets::IconName;
 use serde_json::{Value, json};
 use toolbox_i18n::{Param, format_bytes, t, t_with};
 use toolbox_storage::AppStore as _;
-use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
+use toolbox_theme::{ActivePalette as _, CONTROL_RADIUS, MONO_FONT, Palette, REM};
 
 use crate::{
     files::TEXT_XS,
@@ -39,7 +39,6 @@ const IS_KEPT_ON_LOAD_KEY: &str = "toolbox.debugger.network.isKeptOnLoad";
 const LIST_OVERDRAW: f32 = 10. * REM;
 const METHOD_WIDTH: f32 = 2.75 * REM;
 const ROW_RADIUS: f32 = 0.375 * REM;
-const CONTROL_RADIUS: f32 = 0.375 * REM;
 const STATUS_HEIGHT: f32 = 1.5 * REM;
 const TYPE_MENU_WIDTH: f32 = 12. * REM;
 const TEXT_SM: f32 = 0.875 * REM;

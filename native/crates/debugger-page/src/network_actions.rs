@@ -12,7 +12,7 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use serde_json::{Value, json};
 use toolbox_i18n::t;
-use toolbox_theme::{MONO_FONT, Palette, REM, TINT_EMPHASIS};
+use toolbox_theme::{CONTROL_RADIUS, MONO_FONT, Palette, REM, TINT_EMPHASIS};
 
 use crate::{
     copy_formats::{CopyFormat, copy_text, replay_expression},
@@ -24,7 +24,6 @@ use crate::{
 };
 
 const EDITOR_HEIGHT: f32 = 16. * REM;
-const EDITOR_RADIUS: f32 = 0.375 * REM;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CopyChoice {
@@ -384,7 +383,7 @@ impl DebuggerPage {
             .child(
                 Editor::new(editor)
                     .h(px(EDITOR_HEIGHT))
-                    .rounded(px(EDITOR_RADIUS))
+                    .rounded(px(CONTROL_RADIUS))
                     .border_color(palette.border)
                     .bg(palette.muted.opacity(TINT_EMPHASIS))
                     .font_family(MONO_FONT)

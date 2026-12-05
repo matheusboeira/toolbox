@@ -39,7 +39,6 @@ const RUNNING_INSPECTION_SHARE: f32 = 0.5;
 const PAUSED_BREAKPOINTS_SHARE: f32 = 0.3;
 const BREAKPOINTS_MIN_HEIGHT: f32 = 5. * REM;
 const ACTION_ICON_SIZE: f32 = 0.875 * REM;
-const WATCH_INPUT_RADIUS: f32 = 0.25 * REM;
 
 /// A foldable section's title row; its open or closed state is kept by `id`.
 pub(crate) struct Heading<'id> {
@@ -369,11 +368,7 @@ impl DebuggerPage {
                                 page.hide_watch_input(window, cx);
                             }
                         }))
-                        .child(
-                            Input::new(&self.watch_input)
-                                .small()
-                                .rounded(px(WATCH_INPUT_RADIUS)),
-                        ),
+                        .child(Input::new(&self.watch_input).small()),
                 )
             })
     }

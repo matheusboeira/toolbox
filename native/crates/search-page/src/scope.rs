@@ -11,7 +11,9 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use serde::{Deserialize, Serialize};
 use toolbox_i18n::{t, t_with};
-use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TINT_LIGHT, TINT_STRONG};
+use toolbox_theme::{
+    ActivePalette as _, CONTROL_RADIUS, MONO_FONT, Palette, REM, TINT_LIGHT, TINT_STRONG,
+};
 
 use crate::page::SearchPage;
 
@@ -19,7 +21,6 @@ pub const SCOPE_KEY: &str = "toolbox.search.scope";
 
 const TEXT_XS: f32 = 0.75 * REM;
 const CLEAR_ICON_SIZE: f32 = 0.75 * REM;
-const CHIP_RADIUS: f32 = 0.375 * REM;
 
 /// Comma-separated globs, as VS Code takes them: `*.css, src/components`. An empty include takes every file.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,7 +147,7 @@ pub fn scope_chip(
             .items_center()
             .gap(px(0.25 * REM))
             .pr(px(0.25 * REM))
-            .rounded(px(CHIP_RADIUS))
+            .rounded(px(CONTROL_RADIUS))
             .bg(palette.primary.opacity(TINT_LIGHT))
             .text_color(palette.primary_ink)
             .text_size(px(TEXT_XS))
@@ -157,7 +158,7 @@ pub fn scope_chip(
                     .truncate()
                     .px(px(0.5 * REM))
                     .py(px(0.25 * REM))
-                    .rounded(px(CHIP_RADIUS))
+                    .rounded(px(CONTROL_RADIUS))
                     .font_family(MONO_FONT)
                     .hover(|chip| chip.bg(palette.primary.opacity(TINT_STRONG)))
                     .tooltip(move |window, cx| {
@@ -171,7 +172,7 @@ pub fn scope_chip(
                     .id("scope-clear")
                     .flex_shrink_0()
                     .p(px(0.125 * REM))
-                    .rounded(px(CHIP_RADIUS))
+                    .rounded(px(CONTROL_RADIUS))
                     .hover(|clear| clear.bg(palette.primary.opacity(TINT_STRONG)))
                     .tooltip(move |window, cx| Tooltip::new(clear_label.clone()).build(window, cx))
                     .on_click(on_clear)
