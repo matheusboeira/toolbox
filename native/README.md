@@ -138,7 +138,12 @@ the chain up to the word (`user.profile?.name`, not a member of a call), evaluat
 effects. Its objects open like the variables', the card stays while the pointer is on it and opens closed the next
 time.
 
+Ctrl+P opens a file by name: the files visited last come first, then the project's own by path, and typed letters
+match in order, a run of them or the starts of words first, a match in the name before one in the folders, a
+dependency's file after the project's. Arrows move, Enter or a click opens, Escape closes. A click anywhere on the page
+gives it the keys, so its shortcuts work without a field focused.
+
 Known gaps: no double click to edit; a function's value starts with its source instead of empty; the column has no
-network or mocks tabs; the logs' filter field runs on every key instead of after a pause; no column handles, Ctrl+P, search in code or side panels; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
+network or mocks tabs; the logs' filter field runs on every key instead of after a pause; no column handles, search in code or side panels; Ctrl+P lists only the loaded files (no project folder yet), folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not
 connect, in the Tauri app too; Chrome works. Shift+click, Ctrl+W and Alt+arrows were not driven in the window.

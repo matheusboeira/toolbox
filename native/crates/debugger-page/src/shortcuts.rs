@@ -7,7 +7,7 @@ use toolbox_theme::{ActivePalette as _, REM};
 /// The keys as they read on the keyboard, and the `debugger.shortcuts.actions` key of what they do.
 type Shortcut = (&'static [&'static str], &'static str);
 
-/// shortcut: only the keys the GPUI prototype handles so far; add each with its feature (Ctrl+P, edits…).
+/// shortcut: only the keys the GPUI prototype handles so far; add each with its feature (search in code, edits…).
 const SHORTCUT_GROUPS: &[(&str, &[Shortcut])] = &[
     (
         "run",
@@ -23,6 +23,7 @@ const SHORTCUT_GROUPS: &[(&str, &[Shortcut])] = &[
     (
         "navigate",
         &[
+            (&["Ctrl", "P"], "quickOpen"),
             (&["Alt", "←"], "back"),
             (&["Alt", "→"], "forward"),
             (&["doubleClick"], "pinTab"),

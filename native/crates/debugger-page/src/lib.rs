@@ -13,6 +13,8 @@ mod inspect;
 mod open_files;
 mod page;
 mod protocol;
+mod quick_open;
+mod quick_open_dialog;
 mod scripts;
 mod session;
 mod shortcuts;

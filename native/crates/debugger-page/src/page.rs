@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use gpui::{
     AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
-    KeyDownEvent, Keystroke, ParentElement as _, Render, Styled as _, Subscription, Task,
-    UniformListScrollHandle, Window, div, px,
+    KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement as _, Render, Styled as _,
+    Subscription, Task, UniformListScrollHandle, Window, div, px,
 };
 use gpui_component::input::{InputEvent, InputState};
 use search_page::syntax::LineColors;
@@ -247,8 +247,13 @@ impl DebuggerPage {
     }
 
     /// F5 and F11 are the debugger's here, as in the browser's own tools.
-    fn handle_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn handle_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
+        if keystroke.key == "p" && keystroke.modifiers.control && self.status == Status::Connected {
+            self.open_quick_open(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if keystroke.key == "f8" && keystroke.modifiers.control {
             self.activate_breakpoints(!self.are_breakpoints_active, cx);
             cx.stop_propagation();
@@ -310,6 +315,14 @@ impl Render for DebuggerPage {
             .size_full()
             .gap(px(PAGE_GAP))
             .track_focus(&self.page_focus)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|page, _: &MouseDownEvent, window, cx| {
+                    if !page.page_focus.contains_focused(window, cx) {
+                        window.focus(&page.page_focus, cx);
+                    }
+                }),
+            )
             .capture_key_down(cx.listener(Self::handle_key))
             .child(self.render_toolbar(cx))
             .child(body)

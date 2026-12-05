@@ -1,4 +1,7 @@
+use std::collections::HashSet;
+
 const MAX_HISTORY: usize = 50;
+const MAX_RECENT_FILES: usize = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
@@ -145,6 +148,19 @@ impl OpenFiles {
             ..self.clone()
         }
     }
+
+    /// The files visited last, newest first, among those the page still loads.
+    pub fn recent_urls(&self, is_loaded: impl Fn(&str) -> bool) -> Vec<String> {
+        let mut seen = HashSet::new();
+        self.forward
+            .iter()
+            .chain(self.back.iter().rev())
+            .map(|place| place.url.as_str())
+            .filter(|url| seen.insert(*url) && is_loaded(url))
+            .take(MAX_RECENT_FILES)
+            .map(str::to_owned)
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -169,6 +185,14 @@ mod tests {
 
         let files = files.pin("b").visit(place("c"));
         assert_eq!(urls(&files), vec!["b", "c"]);
+    }
+
+    #[test]
+    fn recent_files_are_the_visited_ones_still_loaded_newest_first() {
+        let files = ["a", "b", "a", "c", "d"]
+            .into_iter()
+            .fold(OpenFiles::default(), |files, url| files.visit(place(url)));
+        assert_eq!(files.recent_urls(|url| url != "b"), ["c", "a"]);
     }
 
     #[test]
