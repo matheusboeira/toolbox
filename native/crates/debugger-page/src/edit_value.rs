@@ -50,7 +50,7 @@ fn call_argument(remote: &Value) -> Value {
     }
 }
 
-fn exception_message(result: &Value) -> Option<String> {
+pub fn exception_message(result: &Value) -> Option<String> {
     let details = result.get("exceptionDetails")?;
     let message = details["exception"]["description"]
         .as_str()

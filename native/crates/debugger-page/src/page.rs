@@ -14,12 +14,14 @@ use toolbox_theme::REM;
 
 use crate::{
     breakpoints::{BREAKPOINTS_ACTIVE_KEY, BREAKPOINTS_KEY, Breakpoint, RuleEditing},
+    console::Console,
     file_rows::COLLAPSED_FOLDERS_KEY,
     inspect::{CLOSED_SECTIONS_KEY, Inspection, ScopeRef},
     open_files::{OpenFiles, Place},
     protocol::{LAST_ORIGIN_KEY, Reply},
     scripts::{LoadedScript, Source},
     session::{self, Link},
+    side_tabs::{SIDE_TAB_KEY, SideTab},
     stepping::{PauseReason, Step, StepStart},
     variables::WATCHES_KEY,
 };
@@ -75,6 +77,8 @@ pub struct DebuggerPage {
     pub(crate) rule_input: Entity<InputState>,
     pub(crate) is_confirming_remove_all: bool,
     pub(crate) inspection: Inspection,
+    pub(crate) console: Console,
+    pub(crate) side_tab: SideTab,
     pub(crate) value_input: Entity<InputState>,
     pub(crate) watches: Vec<String>,
     pub(crate) watch_input: Entity<InputState>,
@@ -122,6 +126,8 @@ impl DebuggerPage {
             InputState::new(window, cx).placeholder(t("debugger.variables.editPlaceholder"))
         });
         let value_entries = cx.subscribe_in(&value_input, window, Self::value_input_changed);
+        let console = Console::new(window, cx);
+        let side_tab: Option<String> = cx.store().get(SIDE_TAB_KEY);
         let are_active: Option<String> = cx.store().get(BREAKPOINTS_ACTIVE_KEY);
         let stored_browser: Option<String> = cx.store().get(BROWSER_KEY);
         let collapsed: Vec<String> = cx.store().get(COLLAPSED_FOLDERS_KEY).unwrap_or_default();
@@ -152,6 +158,8 @@ impl DebuggerPage {
             rule_input,
             is_confirming_remove_all: false,
             inspection: Inspection::default(),
+            console,
+            side_tab: SideTab::from_key(side_tab.as_deref().unwrap_or_default()),
             value_input,
             watches: cx.store().get(WATCHES_KEY).unwrap_or_default(),
             watch_input,

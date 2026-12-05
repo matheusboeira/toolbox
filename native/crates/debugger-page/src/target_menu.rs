@@ -17,7 +17,7 @@ use crate::{
     urls::{origin_of, path_of},
 };
 
-const MENU_GAP: f32 = 8.;
+pub(crate) const MENU_GAP: f32 = 8.;
 const MENU_WIDTH: f32 = 24. * REM;
 const TARGET_MAX_WIDTH: f32 = 28. * REM;
 const ROW_HEIGHT: f32 = 2. * REM;
@@ -46,7 +46,7 @@ fn short_origin(url: &str) -> Option<String> {
     Some(short.to_owned())
 }
 
-fn menu_row(
+pub(crate) fn menu_row(
     id: impl Into<ElementId>,
     icon: Option<IconName>,
     label: String,

@@ -1,0 +1,145 @@
+use gpui::{
+    ClickEvent, Context, Div, InteractiveElement as _, ParentElement as _, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px,
+};
+use gpui_component::{Icon, tooltip::Tooltip};
+use gpui_kit_assets::IconName;
+use toolbox_i18n::{Param, t, t_with};
+use toolbox_storage::AppStore as _;
+use toolbox_theme::{Palette, REM};
+
+use crate::{files::PANEL_HEADER_HEIGHT, page::DebuggerPage};
+
+pub const SIDE_TAB_KEY: &str = "toolbox.debugger.sideTab";
+const TAB_ICON_SIZE: f32 = 18.;
+const TAB_UNDERLINE: f32 = 2.;
+const COUNT_TOP: f32 = 0.375 * REM;
+const COUNT_MIN_WIDTH: f32 = REM;
+const COUNT_TEXT: f32 = 0.65 * REM;
+
+/// The side column's tabs, stored by the same keys as the web UI's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SideTab {
+    Debug,
+    Logs,
+}
+
+impl SideTab {
+    const ALL: [Self; 2] = [Self::Debug, Self::Logs];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Debug => "debug",
+            Self::Logs => "logs",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|tab| tab.key() == key)
+            .unwrap_or(Self::Debug)
+    }
+
+    fn icon(self) -> IconName {
+        match self {
+            Self::Debug => IconName::Bug,
+            Self::Logs => IconName::SquareTerminal,
+        }
+    }
+}
+
+impl DebuggerPage {
+    /// Pausing brings the stack and variables forward, wherever the user was.
+    pub(crate) fn show_side_tab(&mut self, tab: SideTab, cx: &mut Context<Self>) {
+        self.side_tab = tab;
+        let _ = cx.store_mut().set(SIDE_TAB_KEY, &tab.key());
+        cx.notify();
+    }
+
+    pub(crate) fn render_side_tabs(&self, palette: &Palette, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .flex_shrink_0()
+            .items_end()
+            .gap(px(0.125 * REM))
+            .h(px(PANEL_HEADER_HEIGHT))
+            .px(px(0.375 * REM))
+            .border_b_1()
+            .border_color(palette.border)
+            .children(
+                SideTab::ALL
+                    .into_iter()
+                    .map(|tab| self.render_side_tab(tab, palette, cx)),
+            )
+    }
+
+    fn render_side_tab(
+        &self,
+        tab: SideTab,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let label: SharedString = t(&format!("debugger.panel.{}", tab.key())).into();
+        let is_current = self.side_tab == tab;
+        let count = match tab {
+            SideTab::Debug => 0,
+            SideTab::Logs => self.console.error_count(),
+        };
+        let hover = palette.foreground;
+        div()
+            .id(SharedString::from(format!("side-tab-{}", tab.key())))
+            .relative()
+            .flex()
+            .items_center()
+            .h_full()
+            .px(px(0.625 * REM))
+            .cursor_pointer()
+            .text_color(if is_current {
+                palette.foreground
+            } else {
+                palette.muted_foreground
+            })
+            .hover(move |item| item.text_color(hover))
+            .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+            .on_click(cx.listener(move |page, _: &ClickEvent, _, cx| page.show_side_tab(tab, cx)))
+            .child(Icon::new(tab.icon()).size(px(TAB_ICON_SIZE)))
+            .when(is_current, |item| {
+                item.child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .right_0()
+                        .bottom_0()
+                        .h(px(TAB_UNDERLINE))
+                        .bg(palette.primary),
+                )
+            })
+            .when(count > 0, |item| {
+                item.child(render_error_count(count, palette))
+            })
+    }
+}
+
+fn render_error_count(count: usize, palette: &Palette) -> Stateful<Div> {
+    let title: SharedString = t_with(
+        "debugger.console.errorCount",
+        &[("count", Param::Number(count as i64))],
+    )
+    .into();
+    div()
+        .id("log-error-count")
+        .absolute()
+        .top(px(COUNT_TOP))
+        .right_0()
+        .min_w(px(COUNT_MIN_WIDTH))
+        .px(px(0.25 * REM))
+        .rounded_full()
+        .bg(palette.destructive)
+        .text_color(palette.background)
+        .text_size(px(COUNT_TEXT))
+        .line_height(px(REM))
+        .text_center()
+        .tooltip(move |window, cx| Tooltip::new(title.clone()).build(window, cx))
+        .child(count.to_string())
+}

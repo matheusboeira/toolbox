@@ -16,6 +16,7 @@ use crate::{
     page::{DebuggerPage, Frame, Status, TargetTab},
     scripts::{LoadedScript, Source, source_lines},
     session::{self, Incoming, parse_incoming},
+    side_tabs::SideTab,
     source_map::{inline_source_map, parse_source_map},
     stepping::{PauseReason, PausedAt, Step, StepStart, should_step_again},
     urls::{is_local, origin_of, resolve_source},
@@ -51,6 +52,7 @@ pub enum Reply {
         call_frame_id: String,
     },
     EditEvaluated(EditRequest),
+    Command,
     Edited {
         editing: ValueEditing,
     },
@@ -97,6 +99,7 @@ impl DebuggerPage {
         self.step_start = None;
         self.frames = None;
         self.inspection = Inspection::default();
+        self.console.clear();
     }
 
     fn call(&mut self, reply: Reply, method: &str, params: Value) {
@@ -198,6 +201,7 @@ impl DebuggerPage {
             } => self.watch_evaluated(expression, &call_frame_id, &result),
             Reply::EditEvaluated(request) => self.edit_evaluated(request, &result, window, cx),
             Reply::Edited { editing } => self.edited(&editing, &result, window, cx),
+            Reply::Command => self.command_answered(&result, cx),
         }
     }
 
@@ -215,6 +219,10 @@ impl DebuggerPage {
             | Reply::Watch { .. } => return,
             Reply::Placed { key, .. } => {
                 self.placing.remove(&key);
+            }
+            Reply::Command => {
+                self.command_refused(message, cx);
+                return;
             }
             _ => {}
         }
@@ -250,6 +258,7 @@ impl DebuggerPage {
     fn attached(&mut self, result: &Value, window: &mut Window, cx: &mut Context<Self>) {
         self.session_id = result["sessionId"].as_str().map(str::to_owned);
         self.call_in_tab(Reply::Ignored, "Runtime.enable", json!({}));
+        self.call_in_tab(Reply::Ignored, "Log.enable", json!({}));
         self.call_in_tab(Reply::Ignored, "Debugger.enable", json!({}));
         if !self.are_breakpoints_active {
             self.call_in_tab(
@@ -267,13 +276,22 @@ impl DebuggerPage {
     }
 
     fn event(&mut self, method: &str, params: &Value, window: &mut Window, cx: &mut Context<Self>) {
+        if self.receive_console(method, params, cx) {
+            return;
+        }
         match method {
             "Debugger.scriptParsed" => self.load_script(params, window, cx),
-            "Debugger.paused" => self.paused(params, window),
+            "Debugger.paused" => {
+                self.paused(params, window);
+                self.show_side_tab(SideTab::Debug, cx);
+                self.update_command_placeholder(window, cx);
+            }
             "Debugger.resumed" => {
                 self.frames = None;
                 self.inspection = Inspection::default();
+                self.update_command_placeholder(window, cx);
             }
+            "Runtime.executionContextsCleared" => self.clear_console(cx),
             _ => {}
         }
     }

@@ -14,15 +14,15 @@ use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
 
 use crate::{
     edit_value::{ValueEditing, initial_edit_text, is_editable_scope},
-    files::{PANEL_HEADER_HEIGHT, TEXT_XS, panel_card},
+    files::{TEXT_XS, panel_card},
     inspect::scope_path,
     page::{DebuggerPage, Frame},
+    side_tabs::SideTab,
     urls::is_library_source,
     variables::{Owner, RowParent, Variable, VariableRow, variable_rows},
 };
 
 const SIDEBAR_WIDTH: f32 = 18. * REM;
-const TEXT_SM: f32 = 0.875 * REM;
 const ROW_RADIUS: f32 = 0.375 * REM;
 const CHEVRON_SIZE: f32 = 0.875 * REM;
 const SMALL_ICON_SIZE: f32 = 0.75 * REM;
@@ -75,9 +75,20 @@ impl DebuggerPage {
     /// to a `uniform_list` if huge objects are opened often.
     pub(crate) fn render_sidebar(&self, cx: &mut Context<Self>) -> Div {
         let palette = *cx.palette();
+        panel_card(&palette)
+            .w(px(SIDEBAR_WIDTH))
+            .flex_shrink_0()
+            .child(self.render_side_tabs(&palette, cx))
+            .map(|card| match self.side_tab {
+                SideTab::Debug => card.children(self.render_debug_tab(&palette, cx)),
+                SideTab::Logs => card.child(self.render_console(&palette, cx)),
+            })
+    }
+
+    fn render_debug_tab(&self, palette: &Palette, cx: &mut Context<Self>) -> [Stateful<Div>; 2] {
         let is_paused = self.frames.is_some();
         let lead = match &self.frames {
-            Some(frames) => self.render_call_stack(frames, &palette, cx),
+            Some(frames) => self.render_call_stack(frames, palette, cx),
             None => div()
                 .text_color(palette.muted_foreground)
                 .child(t(if self.tab_id.is_none() {
@@ -86,65 +97,46 @@ impl DebuggerPage {
                     "debugger.running"
                 })),
         };
-
-        panel_card(&palette)
-            .w(px(SIDEBAR_WIDTH))
-            .flex_shrink_0()
-            .child(
-                div()
-                    .flex()
-                    .flex_shrink_0()
-                    .items_center()
-                    .h(px(PANEL_HEADER_HEIGHT))
-                    .px(px(0.75 * REM))
-                    .border_b_1()
-                    .border_color(palette.border)
-                    .text_size(px(TEXT_SM))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(t("debugger.panel.debug")),
-            )
-            .child(
-                div()
-                    .id("debug-sidebar")
-                    .flex()
-                    .flex_col()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .gap(px(0.75 * REM))
-                    .p(px(0.75 * REM))
-                    .text_size(px(TEXT_XS))
-                    .map(|area| {
-                        if is_paused {
-                            area.flex_1()
-                        } else {
-                            area.flex_shrink_0()
-                                .max_h(relative(RUNNING_INSPECTION_SHARE))
-                        }
-                    })
-                    .child(lead)
-                    .child(self.render_watch(&palette, cx))
-                    .children(self.render_scopes(&palette, cx)),
-            )
-            .child(
-                div()
-                    .id("breakpoints-area")
-                    .flex()
-                    .flex_col()
-                    .min_h(px(BREAKPOINTS_MIN_HEIGHT))
-                    .overflow_y_scroll()
-                    .border_t_1()
-                    .border_color(palette.border)
-                    .p(px(0.75 * REM))
-                    .text_size(px(TEXT_XS))
-                    .map(|area| {
-                        if is_paused {
-                            area.flex_shrink_0().h(relative(PAUSED_BREAKPOINTS_SHARE))
-                        } else {
-                            area.flex_1()
-                        }
-                    })
-                    .child(self.render_breakpoint_list(&palette, cx)),
-            )
+        [
+            div()
+                .id("debug-sidebar")
+                .flex()
+                .flex_col()
+                .min_h_0()
+                .overflow_y_scroll()
+                .gap(px(0.75 * REM))
+                .p(px(0.75 * REM))
+                .text_size(px(TEXT_XS))
+                .map(|area| {
+                    if is_paused {
+                        area.flex_1()
+                    } else {
+                        area.flex_shrink_0()
+                            .max_h(relative(RUNNING_INSPECTION_SHARE))
+                    }
+                })
+                .child(lead)
+                .child(self.render_watch(palette, cx))
+                .children(self.render_scopes(palette, cx)),
+            div()
+                .id("breakpoints-area")
+                .flex()
+                .flex_col()
+                .min_h(px(BREAKPOINTS_MIN_HEIGHT))
+                .overflow_y_scroll()
+                .border_t_1()
+                .border_color(palette.border)
+                .p(px(0.75 * REM))
+                .text_size(px(TEXT_XS))
+                .map(|area| {
+                    if is_paused {
+                        area.flex_shrink_0().h(relative(PAUSED_BREAKPOINTS_SHARE))
+                    } else {
+                        area.flex_1()
+                    }
+                })
+                .child(self.render_breakpoint_list(palette, cx)),
+        ]
     }
 
     pub(crate) fn is_section_open(&self, id: &str) -> bool {

@@ -126,7 +126,14 @@ any object's properties) opens a field where an expression is evaluated in the p
 failure shows the browser's message and keeps the field, Escape or leaving the field drops it. A `const` keeps its
 value, as in the browser.
 
+The side column has tabs, Depuração and Logs (kept between runs, pausing brings Depuração forward). Logs shows the
+page's console and the browser's own messages: formatted like the browser's (`%s`, `%d`, `%o`, `%c`, object and array
+previews), errors and warnings tinted, filtered by text and by level, the newest 2000 kept, followed at the end until
+scrolled up, cleared on reload. A message's place opens its original line. The command line runs JavaScript in the
+page, or in the paused frame with its variables, and the arrows walk back through what was run. The tab counts the
+errors.
+
 Known gaps: no double click to edit; a function's value starts with its source instead of empty; the column has no
-network, logs or mocks tabs; no column handles, Ctrl+P, search in code or side panels; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
+network or mocks tabs; the logs' filter field runs on every key instead of after a pause; no column handles, Ctrl+P, search in code or side panels; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not
 connect, in the Tauri app too; Chrome works. Shift+click, Ctrl+W and Alt+arrows were not driven in the window.
