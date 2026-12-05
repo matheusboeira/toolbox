@@ -93,7 +93,7 @@ impl DebuggerPage {
 
     pub(crate) fn shown_source(&self) -> Option<&Source> {
         let place = self.open_files.current.as_ref()?;
-        self.sources.get(&place.url)
+        self.source_of(&place.url)
     }
 
     /// Each visit scrolls to its line, centered unless already in view; a visit with no line starts at the top.

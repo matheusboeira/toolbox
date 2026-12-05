@@ -1,9 +1,9 @@
-use std::ops::Range;
+use std::{collections::HashSet, ops::Range, sync::Arc};
 
 use gpui::{
     AppContext as _, ClickEvent, Context, Entity, HighlightStyle, InteractiveElement as _,
     IntoElement, KeyDownEvent, ParentElement as _, Render, ScrollStrategy, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled as _, StyledText, Subscription,
+    StatefulInteractiveElement as _, Styled as _, StyledText, Subscription, Task,
     UniformListScrollHandle, WeakEntity, Window, div, prelude::FluentBuilder as _, px,
     uniform_list,
 };
@@ -13,12 +13,17 @@ use gpui_component::{
     tooltip::Tooltip,
 };
 use gpui_kit_assets::IconName;
+use search_page::search_run::{
+    self, ContentOptions, SearchMode, SearchRequest, SearchState, ShowsSearch,
+};
+use toolbox_core::search::SearchGeneration;
 use toolbox_i18n::t;
 use toolbox_theme::{ActivePalette as _, Palette, REM};
 
 use crate::{
     files::TEXT_XS,
     page::DebuggerPage,
+    project_folder::{ProjectFolder, disk_url, project_path, relative_to},
     quick_open::{QuickOpenFile, quick_open_files},
 };
 
@@ -30,12 +35,59 @@ const LIST_PADDING: f32 = 0.375 * REM;
 const ROW_ICON_SIZE: f32 = REM;
 const TEXT_SM: f32 = 0.875 * REM;
 
-/// The files the page loaded, filtered as you type: arrows move, Enter or a click opens, Escape closes.
-/// shortcut: only the loaded files, where the web UI adds the project folder's; add them with the project folder.
+/// A name search keeps folders out with an included glob.
+const FILES_ONLY: &str = "*";
+
+/// The project folder's files the page has not loaded, by the name typed.
+struct DiskNames {
+    project: Option<ProjectFolder>,
+    loaded_paths: HashSet<String>,
+    urls: Vec<String>,
+    search: SearchState,
+    generation: Arc<SearchGeneration>,
+    _task: Option<Task<()>>,
+}
+
+impl DiskNames {
+    fn new(project: Option<ProjectFolder>, loaded: &[String]) -> Self {
+        Self {
+            project,
+            loaded_paths: loaded.iter().filter_map(|url| project_path(url)).collect(),
+            urls: Vec::new(),
+            search: SearchState::default(),
+            generation: Arc::default(),
+            _task: None,
+        }
+    }
+
+    fn found_urls(&self) -> Vec<String> {
+        let Some(project) = &self.project else {
+            return Vec::new();
+        };
+        self.search
+            .files
+            .iter()
+            .filter_map(|file| relative_to(&project.folder, &file.path))
+            .filter(|relative| !self.loaded_paths.contains(relative))
+            .map(|relative| disk_url(&project.origin, &relative))
+            .collect()
+    }
+}
+
+/// What Ctrl+P lists: the page's files, the ones visited last first, and the project folder's.
+pub(crate) struct QuickOpenList {
+    pub urls: Vec<String>,
+    pub recent: Vec<String>,
+    pub project: Option<ProjectFolder>,
+}
+
+/// The files the page loaded, and while a project folder is set the ones on disk the page has not loaded yet,
+/// filtered as you type: arrows move, Enter or a click opens, Escape closes.
 pub struct QuickOpen {
     page: WeakEntity<DebuggerPage>,
     urls: Vec<String>,
     recent: Vec<String>,
+    disk: DiskNames,
     files: Vec<QuickOpenFile>,
     selected: usize,
     input: Entity<InputState>,
@@ -46,17 +98,22 @@ pub struct QuickOpen {
 impl QuickOpen {
     fn new(
         page: WeakEntity<DebuggerPage>,
-        urls: Vec<String>,
-        recent: Vec<String>,
+        list: QuickOpenList,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let QuickOpenList {
+            urls,
+            recent,
+            project,
+        } = list;
         let input = cx
             .new(|cx| InputState::new(window, cx).placeholder(t("debugger.quickOpen.placeholder")));
         let input_changes = cx.subscribe_in(&input, window, Self::input_changed);
         let files = quick_open_files("", urls.iter().map(String::as_str), &recent);
         Self {
             page,
+            disk: DiskNames::new(project, &urls),
             urls,
             recent,
             files,
@@ -76,14 +133,37 @@ impl QuickOpen {
     ) {
         match event {
             InputEvent::Change => {
-                let query = input.read(cx).value();
-                self.files =
-                    quick_open_files(&query, self.urls.iter().map(String::as_str), &self.recent);
-                self.select(0, cx);
+                self.disk.urls.clear();
+                self.refresh(cx);
+                self.search_disk(&input.read(cx).value(), cx);
             }
             InputEvent::PressEnter { .. } => self.pick(self.selected, window, cx),
             _ => {}
         }
+    }
+
+    fn refresh(&mut self, cx: &mut Context<Self>) {
+        let query = self.input.read(cx).value();
+        let urls = self.urls.iter().chain(&self.disk.urls).map(String::as_str);
+        self.files = quick_open_files(&query, urls, &self.recent);
+        self.select(0, cx);
+    }
+
+    fn search_disk(&mut self, query: &str, cx: &mut Context<Self>) {
+        let text = query.trim();
+        let Some(project) = self.disk.project.as_ref().filter(|_| !text.is_empty()) else {
+            self.disk._task = None;
+            return;
+        };
+        let request = SearchRequest {
+            text: text.to_owned(),
+            mode: SearchMode::All,
+            roots: vec![project.folder.clone()],
+            filter: FILES_ONLY.to_owned(),
+            options: ContentOptions::default(),
+        };
+        self.disk.search = SearchState::default();
+        self.disk._task = Some(search_run::start(request, &self.disk.generation, cx));
     }
 
     fn select(&mut self, index: usize, cx: &mut Context<Self>) {
@@ -109,7 +189,7 @@ impl QuickOpen {
             return;
         };
         self.page
-            .update(cx, |page, cx| page.open_source(&url, None, cx))
+            .update(cx, |page, cx| page.open_place(&url, None, window, cx))
             .ok();
         window.close_dialog(cx);
     }
@@ -180,9 +260,13 @@ impl QuickOpen {
                 }),
             )
             .child(
-                Icon::new(IconName::FileCode)
-                    .size(px(ROW_ICON_SIZE))
-                    .text_color(palette.muted_foreground),
+                Icon::new(if self.urls.contains(&file.url) {
+                    IconName::FileCode
+                } else {
+                    IconName::HardDrive
+                })
+                .size(px(ROW_ICON_SIZE))
+                .text_color(palette.muted_foreground),
             )
             .child(div().flex_shrink_0().whitespace_nowrap().child(name))
             .child(
@@ -216,6 +300,17 @@ impl Render for QuickOpen {
     }
 }
 
+impl ShowsSearch for QuickOpen {
+    fn search_state(&mut self) -> &mut SearchState {
+        &mut self.disk.search
+    }
+
+    fn search_finished(&mut self, cx: &mut Context<Self>) {
+        self.disk.urls = self.disk.found_urls();
+        self.refresh(cx);
+    }
+}
+
 impl DebuggerPage {
     /// Ctrl+P, while connected: the files visited last come first.
     pub(crate) fn open_quick_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -223,8 +318,13 @@ impl DebuggerPage {
         let recent = self
             .open_files
             .recent_urls(|url| self.sources.contains_key(url));
+        let list = QuickOpenList {
+            urls,
+            recent,
+            project: self.project().cloned(),
+        };
         let page = cx.entity().downgrade();
-        let picker = cx.new(|cx| QuickOpen::new(page, urls, recent, window, cx));
+        let picker = cx.new(|cx| QuickOpen::new(page, list, window, cx));
         let input = picker.read(cx).input.clone();
         window.open_dialog(cx, move |dialog, _, _| {
             dialog

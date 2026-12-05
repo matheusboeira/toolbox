@@ -9,7 +9,7 @@ mod recent;
 mod results;
 mod rows;
 pub mod scope;
-mod search_run;
+pub mod search_run;
 mod shortcuts;
 mod split;
 mod start;

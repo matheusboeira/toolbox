@@ -65,7 +65,14 @@ impl DebuggerPage {
     pub(crate) fn render_toolbar(&self, cx: &mut Context<Self>) -> Div {
         let palette = *cx.palette();
         let start = match self.status {
-            Status::Connected => div().child(self.render_target_menu(&palette, cx)),
+            Status::Connected => div()
+                .flex()
+                .items_center()
+                .gap(px(BAR_GAP))
+                .child(self.render_target_menu(&palette, cx))
+                .when(self.tab_id.is_some(), |bar| {
+                    bar.child(self.render_project_folder_menu(&palette, cx))
+                }),
             Status::Disconnected | Status::Connecting => self.render_browser_choice(&palette, cx),
         };
 
