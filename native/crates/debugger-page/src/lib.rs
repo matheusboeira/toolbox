@@ -1,3 +1,5 @@
+mod breakpoint_groups;
+mod breakpoint_list;
 mod breakpoints;
 mod code;
 mod connect;

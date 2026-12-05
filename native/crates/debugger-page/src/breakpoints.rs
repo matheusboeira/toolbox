@@ -1,6 +1,32 @@
 use serde::{Deserialize, Serialize};
 
 pub const BREAKPOINTS_KEY: &str = "toolbox.debugger.breakpoints";
+pub const BREAKPOINTS_ACTIVE_KEY: &str = "toolbox.debugger.areBreakpointsActive";
+
+/// What a breakpoint does besides pausing: a breakpoint has one rule at most.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rule {
+    Condition,
+    LogMessage,
+}
+
+/// The breakpoint whose rule is being written, by its key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleEditing {
+    pub key: String,
+    pub rule: Rule,
+}
+
+impl Rule {
+    pub const ALL: [Rule; 2] = [Rule::Condition, Rule::LogMessage];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Rule::Condition => "condition",
+            Rule::LogMessage => "logMessage",
+        }
+    }
+}
 
 /// `line` counts from 0, in the original source. A breakpoint saved before it could be turned off has no `is_on`.
 /// One with a `condition` pauses only when it is true; one with a `log_message` never pauses and logs instead.
@@ -36,6 +62,19 @@ impl Breakpoint {
 
     pub fn key(&self) -> String {
         key_of(&self.source_url, self.line)
+    }
+
+    pub fn rule(&self) -> Option<Rule> {
+        Rule::ALL
+            .into_iter()
+            .find(|rule| self.rule_text(*rule).is_some())
+    }
+
+    pub fn rule_text(&self, rule: Rule) -> Option<&str> {
+        match rule {
+            Rule::Condition => self.condition.as_deref(),
+            Rule::LogMessage => self.log_message.as_deref(),
+        }
     }
 
     /// The condition the browser evaluates, as its own tools build a logpoint: log, then answer false to keep running.
@@ -98,6 +137,24 @@ pub fn moved(list: &[Breakpoint], key: &str, line: u32) -> Vec<Breakpoint> {
         .collect()
 }
 
+/// Setting a rule replaces the other one; an empty text leaves the breakpoint plain.
+pub fn with_rule(list: &[Breakpoint], key: &str, rule: Rule, text: &str) -> Vec<Breakpoint> {
+    let text = text.trim();
+    let kept_text = (!text.is_empty()).then(|| text.to_owned());
+    list.iter()
+        .map(|kept| {
+            if kept.key() != key {
+                return kept.clone();
+            }
+            Breakpoint {
+                condition: kept_text.clone().filter(|_| rule == Rule::Condition),
+                log_message: kept_text.clone().filter(|_| rule == Rule::LogMessage),
+                ..kept.clone()
+            }
+        })
+        .collect()
+}
+
 pub fn removed(list: &[Breakpoint], key: &str) -> Vec<Breakpoint> {
     list.iter()
         .filter(|kept| kept.key() != key)
@@ -122,6 +179,24 @@ mod tests {
         assert_eq!(moved_list[0].line, 5);
         let both = toggled(&moved_list, "http://h/a.ts", 3);
         assert_eq!(moved(&both, "3@http://h/a.ts", 5).len(), 1);
+    }
+
+    #[test]
+    fn sets_one_rule_at_a_time() {
+        let list = vec![Breakpoint::new("u", 1), Breakpoint::new("u", 2)];
+
+        let conditional = with_rule(&list, "1@u", Rule::Condition, " id === 3 ");
+        assert_eq!(conditional[0].condition.as_deref(), Some("id === 3"));
+        assert_eq!(conditional[1], list[1]);
+
+        let logging = with_rule(&conditional, "1@u", Rule::LogMessage, "id");
+        assert_eq!(logging[0].rule(), Some(Rule::LogMessage));
+        assert_eq!(logging[0].condition, None);
+
+        assert_eq!(
+            with_rule(&logging, "1@u", Rule::LogMessage, " ")[0].rule(),
+            None
+        );
     }
 
     #[test]

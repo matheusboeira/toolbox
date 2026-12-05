@@ -20,6 +20,7 @@ gpui_kit_assets::icon_assets!(
         ChevronRight,
         ChevronsDownUp,
         ChevronsUpDown,
+        CircleOff,
         CircleQuestionMark,
         Copy,
         ExternalLink,

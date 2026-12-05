@@ -1,5 +1,5 @@
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, InteractiveElement as _, ParentElement as _,
+    AnyElement, ClickEvent, Context, Div, FontWeight, InteractiveElement as _, ParentElement as _,
     SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, div,
     prelude::FluentBuilder as _, px, relative,
 };
@@ -27,6 +27,16 @@ const SCOPE_KINDS: [&str; 8] = [
     "local", "closure", "block", "script", "catch", "with", "module", "eval",
 ];
 const WATCH_PATH: &str = "watch";
+const RUNNING_INSPECTION_SHARE: f32 = 0.5;
+const PAUSED_BREAKPOINTS_SHARE: f32 = 0.3;
+const BREAKPOINTS_MIN_HEIGHT: f32 = 5. * REM;
+
+/// A foldable section's title row; its open or closed state is kept by `id`.
+pub(crate) struct Heading<'id> {
+    pub id: &'id str,
+    pub title: String,
+    pub count: Option<usize>,
+}
 
 fn file_of(url: &str) -> &str {
     let bare = url.split(['?', '#']).next().unwrap_or(url);
@@ -50,10 +60,16 @@ fn chevron(is_open: bool) -> Icon {
 }
 
 impl DebuggerPage {
+    /// Breakpoints stay at the foot. While running, the watched expressions take only their height and the
+    /// breakpoints the rest; while paused, the stack and variables fill the space above them.
+    ///
+    /// shortcut: the split between the two has no drag handle, add one when its fixed share gets in the way.
+    ///
     /// shortcut: rows are plain elements, not a virtual list, fine for the few hundred properties of a scope, switch
     /// to a `uniform_list` if huge objects are opened often.
     pub(crate) fn render_sidebar(&self, cx: &mut Context<Self>) -> Div {
         let palette = *cx.palette();
+        let is_paused = self.frames.is_some();
         let lead = match &self.frames {
             Some(frames) => self.render_call_stack(frames, &palette, cx),
             None => div()
@@ -86,35 +102,64 @@ impl DebuggerPage {
                     .id("debug-sidebar")
                     .flex()
                     .flex_col()
-                    .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
                     .gap(px(0.75 * REM))
                     .p(px(0.75 * REM))
                     .text_size(px(TEXT_XS))
+                    .map(|area| {
+                        if is_paused {
+                            area.flex_1()
+                        } else {
+                            area.flex_shrink_0()
+                                .max_h(relative(RUNNING_INSPECTION_SHARE))
+                        }
+                    })
                     .child(lead)
                     .child(self.render_watch(&palette, cx))
                     .children(self.render_scopes(&palette, cx)),
             )
+            .child(
+                div()
+                    .id("breakpoints-area")
+                    .flex()
+                    .flex_col()
+                    .min_h(px(BREAKPOINTS_MIN_HEIGHT))
+                    .overflow_y_scroll()
+                    .border_t_1()
+                    .border_color(palette.border)
+                    .p(px(0.75 * REM))
+                    .text_size(px(TEXT_XS))
+                    .map(|area| {
+                        if is_paused {
+                            area.flex_shrink_0().h(relative(PAUSED_BREAKPOINTS_SHARE))
+                        } else {
+                            area.flex_1()
+                        }
+                    })
+                    .child(self.render_breakpoint_list(&palette, cx)),
+            )
     }
 
-    fn is_section_open(&self, id: &str) -> bool {
+    pub(crate) fn is_section_open(&self, id: &str) -> bool {
         !self.closed_sections.contains(id)
     }
 
-    fn render_section(
+    pub(crate) fn render_section(
         &self,
-        id: &str,
-        title: String,
-        count: Option<usize>,
+        heading: Heading,
+        actions: Vec<AnyElement>,
         cx: &mut Context<Self>,
     ) -> Div {
+        let Heading { id, title, count } = heading;
         let palette = *cx.palette();
         let toggled = id.to_owned();
         let header_id: SharedString = format!("section-{id}").into();
         let header = div()
             .id(header_id)
             .flex()
+            .flex_1()
+            .min_w_0()
             .items_center()
             .gap(px(0.25 * REM))
             .py(px(0.125 * REM))
@@ -131,7 +176,14 @@ impl DebuggerPage {
                 count.map(|count| div().ml_auto().pl(px(0.5 * REM)).child(count.to_string())),
             );
 
-        div().flex().flex_col().gap(px(0.25 * REM)).child(header)
+        div().flex().flex_col().gap(px(0.25 * REM)).child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(0.25 * REM))
+                .child(header)
+                .children(actions),
+        )
     }
 
     /// Library frames fold into one line, except the one selected, which stays where it is.
@@ -141,7 +193,15 @@ impl DebuggerPage {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> Div {
-        let section = self.render_section("stack", t("debugger.callStack"), Some(frames.len()), cx);
+        let section = self.render_section(
+            Heading {
+                id: "stack",
+                title: t("debugger.callStack"),
+                count: Some(frames.len()),
+            },
+            Vec::new(),
+            cx,
+        );
         if !self.is_section_open("stack") {
             return section;
         }
@@ -237,9 +297,12 @@ impl DebuggerPage {
     /// Values are evaluated again on every pause and frame change; while running there is no frame to evaluate in.
     fn render_watch(&self, palette: &Palette, cx: &mut Context<Self>) -> Div {
         let section = self.render_section(
-            "watch",
-            t("debugger.watch.title"),
-            Some(self.watches.len()),
+            Heading {
+                id: "watch",
+                title: t("debugger.watch.title"),
+                count: Some(self.watches.len()),
+            },
+            Vec::new(),
             cx,
         );
         if !self.is_section_open("watch") {
@@ -329,8 +392,15 @@ impl DebuggerPage {
                     .object_id
                     .as_ref()
                     .and_then(|object_id| self.inspection.children.get(object_id));
-                let section =
-                    self.render_section(&id, scope_title(&scope.kind), variables.map(Vec::len), cx);
+                let section = self.render_section(
+                    Heading {
+                        id: &id,
+                        title: scope_title(&scope.kind),
+                        count: variables.map(Vec::len),
+                    },
+                    Vec::new(),
+                    cx,
+                );
                 let (Some(variables), true) = (variables, self.is_section_open(&id)) else {
                     return section;
                 };

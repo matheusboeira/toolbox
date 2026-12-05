@@ -9,7 +9,7 @@ use toolbox_i18n::{error_text, t};
 use toolbox_storage::AppStore as _;
 
 use crate::{
-    breakpoints::{self, BREAKPOINTS_KEY, Breakpoint},
+    breakpoints::{self, BREAKPOINTS_ACTIVE_KEY, BREAKPOINTS_KEY, Breakpoint, RuleEditing},
     inspect::{Inspection, scopes_of},
     open_files::Place,
     page::{DebuggerPage, Frame, Status, TargetTab},
@@ -21,7 +21,6 @@ use crate::{
 };
 
 pub const LAST_ORIGIN_KEY: &str = "toolbox.debugger.lastOrigin";
-const BREAKPOINTS_ACTIVE_KEY: &str = "toolbox.debugger.areBreakpointsActive";
 const LIBRARY_PATTERNS: [&str; 1] = ["/node_modules/"];
 const DEVTOOLS_SCHEME: &str = "devtools://";
 
@@ -245,8 +244,7 @@ impl DebuggerPage {
         self.session_id = result["sessionId"].as_str().map(str::to_owned);
         self.call_in_tab(Reply::Ignored, "Runtime.enable", json!({}));
         self.call_in_tab(Reply::Ignored, "Debugger.enable", json!({}));
-        let are_active: Option<String> = cx.store().get(BREAKPOINTS_ACTIVE_KEY);
-        if are_active.as_deref() == Some("false") {
+        if !self.are_breakpoints_active {
             self.call_in_tab(
                 Reply::Ignored,
                 "Debugger.setBreakpointsActive",
@@ -478,6 +476,42 @@ impl DebuggerPage {
         }
         self.save_breakpoints(breakpoints::switched(&self.breakpoints, key, is_on), cx);
         self.place_waiting(window, cx);
+    }
+
+    /// The browser cannot change a placed breakpoint's condition, so it is removed and placed again.
+    pub(crate) fn set_breakpoint_rule(
+        &mut self,
+        editing: &RuleEditing,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.unplace(&editing.key);
+        let list = breakpoints::with_rule(&self.breakpoints, &editing.key, editing.rule, text);
+        self.save_breakpoints(list, cx);
+        self.place_waiting(window, cx);
+    }
+
+    pub(crate) fn remove_all_breakpoints(&mut self, cx: &mut Context<Self>) {
+        let keys: Vec<String> = self.breakpoints.iter().map(Breakpoint::key).collect();
+        for key in keys {
+            self.unplace(&key);
+        }
+        self.save_breakpoints(Vec::new(), cx);
+    }
+
+    /// Deactivated, the breakpoints stay placed but the browser runs past them, each keeping its own on or off.
+    pub(crate) fn activate_breakpoints(&mut self, is_active: bool, cx: &mut Context<Self>) {
+        self.call_in_tab(
+            Reply::Ignored,
+            "Debugger.setBreakpointsActive",
+            json!({ "active": is_active }),
+        );
+        self.are_breakpoints_active = is_active;
+        let _ = cx
+            .store_mut()
+            .set(BREAKPOINTS_ACTIVE_KEY, &is_active.to_string());
+        cx.notify();
     }
 
     fn unplace(&mut self, key: &str) {

@@ -13,7 +13,7 @@ use toolbox_storage::AppStore as _;
 use toolbox_theme::REM;
 
 use crate::{
-    breakpoints::{BREAKPOINTS_KEY, Breakpoint},
+    breakpoints::{BREAKPOINTS_ACTIVE_KEY, BREAKPOINTS_KEY, Breakpoint, RuleEditing},
     file_rows::COLLAPSED_FOLDERS_KEY,
     inspect::{CLOSED_SECTIONS_KEY, Inspection, ScopeRef},
     open_files::{OpenFiles, Place},
@@ -70,6 +70,10 @@ pub struct DebuggerPage {
     pub(crate) placed: HashMap<String, String>,
     pub(crate) placing: HashSet<String>,
     pub(crate) frames: Option<Vec<Frame>>,
+    pub(crate) are_breakpoints_active: bool,
+    pub(crate) rule_editing: Option<RuleEditing>,
+    pub(crate) rule_input: Entity<InputState>,
+    pub(crate) is_confirming_remove_all: bool,
     pub(crate) inspection: Inspection,
     pub(crate) watches: Vec<String>,
     pub(crate) watch_input: Entity<InputState>,
@@ -88,6 +92,7 @@ pub struct DebuggerPage {
     pub(crate) page_focus: FocusHandle,
     _filter_changes: Subscription,
     _watch_entries: Subscription,
+    _rule_entries: Subscription,
 }
 
 pub(crate) fn browser_key(browser: Browser) -> &'static str {
@@ -109,6 +114,9 @@ impl DebuggerPage {
         let watch_input =
             cx.new(|cx| InputState::new(window, cx).placeholder(t("debugger.watch.add")));
         let watch_entries = cx.subscribe_in(&watch_input, window, Self::watch_input_changed);
+        let rule_input = cx.new(|cx| InputState::new(window, cx));
+        let rule_entries = cx.subscribe_in(&rule_input, window, Self::rule_input_changed);
+        let are_active: Option<String> = cx.store().get(BREAKPOINTS_ACTIVE_KEY);
         let stored_browser: Option<String> = cx.store().get(BROWSER_KEY);
         let collapsed: Vec<String> = cx.store().get(COLLAPSED_FOLDERS_KEY).unwrap_or_default();
         let closed_sections: Vec<String> = cx.store().get(CLOSED_SECTIONS_KEY).unwrap_or_default();
@@ -133,6 +141,10 @@ impl DebuggerPage {
             placed: HashMap::new(),
             placing: HashSet::new(),
             frames: None,
+            are_breakpoints_active: are_active.as_deref() != Some("false"),
+            rule_editing: None,
+            rule_input,
+            is_confirming_remove_all: false,
             inspection: Inspection::default(),
             watches: cx.store().get(WATCHES_KEY).unwrap_or_default(),
             watch_input,
@@ -151,6 +163,7 @@ impl DebuggerPage {
             page_focus: cx.focus_handle(),
             _filter_changes: filter_changes,
             _watch_entries: watch_entries,
+            _rule_entries: rule_entries,
         }
     }
 
@@ -214,6 +227,11 @@ impl DebuggerPage {
     /// F5 and F11 are the debugger's here, as in the browser's own tools.
     fn handle_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
+        if keystroke.key == "f8" && keystroke.modifiers.control {
+            self.activate_breakpoints(!self.are_breakpoints_active, cx);
+            cx.stop_propagation();
+            return;
+        }
         if let Some(step) = step_of(keystroke) {
             self.step(step);
             cx.stop_propagation();

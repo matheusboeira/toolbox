@@ -116,7 +116,12 @@ Part 2 adds the debug column: the call stack (library frames folded, a click sel
 loads its scopes), the scopes' variables opened level by level, and the watched expressions (kept between runs,
 evaluated on every pause and frame change without side effects). Sections fold, and stay folded between runs.
 
-Known gaps: no breakpoint list and no editing of values yet; the column has no network, logs or mocks tabs; no
+The breakpoint list sits at the foot of the column: grouped by file with the line's text, a box turns each on or
+off, a click opens its line, the right-click menu sets a condition or a logpoint (written in place, Enter or leaving
+the field keeps it, Escape drops it), the header deactivates them all (also Ctrl+F8) or removes them all after a
+second click.
+
+Known gaps: no editing of values yet; the column has no network, logs or mocks tabs; no
 column handles, Ctrl+P, search in code or side
 panels; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not
