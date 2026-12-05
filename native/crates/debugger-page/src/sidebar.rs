@@ -1,18 +1,24 @@
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, InteractiveElement as _, ParentElement as _,
-    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, div,
-    prelude::FluentBuilder as _, px, relative,
+    AnyElement, ClickEvent, Context, Div, Entity, FontWeight, InteractiveElement as _,
+    IntoElement as _, KeyDownEvent, ParentElement as _, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px, relative,
 };
-use gpui_component::{Icon, Sizable as _, input::Input, tooltip::Tooltip};
+use gpui_component::{
+    Icon, Sizable as _,
+    input::{Input, InputState},
+    tooltip::Tooltip,
+};
 use gpui_kit_assets::IconName;
 use toolbox_i18n::{Param, t, t_with};
 use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
 
 use crate::{
+    edit_value::{ValueEditing, initial_edit_text, is_editable_scope},
     files::{PANEL_HEADER_HEIGHT, TEXT_XS, panel_card},
+    inspect::scope_path,
     page::{DebuggerPage, Frame},
     urls::is_library_source,
-    variables::{Variable, VariableRow, child_path, variable_rows},
+    variables::{Owner, RowParent, Variable, VariableRow, variable_rows},
 };
 
 const SIDEBAR_WIDTH: f32 = 18. * REM;
@@ -328,7 +334,12 @@ impl DebuggerPage {
                     })
             })
             .collect();
-        let rows = variable_rows(WATCH_PATH, &watched, 0, &self.inspection.tree());
+        let parent = RowParent {
+            path: WATCH_PATH,
+            depth: 0,
+            owner: None,
+        };
+        let rows = variable_rows(&parent, &watched, &self.inspection.tree());
         let elements: Vec<Stateful<Div>> = rows
             .iter()
             .enumerate()
@@ -388,10 +399,8 @@ impl DebuggerPage {
             .enumerate()
             .map(|(index, scope)| {
                 let id = format!("scope-{}", scope.kind);
-                let variables = scope
-                    .object_id
-                    .as_ref()
-                    .and_then(|object_id| self.inspection.children.get(object_id));
+                let path = scope_path(index);
+                let variables = self.inspection.children.get(&path);
                 let section = self.render_section(
                     Heading {
                         id: &id,
@@ -404,8 +413,14 @@ impl DebuggerPage {
                 let (Some(variables), true) = (variables, self.is_section_open(&id)) else {
                     return section;
                 };
-                let path = child_path("scope", &index.to_string());
-                let rows = variable_rows(&path, variables, 0, &self.inspection.tree());
+                let parent = RowParent {
+                    path: &path,
+                    depth: 0,
+                    owner: is_editable_scope(&scope.kind).then_some(Owner::Scope {
+                        number: scope.number,
+                    }),
+                };
+                let rows = variable_rows(&parent, variables, &self.inspection.tree());
                 section.children(rows.iter().enumerate().map(|(row_index, row)| {
                     self.render_variable_row(&path, row_index, row, palette, cx)
                 }))
@@ -462,8 +477,85 @@ impl DebuggerPage {
                     .text_color(palette.primary_ink)
                     .child(row.variable.name.clone()),
             )
-            .child(div().min_w_0().flex_1().truncate().child(value))
+            .child(self.render_value(row_group(list, index), row, value, cx))
     }
+
+    /// The value, or the field that changes it; a pencil on hover starts the change where it can be made.
+    fn render_value(
+        &self,
+        group: SharedString,
+        row: &VariableRow,
+        value: String,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let is_editing = self
+            .inspection
+            .value_editing
+            .as_ref()
+            .is_some_and(|editing| editing.path == row.path);
+        if is_editing {
+            return render_value_field(&self.value_input, cx);
+        }
+        let text = div().min_w_0().flex_1().truncate().child(value);
+        let Some(owner) = row.owner.clone() else {
+            return text.into_any_element();
+        };
+        let editing = ValueEditing {
+            path: row.path.clone(),
+            name: row.variable.name.clone(),
+            owner,
+        };
+        let initial_text =
+            initial_edit_text(&row.variable.value, row.variable.object_id.is_some()).to_owned();
+        let label: SharedString = t_with(
+            "debugger.variables.edit",
+            &[("name", Param::Text(&row.variable.name))],
+        )
+        .into();
+        let palette = *cx.palette();
+        div()
+            .flex()
+            .flex_1()
+            .min_w_0()
+            .items_center()
+            .gap(px(0.25 * REM))
+            .child(text)
+            .child(
+                div()
+                    .id(SharedString::from(format!("edit-{}", row.path)))
+                    .flex_shrink_0()
+                    .p(px(0.125 * REM))
+                    .rounded(px(ROW_RADIUS))
+                    .invisible()
+                    .group_hover(group, |button| button.visible())
+                    .text_color(palette.muted_foreground)
+                    .hover(|button| button.text_color(palette.foreground))
+                    .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+                    .on_click(cx.listener(move |page, _: &ClickEvent, window, cx| {
+                        cx.stop_propagation();
+                        page.start_value_editing(editing.clone(), initial_text.clone(), window, cx);
+                    }))
+                    .child(Icon::new(IconName::Pencil).size(px(SMALL_ICON_SIZE))),
+            )
+            .into_any_element()
+    }
+}
+
+fn render_value_field(input: &Entity<InputState>, cx: &mut Context<DebuggerPage>) -> AnyElement {
+    div()
+        .id("value-field")
+        .flex_1()
+        .min_w_0()
+        .on_click(|_, _, cx| cx.stop_propagation())
+        .capture_key_down(cx.listener(|page, event: &KeyDownEvent, _, cx| {
+            if event.keystroke.key == "escape" {
+                page.inspection.value_editing = None;
+                cx.stop_propagation();
+                cx.notify();
+            }
+        }))
+        .child(Input::new(input).xsmall())
+        .into_any_element()
 }
 
 /// A function's source spans lines; a row shows it on one, as the web's truncated text does.

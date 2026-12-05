@@ -5,10 +5,13 @@ use serde_json::{Value, json};
 use toolbox_storage::AppStore as _;
 
 use crate::{
+    edit_value::ValueEditing,
     open_files::Place,
     page::{DebuggerPage, Frame},
     protocol::Reply,
-    variables::{Variable, VariableTree, WATCHES_KEY, variable_of, variables_of, with_watch},
+    variables::{
+        Variable, VariableTree, WATCHES_KEY, child_path, variable_of, variables_of, with_watch,
+    },
 };
 
 const GLOBAL_SCOPE: &str = "global";
@@ -17,6 +20,7 @@ pub const CLOSED_SECTIONS_KEY: &str = "toolbox.debugger.closedSections";
 /// A scope of a call frame; the global one is left out, as in the web UI, since it holds the whole page.
 #[derive(Clone, Debug)]
 pub struct ScopeRef {
+    pub number: usize,
     pub kind: String,
     pub object_id: Option<String>,
 }
@@ -26,9 +30,13 @@ pub struct ScopeRef {
 #[derive(Default)]
 pub struct Inspection {
     pub frame_index: usize,
+    /// By row path: the browser hands out a new object id each time a parent is read again.
     pub children: HashMap<String, Vec<Variable>>,
+    /// The object each loaded path was read from; its id stays valid for the whole pause.
+    pub loaded_objects: HashMap<String, String>,
     pub open_paths: HashSet<String>,
     pub watch_values: HashMap<String, Variable>,
+    pub value_editing: Option<ValueEditing>,
 }
 
 impl Inspection {
@@ -40,14 +48,20 @@ impl Inspection {
     }
 }
 
+pub fn scope_path(index: usize) -> String {
+    child_path("scope", &index.to_string())
+}
+
 pub fn scopes_of(call_frame: &Value) -> Vec<ScopeRef> {
     let chain = call_frame["scopeChain"]
         .as_array()
         .map_or(&[][..], Vec::as_slice);
     chain
         .iter()
-        .filter(|scope| scope["type"] != GLOBAL_SCOPE)
-        .map(|scope| ScopeRef {
+        .enumerate()
+        .filter(|(_, scope)| scope["type"] != GLOBAL_SCOPE)
+        .map(|(number, scope)| ScopeRef {
+            number,
             kind: scope["type"].as_str().unwrap_or_default().to_owned(),
             object_id: scope["object"]["objectId"].as_str().map(str::to_owned),
         })
@@ -64,25 +78,30 @@ impl DebuggerPage {
         let Some(frame) = self.selected_frame().cloned() else {
             return;
         };
-        for object_id in frame
-            .scopes
-            .iter()
-            .filter_map(|scope| scope.object_id.clone())
-        {
-            self.load_children(&object_id);
+        for (index, scope) in frame.scopes.iter().enumerate() {
+            if let Some(object_id) = &scope.object_id {
+                self.load_children(&scope_path(index), object_id);
+            }
         }
         for expression in self.watches.clone() {
             self.evaluate_watch(&expression, &frame.call_frame_id);
         }
     }
 
-    fn load_children(&mut self, object_id: &str) {
-        if self.inspection.children.contains_key(object_id) {
+    fn load_children(&mut self, path: &str, object_id: &str) {
+        if self.inspection.loaded_objects.contains_key(path) {
             return;
         }
+        self.request_children(path, object_id);
+    }
+
+    pub(crate) fn request_children(&mut self, path: &str, object_id: &str) {
+        self.inspection
+            .loaded_objects
+            .insert(path.to_owned(), object_id.to_owned());
         self.call_in_tab(
             Reply::Children {
-                object_id: object_id.to_owned(),
+                path: path.to_owned(),
             },
             "Runtime.getProperties",
             json!({ "objectId": object_id, "ownProperties": true }),
@@ -90,7 +109,7 @@ impl DebuggerPage {
     }
 
     /// Getters may run, but anything that changes the page fails instead, as the browser's own hover does.
-    fn evaluate_watch(&mut self, expression: &str, call_frame_id: &str) {
+    pub(crate) fn evaluate_watch(&mut self, expression: &str, call_frame_id: &str) {
         self.call_in_tab(
             Reply::Watch {
                 expression: expression.to_owned(),
@@ -106,10 +125,8 @@ impl DebuggerPage {
         );
     }
 
-    pub(crate) fn children_loaded(&mut self, object_id: String, result: &Value) {
-        self.inspection
-            .children
-            .insert(object_id, variables_of(result));
+    pub(crate) fn children_loaded(&mut self, path: String, result: &Value) {
+        self.inspection.children.insert(path, variables_of(result));
     }
 
     /// An answer for a frame no longer selected is dropped.
@@ -153,7 +170,7 @@ impl DebuggerPage {
     pub(crate) fn toggle_variable(&mut self, path: &str, object_id: &str, cx: &mut Context<Self>) {
         if !self.inspection.open_paths.remove(path) {
             self.inspection.open_paths.insert(path.to_owned());
-            self.load_children(object_id);
+            self.load_children(path, object_id);
         }
         cx.notify();
     }

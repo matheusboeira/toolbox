@@ -75,6 +75,7 @@ pub struct DebuggerPage {
     pub(crate) rule_input: Entity<InputState>,
     pub(crate) is_confirming_remove_all: bool,
     pub(crate) inspection: Inspection,
+    pub(crate) value_input: Entity<InputState>,
     pub(crate) watches: Vec<String>,
     pub(crate) watch_input: Entity<InputState>,
     pub(crate) closed_sections: HashSet<String>,
@@ -93,6 +94,7 @@ pub struct DebuggerPage {
     _filter_changes: Subscription,
     _watch_entries: Subscription,
     _rule_entries: Subscription,
+    _value_entries: Subscription,
 }
 
 pub(crate) fn browser_key(browser: Browser) -> &'static str {
@@ -116,6 +118,10 @@ impl DebuggerPage {
         let watch_entries = cx.subscribe_in(&watch_input, window, Self::watch_input_changed);
         let rule_input = cx.new(|cx| InputState::new(window, cx));
         let rule_entries = cx.subscribe_in(&rule_input, window, Self::rule_input_changed);
+        let value_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(t("debugger.variables.editPlaceholder"))
+        });
+        let value_entries = cx.subscribe_in(&value_input, window, Self::value_input_changed);
         let are_active: Option<String> = cx.store().get(BREAKPOINTS_ACTIVE_KEY);
         let stored_browser: Option<String> = cx.store().get(BROWSER_KEY);
         let collapsed: Vec<String> = cx.store().get(COLLAPSED_FOLDERS_KEY).unwrap_or_default();
@@ -146,6 +152,7 @@ impl DebuggerPage {
             rule_input,
             is_confirming_remove_all: false,
             inspection: Inspection::default(),
+            value_input,
             watches: cx.store().get(WATCHES_KEY).unwrap_or_default(),
             watch_input,
             closed_sections: closed_sections.into_iter().collect(),
@@ -164,6 +171,7 @@ impl DebuggerPage {
             _filter_changes: filter_changes,
             _watch_entries: watch_entries,
             _rule_entries: rule_entries,
+            _value_entries: value_entries,
         }
     }
 

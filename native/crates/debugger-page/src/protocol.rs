@@ -10,6 +10,7 @@ use toolbox_storage::AppStore as _;
 
 use crate::{
     breakpoints::{self, BREAKPOINTS_ACTIVE_KEY, BREAKPOINTS_KEY, Breakpoint, RuleEditing},
+    edit_value::{EditRequest, ValueEditing},
     inspect::{Inspection, scopes_of},
     open_files::Place,
     page::{DebuggerPage, Frame, Status, TargetTab},
@@ -43,11 +44,15 @@ pub enum Reply {
         line: u32,
     },
     Children {
-        object_id: String,
+        path: String,
     },
     Watch {
         expression: String,
         call_frame_id: String,
+    },
+    EditEvaluated(EditRequest),
+    Edited {
+        editing: ValueEditing,
     },
 }
 
@@ -186,11 +191,13 @@ impl DebuggerPage {
             }
             Reply::ScriptSource { script_id } => self.read_script_source(&script_id, &result),
             Reply::Placed { key, line } => self.placed_breakpoint(&key, line, &result, cx),
-            Reply::Children { object_id } => self.children_loaded(object_id, &result),
+            Reply::Children { path } => self.children_loaded(path, &result),
             Reply::Watch {
                 expression,
                 call_frame_id,
             } => self.watch_evaluated(expression, &call_frame_id, &result),
+            Reply::EditEvaluated(request) => self.edit_evaluated(request, &result, window, cx),
+            Reply::Edited { editing } => self.edited(&editing, &result, window, cx),
         }
     }
 

@@ -121,8 +121,12 @@ off, a click opens its line, the right-click menu sets a condition or a logpoint
 the field keeps it, Escape drops it), the header deactivates them all (also Ctrl+F8) or removes them all after a
 second click.
 
-Known gaps: no editing of values yet; the column has no network, logs or mocks tabs; no
-column handles, Ctrl+P, search in code or side
-panels; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
+Stage 2 starts with editing values: the pencil beside a variable or property (local, closure and catch scopes, and
+any object's properties) opens a field where an expression is evaluated in the paused frame. Enter applies it, a
+failure shows the browser's message and keeps the field, Escape or leaving the field drops it. A `const` keeps its
+value, as in the browser.
+
+Known gaps: no double click to edit; a function's value starts with its source instead of empty; the column has no
+network, logs or mocks tabs; no column handles, Ctrl+P, search in code or side panels; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not
 connect, in the Tauri app too; Chrome works. Shift+click, Ctrl+W and Alt+arrows were not driven in the window.

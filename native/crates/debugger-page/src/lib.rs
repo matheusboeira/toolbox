@@ -3,6 +3,7 @@ mod breakpoint_list;
 mod breakpoints;
 mod code;
 mod connect;
+mod edit_value;
 mod file_rows;
 mod files;
 mod inspect;

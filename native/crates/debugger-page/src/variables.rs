@@ -23,6 +23,22 @@ pub struct VariableRow {
     pub depth: usize,
     pub variable: Variable,
     pub is_open: bool,
+    pub owner: Option<Owner>,
+}
+
+/// Where a value lives, so it can be changed: a variable of a scope of the paused frame (by its place in the
+/// frame's scope chain), or a property of an object.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Owner {
+    Scope { number: usize },
+    Object { object_id: String },
+}
+
+/// The row the listed variables sit under. `owner` is where they live, if they can be changed.
+pub struct RowParent<'parent> {
+    pub path: &'parent str,
+    pub depth: usize,
+    pub owner: Option<Owner>,
 }
 
 pub struct VariableTree<'tree> {
@@ -89,29 +105,35 @@ pub fn child_path(parent: &str, name: &str) -> String {
 
 /// An open row shows its properties under it once they have arrived.
 pub fn variable_rows(
-    parent: &str,
+    parent: &RowParent,
     variables: &[Variable],
-    depth: usize,
     tree: &VariableTree,
 ) -> Vec<VariableRow> {
     variables
         .iter()
         .flat_map(|variable| {
-            let path = child_path(parent, &variable.name);
+            let path = child_path(parent.path, &variable.name);
             let is_open = variable.object_id.is_some() && tree.open_paths.contains(&path);
-            let children = variable
-                .object_id
-                .as_ref()
-                .filter(|_| is_open)
-                .and_then(|object_id| tree.children.get(object_id));
-            let nested = children
-                .map(|children| variable_rows(&path, children, depth + 1, tree))
+            let opened = variable.object_id.as_ref().filter(|_| is_open);
+            let nested = opened
+                .and_then(|object_id| Some((object_id, tree.children.get(&path)?)))
+                .map(|(object_id, children)| {
+                    let child_parent = RowParent {
+                        path: &path,
+                        depth: parent.depth + 1,
+                        owner: Some(Owner::Object {
+                            object_id: object_id.clone(),
+                        }),
+                    };
+                    variable_rows(&child_parent, children, tree)
+                })
                 .unwrap_or_default();
             let row = VariableRow {
                 path,
-                depth,
+                depth: parent.depth,
                 variable: variable.clone(),
                 is_open,
+                owner: parent.owner.clone(),
             };
             std::iter::once(row).chain(nested)
         })
@@ -177,19 +199,32 @@ mod tests {
             value: "Object".to_owned(),
             object_id: Some(object_id.to_owned()),
         };
-        let children = HashMap::from([("1".to_owned(), vec![node("me", "1")])]);
         let me = child_path("scope", "me");
+        let children = HashMap::from([(me.clone(), vec![node("me", "1")])]);
         let open_paths = HashSet::from([me.clone()]);
         let tree = VariableTree {
             open_paths: &open_paths,
             children: &children,
         };
 
-        let rows = variable_rows("scope", &[node("me", "1")], 0, &tree);
+        let parent = RowParent {
+            path: "scope",
+            depth: 0,
+            owner: Some(Owner::Scope { number: 0 }),
+        };
+
+        let rows = variable_rows(&parent, &[node("me", "1")], &tree);
 
         assert_eq!(rows.len(), 2);
         assert!(rows[0].is_open);
+        assert_eq!(rows[0].owner, Some(Owner::Scope { number: 0 }));
         assert_eq!((rows[1].depth, rows[1].is_open), (1, false));
         assert_eq!(rows[1].path, child_path(&me, "me"));
+        assert_eq!(
+            rows[1].owner,
+            Some(Owner::Object {
+                object_id: "1".to_owned()
+            })
+        );
     }
 }

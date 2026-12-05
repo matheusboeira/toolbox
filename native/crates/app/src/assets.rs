@@ -36,6 +36,7 @@ gpui_kit_assets::icon_assets!(
         Minimize,
         Moon,
         Pause,
+        Pencil,
         Play,
         Plug,
         Plus,
