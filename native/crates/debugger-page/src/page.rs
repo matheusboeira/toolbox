@@ -15,11 +15,13 @@ use toolbox_theme::REM;
 use crate::{
     breakpoints::{BREAKPOINTS_KEY, Breakpoint},
     file_rows::COLLAPSED_FOLDERS_KEY,
+    inspect::{CLOSED_SECTIONS_KEY, Inspection, ScopeRef},
     open_files::{OpenFiles, Place},
     protocol::{LAST_ORIGIN_KEY, Reply},
     scripts::{LoadedScript, Source},
     session::{self, Link},
     stepping::{PauseReason, Step, StepStart},
+    variables::WATCHES_KEY,
 };
 
 const BROWSER_KEY: &str = "toolbox.debugger.browser";
@@ -43,9 +45,12 @@ pub struct TargetTab {
 /// A call frame of the pause, at its original line when the script has a map.
 #[derive(Clone, Debug)]
 pub struct Frame {
+    pub call_frame_id: String,
+    pub name: String,
     pub script_id: String,
     pub source_url: String,
     pub line: u32,
+    pub scopes: Vec<ScopeRef>,
 }
 
 pub struct DebuggerPage {
@@ -65,6 +70,11 @@ pub struct DebuggerPage {
     pub(crate) placed: HashMap<String, String>,
     pub(crate) placing: HashSet<String>,
     pub(crate) frames: Option<Vec<Frame>>,
+    pub(crate) inspection: Inspection,
+    pub(crate) watches: Vec<String>,
+    pub(crate) watch_input: Entity<InputState>,
+    pub(crate) closed_sections: HashSet<String>,
+    pub(crate) is_library_frames_shown: bool,
     pub(crate) pause_reason: PauseReason,
     pub(crate) last_step: Option<Step>,
     pub(crate) step_start: Option<StepStart>,
@@ -77,6 +87,7 @@ pub struct DebuggerPage {
     pub(crate) files_scroll: UniformListScrollHandle,
     pub(crate) page_focus: FocusHandle,
     _filter_changes: Subscription,
+    _watch_entries: Subscription,
 }
 
 pub(crate) fn browser_key(browser: Browser) -> &'static str {
@@ -95,8 +106,12 @@ impl DebuggerPage {
                 cx.notify();
             }
         });
+        let watch_input =
+            cx.new(|cx| InputState::new(window, cx).placeholder(t("debugger.watch.add")));
+        let watch_entries = cx.subscribe_in(&watch_input, window, Self::watch_input_changed);
         let stored_browser: Option<String> = cx.store().get(BROWSER_KEY);
         let collapsed: Vec<String> = cx.store().get(COLLAPSED_FOLDERS_KEY).unwrap_or_default();
+        let closed_sections: Vec<String> = cx.store().get(CLOSED_SECTIONS_KEY).unwrap_or_default();
 
         Self {
             browser: match stored_browser.as_deref() {
@@ -118,6 +133,11 @@ impl DebuggerPage {
             placed: HashMap::new(),
             placing: HashSet::new(),
             frames: None,
+            inspection: Inspection::default(),
+            watches: cx.store().get(WATCHES_KEY).unwrap_or_default(),
+            watch_input,
+            closed_sections: closed_sections.into_iter().collect(),
+            is_library_frames_shown: false,
             pause_reason: PauseReason::Pause,
             last_step: None,
             step_start: None,
@@ -130,7 +150,23 @@ impl DebuggerPage {
             files_scroll: UniformListScrollHandle::new(),
             page_focus: cx.focus_handle(),
             _filter_changes: filter_changes,
+            _watch_entries: watch_entries,
         }
+    }
+
+    fn watch_input_changed(
+        &mut self,
+        input: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !matches!(event, InputEvent::PressEnter { .. }) {
+            return;
+        }
+        let text = input.read(cx).value().to_string();
+        self.add_watch(&text, cx);
+        input.update(cx, |input, cx| input.set_value("", window, cx));
     }
 
     pub(crate) fn change_browser(&mut self, browser: Browser, cx: &mut Context<Self>) {
@@ -223,7 +259,8 @@ impl Render for DebuggerPage {
                 .min_h_0()
                 .gap(px(COLUMN_GAP))
                 .child(self.render_files(window, cx))
-                .child(self.render_code(cx)),
+                .child(self.render_code(cx))
+                .child(self.render_sidebar(cx)),
             Status::Disconnected | Status::Connecting => self.render_connect(cx),
         };
 

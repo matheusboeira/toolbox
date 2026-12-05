@@ -475,8 +475,8 @@ impl DebuggerPage {
     }
 
     pub(crate) fn paused_line(&self, url: &str) -> Option<u32> {
-        let top = self.frames.as_ref()?.first()?;
-        (top.source_url == url).then_some(top.line)
+        let frame = self.selected_frame()?;
+        (frame.source_url == url).then_some(frame.line)
     }
 
     /// Shift+click turns an existing breakpoint off or on instead of removing it, as in the browser's own tools.

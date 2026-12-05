@@ -1,0 +1,406 @@
+use gpui::{
+    ClickEvent, Context, Div, FontWeight, InteractiveElement as _, ParentElement as _,
+    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, div,
+    prelude::FluentBuilder as _, px, relative,
+};
+use gpui_component::{Icon, Sizable as _, input::Input, tooltip::Tooltip};
+use gpui_kit_assets::IconName;
+use toolbox_i18n::{Param, t, t_with};
+use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
+
+use crate::{
+    files::{PANEL_HEADER_HEIGHT, TEXT_XS, panel_card},
+    page::{DebuggerPage, Frame},
+    urls::is_library_source,
+    variables::{Variable, VariableRow, child_path, variable_rows},
+};
+
+const SIDEBAR_WIDTH: f32 = 18. * REM;
+const TEXT_SM: f32 = 0.875 * REM;
+const ROW_RADIUS: f32 = 0.375 * REM;
+const CHEVRON_SIZE: f32 = 0.875 * REM;
+const SMALL_ICON_SIZE: f32 = 0.75 * REM;
+const NESTING_INDENT: f32 = 0.75 * REM;
+/// A long name leaves the rest of the row to its value.
+const NAME_MAX_SHARE: f32 = 0.6;
+const SCOPE_KINDS: [&str; 8] = [
+    "local", "closure", "block", "script", "catch", "with", "module", "eval",
+];
+const WATCH_PATH: &str = "watch";
+
+fn file_of(url: &str) -> &str {
+    let bare = url.split(['?', '#']).next().unwrap_or(url);
+    bare.rsplit('/').next().unwrap_or(bare)
+}
+
+fn scope_title(kind: &str) -> String {
+    if SCOPE_KINDS.contains(&kind) {
+        return t(&format!("debugger.scopes.{kind}"));
+    }
+    kind.to_owned()
+}
+
+fn chevron(is_open: bool) -> Icon {
+    let icon = if is_open {
+        IconName::ChevronDown
+    } else {
+        IconName::ChevronRight
+    };
+    Icon::new(icon).size(px(CHEVRON_SIZE)).flex_shrink_0()
+}
+
+impl DebuggerPage {
+    /// shortcut: rows are plain elements, not a virtual list, fine for the few hundred properties of a scope, switch
+    /// to a `uniform_list` if huge objects are opened often.
+    pub(crate) fn render_sidebar(&self, cx: &mut Context<Self>) -> Div {
+        let palette = *cx.palette();
+        let lead = match &self.frames {
+            Some(frames) => self.render_call_stack(frames, &palette, cx),
+            None => div()
+                .text_color(palette.muted_foreground)
+                .child(t(if self.tab_id.is_none() {
+                    "debugger.pickTab"
+                } else {
+                    "debugger.running"
+                })),
+        };
+
+        panel_card(&palette)
+            .w(px(SIDEBAR_WIDTH))
+            .flex_shrink_0()
+            .child(
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .h(px(PANEL_HEADER_HEIGHT))
+                    .px(px(0.75 * REM))
+                    .border_b_1()
+                    .border_color(palette.border)
+                    .text_size(px(TEXT_SM))
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(t("debugger.panel.debug")),
+            )
+            .child(
+                div()
+                    .id("debug-sidebar")
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .gap(px(0.75 * REM))
+                    .p(px(0.75 * REM))
+                    .text_size(px(TEXT_XS))
+                    .child(lead)
+                    .child(self.render_watch(&palette, cx))
+                    .children(self.render_scopes(&palette, cx)),
+            )
+    }
+
+    fn is_section_open(&self, id: &str) -> bool {
+        !self.closed_sections.contains(id)
+    }
+
+    fn render_section(
+        &self,
+        id: &str,
+        title: String,
+        count: Option<usize>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let palette = *cx.palette();
+        let toggled = id.to_owned();
+        let header_id: SharedString = format!("section-{id}").into();
+        let header = div()
+            .id(header_id)
+            .flex()
+            .items_center()
+            .gap(px(0.25 * REM))
+            .py(px(0.125 * REM))
+            .rounded(px(ROW_RADIUS))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(palette.muted_foreground)
+            .hover(|header| header.text_color(palette.foreground))
+            .on_click(
+                cx.listener(move |page, _: &ClickEvent, _, cx| page.toggle_section(&toggled, cx)),
+            )
+            .child(chevron(self.is_section_open(id)))
+            .child(div().truncate().child(title))
+            .children(
+                count.map(|count| div().ml_auto().pl(px(0.5 * REM)).child(count.to_string())),
+            );
+
+        div().flex().flex_col().gap(px(0.25 * REM)).child(header)
+    }
+
+    /// Library frames fold into one line, except the one selected, which stays where it is.
+    fn render_call_stack(
+        &self,
+        frames: &[Frame],
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let section = self.render_section("stack", t("debugger.callStack"), Some(frames.len()), cx);
+        if !self.is_section_open("stack") {
+            return section;
+        }
+        let selected = self.inspection.frame_index;
+        let library_count = frames
+            .iter()
+            .filter(|frame| is_library_source(&frame.source_url))
+            .count();
+        let rows: Vec<Stateful<Div>> = frames
+            .iter()
+            .enumerate()
+            .filter(|(index, frame)| {
+                self.is_library_frames_shown
+                    || *index == selected
+                    || !is_library_source(&frame.source_url)
+            })
+            .map(|(index, frame)| self.render_frame_row(index, frame, palette, cx))
+            .collect();
+        let toggle =
+            (library_count > 0).then(|| self.render_library_toggle(library_count, palette, cx));
+
+        section.children(rows).children(toggle)
+    }
+
+    fn render_frame_row(
+        &self,
+        index: usize,
+        frame: &Frame,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let title: SharedString = frame.source_url.clone().into();
+        let name = if frame.name.is_empty() {
+            t("debugger.anonymous")
+        } else {
+            frame.name.clone()
+        };
+        div()
+            .id(("frame", index))
+            .flex()
+            .min_w_0()
+            .justify_between()
+            .gap(px(0.5 * REM))
+            .px(px(0.5 * REM))
+            .py(px(0.25 * REM))
+            .rounded(px(ROW_RADIUS))
+            .hover(|row| row.bg(palette.accent))
+            .when(index == self.inspection.frame_index, |row| {
+                row.bg(palette.selected)
+            })
+            .when(is_library_source(&frame.source_url), |row| {
+                row.text_color(palette.muted_foreground)
+            })
+            .tooltip(move |window, cx| Tooltip::new(title.clone()).build(window, cx))
+            .on_click(cx.listener(move |page, _: &ClickEvent, _, cx| page.select_frame(index, cx)))
+            .child(div().truncate().font_family(MONO_FONT).child(name))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .text_color(palette.muted_foreground)
+                    .child(format!("{}:{}", file_of(&frame.source_url), frame.line + 1)),
+            )
+    }
+
+    fn render_library_toggle(
+        &self,
+        count: usize,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let label = if self.is_library_frames_shown {
+            t("debugger.libraryFrames.hide")
+        } else {
+            t_with(
+                "debugger.libraryFrames.show",
+                &[("count", Param::Number(count as i64))],
+            )
+        };
+        div()
+            .id("library-frames")
+            .px(px(0.5 * REM))
+            .py(px(0.25 * REM))
+            .rounded(px(ROW_RADIUS))
+            .text_color(palette.muted_foreground)
+            .hover(|row| row.bg(palette.accent).text_color(palette.foreground))
+            .on_click(cx.listener(|page, _: &ClickEvent, _, cx| {
+                page.is_library_frames_shown = !page.is_library_frames_shown;
+                cx.notify();
+            }))
+            .child(label)
+    }
+
+    /// Values are evaluated again on every pause and frame change; while running there is no frame to evaluate in.
+    fn render_watch(&self, palette: &Palette, cx: &mut Context<Self>) -> Div {
+        let section = self.render_section(
+            "watch",
+            t("debugger.watch.title"),
+            Some(self.watches.len()),
+            cx,
+        );
+        if !self.is_section_open("watch") {
+            return section;
+        }
+        let fallback = t(if self.frames.is_some() {
+            "debugger.watch.unavailable"
+        } else {
+            "debugger.watch.waiting"
+        });
+        let watched: Vec<Variable> = self
+            .watches
+            .iter()
+            .map(|expression| {
+                self.inspection
+                    .watch_values
+                    .get(expression)
+                    .cloned()
+                    .unwrap_or_else(|| Variable {
+                        name: expression.clone(),
+                        value: fallback.clone(),
+                        object_id: None,
+                    })
+            })
+            .collect();
+        let rows = variable_rows(WATCH_PATH, &watched, 0, &self.inspection.tree());
+        let elements: Vec<Stateful<Div>> = rows
+            .iter()
+            .enumerate()
+            .map(|(index, row)| {
+                let element = self.render_variable_row(WATCH_PATH, index, row, palette, cx);
+                if row.depth > 0 {
+                    return element;
+                }
+                element.child(self.render_watch_remove(index, &row.variable.name, palette, cx))
+            })
+            .collect();
+
+        section.children(elements).child(
+            div()
+                .font_family(MONO_FONT)
+                .child(Input::new(&self.watch_input).small()),
+        )
+    }
+
+    fn render_watch_remove(
+        &self,
+        index: usize,
+        expression: &str,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let label: SharedString = t_with(
+            "debugger.watch.remove",
+            &[("expression", Param::Text(expression))],
+        )
+        .into();
+        let removed = expression.to_owned();
+        div()
+            .id(("watch-remove", index))
+            .flex_shrink_0()
+            .p(px(0.125 * REM))
+            .rounded(px(ROW_RADIUS))
+            .invisible()
+            .group_hover(row_group(WATCH_PATH, index), |button| button.visible())
+            .text_color(palette.muted_foreground)
+            .hover(|button| button.text_color(palette.foreground))
+            .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+            .on_click(cx.listener(move |page, _: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                page.remove_watch(&removed, cx);
+            }))
+            .child(Icon::new(IconName::X).size(px(SMALL_ICON_SIZE)))
+    }
+
+    fn render_scopes(&self, palette: &Palette, cx: &mut Context<Self>) -> Vec<Div> {
+        let Some(frame) = self.selected_frame() else {
+            return Vec::new();
+        };
+        let scopes = frame.scopes.clone();
+        scopes
+            .iter()
+            .enumerate()
+            .map(|(index, scope)| {
+                let id = format!("scope-{}", scope.kind);
+                let variables = scope
+                    .object_id
+                    .as_ref()
+                    .and_then(|object_id| self.inspection.children.get(object_id));
+                let section =
+                    self.render_section(&id, scope_title(&scope.kind), variables.map(Vec::len), cx);
+                let (Some(variables), true) = (variables, self.is_section_open(&id)) else {
+                    return section;
+                };
+                let path = child_path("scope", &index.to_string());
+                let rows = variable_rows(&path, variables, 0, &self.inspection.tree());
+                section.children(rows.iter().enumerate().map(|(row_index, row)| {
+                    self.render_variable_row(&path, row_index, row, palette, cx)
+                }))
+            })
+            .collect()
+    }
+
+    fn render_variable_row(
+        &self,
+        list: &str,
+        index: usize,
+        row: &VariableRow,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let group = row_group(list, index);
+        let title: SharedString = row.variable.value.clone().into();
+        let value = one_line(&row.variable.value);
+        let opened = row
+            .variable
+            .object_id
+            .clone()
+            .map(|object_id| (row.path.clone(), object_id));
+        div()
+            .id(group.clone())
+            .group(group)
+            .flex()
+            .min_w_0()
+            .items_center()
+            .gap(px(0.25 * REM))
+            .pl(px(0.25 * REM + row.depth as f32 * NESTING_INDENT))
+            .pr(px(0.25 * REM))
+            .py(px(0.125 * REM))
+            .rounded(px(ROW_RADIUS))
+            .font_family(MONO_FONT)
+            .hover(|line| line.bg(palette.accent))
+            .tooltip(move |window, cx| Tooltip::new(title.clone()).build(window, cx))
+            .when_some(opened, |line, (path, object_id)| {
+                line.on_click(cx.listener(move |page, _: &ClickEvent, _, cx| {
+                    page.toggle_variable(&path, &object_id, cx)
+                }))
+            })
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .when(row.variable.object_id.is_none(), |icon| icon.invisible())
+                    .child(chevron(row.is_open).size(px(SMALL_ICON_SIZE))),
+            )
+            .child(
+                div()
+                    .min_w_0()
+                    .max_w(relative(NAME_MAX_SHARE))
+                    .truncate()
+                    .text_color(palette.primary_ink)
+                    .child(row.variable.name.clone()),
+            )
+            .child(div().min_w_0().flex_1().truncate().child(value))
+    }
+}
+
+/// A function's source spans lines; a row shows it on one, as the web's truncated text does.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn row_group(list: &str, index: usize) -> SharedString {
+    format!("{list}-row-{index}").into()
+}

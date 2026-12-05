@@ -104,7 +104,7 @@ few pixels closer than 8 px. All of it was driven through window messages, never
 
 ## Debugger page
 
-Stage 1, part 1. It reuses `src-tauri/src/debugger.rs` (the browser link) through `toolbox-core`, which is why
+Stage 1. It reuses `src-tauri/src/debugger.rs` (the browser link) through `toolbox-core`, which is why
 native now depends on `tungstenite`, the same crate src-tauri uses. Ported: connecting to a dedicated or the main
 profile of Edge or Chrome, the target menu (tabs, refresh, disconnect), the file list (folders, filter, internal
 files folded, collapsed folders kept), source maps (inline or fetched in the page), the code with syntax colors,
@@ -112,7 +112,12 @@ tabs (preview, pin, back / forward, close), breakpoints placed on the original l
 next line with code, toggled on or off with Shift+click), the paused line, resume / pause / step over / into / out
 by original line (F5, F10, F11, Shift+F11) with `node_modules` blackboxed, and the shortcuts help.
 
-Known gaps: no call stack, variables or watch yet (part 2); no column handles, Ctrl+P, search in code or side
+Part 2 adds the debug column: the call stack (library frames folded, a click selects the frame, opens its line and
+loads its scopes), the scopes' variables opened level by level, and the watched expressions (kept between runs,
+evaluated on every pause and frame change without side effects). Sections fold, and stay folded between runs.
+
+Known gaps: no breakpoint list and no editing of values yet; the column has no network, logs or mocks tabs; no
+column handles, Ctrl+P, search in code or side
 panels; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not
 connect, in the Tauri app too; Chrome works. Shift+click, Ctrl+W and Alt+arrows were not driven in the window.

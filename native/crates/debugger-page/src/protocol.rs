@@ -10,6 +10,7 @@ use toolbox_storage::AppStore as _;
 
 use crate::{
     breakpoints::{self, BREAKPOINTS_KEY, Breakpoint},
+    inspect::{Inspection, scopes_of},
     open_files::Place,
     page::{DebuggerPage, Frame, Status, TargetTab},
     scripts::{LoadedScript, Source, source_lines},
@@ -27,12 +28,28 @@ const DEVTOOLS_SCHEME: &str = "devtools://";
 /// What an answer from the browser is for, by the id of the command it answers.
 pub enum Reply {
     Ignored,
-    Targets { is_attaching: bool },
+    Targets {
+        is_attaching: bool,
+    },
     Attached,
     TargetInfo,
-    SourceMap { script_id: String },
-    ScriptSource { script_id: String },
-    Placed { key: String, line: u32 },
+    SourceMap {
+        script_id: String,
+    },
+    ScriptSource {
+        script_id: String,
+    },
+    Placed {
+        key: String,
+        line: u32,
+    },
+    Children {
+        object_id: String,
+    },
+    Watch {
+        expression: String,
+        call_frame_id: String,
+    },
 }
 
 impl DebuggerPage {
@@ -75,6 +92,7 @@ impl DebuggerPage {
         self.placing.clear();
         self.step_start = None;
         self.frames = None;
+        self.inspection = Inspection::default();
     }
 
     fn call(&mut self, reply: Reply, method: &str, params: Value) {
@@ -169,6 +187,11 @@ impl DebuggerPage {
             }
             Reply::ScriptSource { script_id } => self.read_script_source(&script_id, &result),
             Reply::Placed { key, line } => self.placed_breakpoint(&key, line, &result, cx),
+            Reply::Children { object_id } => self.children_loaded(object_id, &result),
+            Reply::Watch {
+                expression,
+                call_frame_id,
+            } => self.watch_evaluated(expression, &call_frame_id, &result),
         }
     }
 
@@ -180,7 +203,10 @@ impl DebuggerPage {
         cx: &mut Context<Self>,
     ) {
         match reply {
-            Reply::Ignored | Reply::SourceMap { .. } => return,
+            Reply::Ignored
+            | Reply::SourceMap { .. }
+            | Reply::Children { .. }
+            | Reply::Watch { .. } => return,
             Reply::Placed { key, .. } => {
                 self.placing.remove(&key);
             }
@@ -239,7 +265,10 @@ impl DebuggerPage {
         match method {
             "Debugger.scriptParsed" => self.load_script(params, window, cx),
             "Debugger.paused" => self.paused(params, window),
-            "Debugger.resumed" => self.frames = None,
+            "Debugger.resumed" => {
+                self.frames = None;
+                self.inspection = Inspection::default();
+            }
             _ => {}
         }
     }
@@ -317,9 +346,18 @@ impl DebuggerPage {
             },
         };
         Frame {
+            call_frame_id: call_frame["callFrameId"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+            name: call_frame["functionName"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
             script_id: script_id.to_owned(),
             source_url: place.source_url,
             line: place.line,
+            scopes: scopes_of(call_frame),
         }
     }
 
@@ -348,6 +386,8 @@ impl DebuggerPage {
             });
         }
         self.frames = Some(frames);
+        self.inspection = Inspection::default();
+        self.inspect_frame();
         window.activate_window();
     }
 
