@@ -1,13 +1,13 @@
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{collections::HashSet, path::Path, sync::Arc, time::Duration};
 
 use gpui::{
-    App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, KeyDownEvent,
-    ListAlignment, ListState, ParentElement as _, PathPromptOptions, Render, ScrollStrategy,
-    Styled as _, Subscription, Task, Window, div, px,
+    App, AppContext as _, Context, Entity, FocusHandle, Focusable as _, InteractiveElement as _,
+    IntoElement, KeyDownEvent, ListAlignment, ListState, ParentElement as _, PathPromptOptions,
+    Render, ScrollStrategy, Styled as _, Subscription, Task, Window, div, px,
 };
 use gpui_component::{
     WindowExt as _,
-    input::{InputEvent, InputState},
+    input::{IndentInline, InputEvent, InputState, MoveRight},
     notification::{Notification, NotificationType},
 };
 use serde::{Deserialize, Serialize};
@@ -21,8 +21,14 @@ use toolbox_storage::AppStore as _;
 use toolbox_theme::REM;
 
 use crate::{
-    rows::{ResultRow, line_width, result_rows},
+    favorites::{FAVORITES_KEY, FavoriteFile, toggle_favorite},
+    find::FindState,
+    recent::{RECENT_KEY, RecentSearch, remember_search},
+    rows::{ResultRow, folder_of, line_width, result_rows},
+    scope::{FileScope, SCOPE_KEY, ScopeFields},
     search_run::{self, ContentOptions, SearchMode, SearchRequest, SearchState, ShowsSearch},
+    split::stored_split,
+    syntax::{LineColors, color_lines, syntax_for},
 };
 
 /// The wait after the last key before searching, the web UI's `SEARCH_DELAY_MILLISECONDS`.
@@ -31,11 +37,18 @@ const SEARCH_DELAY: Duration = Duration::from_millis(425);
 const PAGE_GAP: f32 = REM;
 const LIST_OVERDRAW: f32 = 200.;
 const PAGE_STEP: usize = 10;
+const SUGGESTION_STEPS: [(&str, isize); 4] = [
+    ("down", 1),
+    ("up", -1),
+    ("pagedown", PAGE_STEP as isize),
+    ("pageup", -(PAGE_STEP as isize)),
+];
 
 const MODE_KEY: &str = "toolbox.search.mode";
 const OPTIONS_KEY: &str = "toolbox.search.options";
 const ROOTS_KEY: &str = "toolbox.search.roots";
 const TEXT_KEY: &str = "toolbox.search.text";
+const SPLIT_KEY: &str = "toolbox.search.split";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,6 +62,7 @@ pub struct LoadedPreview {
     pub path: String,
     pub preview: Result<Preview, String>,
     pub widest_line: Option<usize>,
+    pub colors: Vec<LineColors>,
     pub openers: Vec<OpenerInfo>,
 }
 
@@ -59,13 +73,32 @@ pub struct SearchPage {
     pub(crate) roots: Vec<SearchRoot>,
     pub(crate) search: SearchState,
     pub(crate) searched_roots: Vec<String>,
-    pub(crate) has_query: bool,
+    pub(crate) is_showing_results: bool,
     pub(crate) rows: Vec<ResultRow>,
     files_in_rows: usize,
     pub(crate) selected: usize,
     pub(crate) list: ListState,
     pub(crate) loaded: Option<LoadedPreview>,
     pub(crate) preview_scroll: gpui::UniformListScrollHandle,
+    pub(crate) split: f32,
+    pub(crate) split_focus: FocusHandle,
+    /// Clicking the page where nothing takes focus focuses it, so its shortcuts keep working.
+    page_focus: FocusHandle,
+    pub(crate) find: Option<FindState>,
+    pub(crate) scope: FileScope,
+    pub(crate) scope_fields: ScopeFields,
+    pub(crate) is_scope_shown: bool,
+    pub(crate) recent: Vec<RecentSearch>,
+    pub(crate) favorites: Vec<FavoriteFile>,
+    /// A favorite picked from the start screen, shown alone in place of a search.
+    pub(crate) viewed: Option<FavoriteFile>,
+    searched_text: String,
+    pub(crate) is_suggestions_open: bool,
+    /// The list row Enter picks, counting the favorites first.
+    pub(crate) highlighted: Option<usize>,
+    /// The favorite paths found on disk when the list last opened.
+    pub(crate) existing: Option<HashSet<String>>,
+    pub(crate) existing_task: Option<Task<()>>,
     pub(crate) openers: Arc<Openers>,
     generation: Arc<SearchGeneration>,
     search_task: Option<Task<()>>,
@@ -77,6 +110,15 @@ pub struct SearchPage {
 impl ShowsSearch for SearchPage {
     fn search_state(&mut self) -> &mut SearchState {
         &mut self.search
+    }
+
+    fn search_finished(&mut self, cx: &mut Context<Self>) {
+        let finished = self.searched_text.trim();
+        if finished.is_empty() || self.search.files.is_empty() {
+            return;
+        }
+        self.recent = remember_search(&self.recent, RecentSearch::new(finished, self.mode));
+        self.save(RECENT_KEY, &self.recent, cx);
     }
 }
 
@@ -92,15 +134,18 @@ impl SearchPage {
                 .map(|path| SearchRoot { path, is_on: true })
                 .collect()
         });
+        let scope: FileScope = store.get(SCOPE_KEY).unwrap_or_default();
+        let recent = store.get(RECENT_KEY).unwrap_or_default();
+        let favorites = store.get(FAVORITES_KEY).unwrap_or_default();
         let input = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder(placeholder(mode))
                 .default_value(text)
         });
-        let input_changes = cx.subscribe(&input, |page, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Change) {
-                page.text_changed(cx);
-            }
+        let input_changes = cx.subscribe(&input, |page, _, event: &InputEvent, cx| match event {
+            InputEvent::Change => page.text_changed(cx),
+            InputEvent::Blur => page.close_suggestions(cx),
+            _ => {}
         });
         input.update(cx, |input, cx| input.focus(window, cx));
 
@@ -111,13 +156,28 @@ impl SearchPage {
             roots,
             search: SearchState::default(),
             searched_roots: Vec::new(),
-            has_query: false,
+            is_showing_results: false,
             rows: Vec::new(),
             files_in_rows: 0,
             selected: 0,
             list: ListState::new(0, ListAlignment::Top, px(LIST_OVERDRAW)),
             loaded: None,
             preview_scroll: gpui::UniformListScrollHandle::new(),
+            split: stored_split(cx.store().get(SPLIT_KEY)),
+            split_focus: cx.focus_handle(),
+            page_focus: cx.focus_handle(),
+            find: None,
+            scope_fields: ScopeFields::new(&scope, window, cx),
+            is_scope_shown: scope.is_scoped(),
+            scope,
+            recent,
+            favorites,
+            viewed: None,
+            searched_text: String::new(),
+            is_suggestions_open: false,
+            highlighted: None,
+            existing: None,
+            existing_task: None,
             openers: Arc::new(Openers::detect()),
             generation: Arc::new(SearchGeneration::default()),
             search_task: None,
@@ -151,6 +211,11 @@ impl SearchPage {
 
     fn text_changed(&mut self, cx: &mut Context<Self>) {
         self.save(TEXT_KEY, &self.text(cx), cx);
+        self.highlighted = None;
+        self.search_after_typing(cx);
+    }
+
+    pub(crate) fn search_after_typing(&mut self, cx: &mut Context<Self>) {
         self.debounce = Some(cx.spawn(async move |page, cx| {
             cx.background_executor().timer(SEARCH_DELAY).await;
             page.update(cx, |page, cx| page.start_search(cx)).ok();
@@ -165,27 +230,141 @@ impl SearchPage {
             .filter(|root| root.is_on)
             .map(|root| root.path.clone())
             .collect();
-        self.has_query = !text.trim().is_empty();
+        self.is_showing_results = !text.trim().is_empty();
+        self.viewed = None;
         self.search = SearchState::default();
         self.selected = 0;
         self.debounce = None;
         self.search_task = None;
         self.refresh_rows(cx);
-        if !self.has_query || self.searched_roots.is_empty() {
+        if !self.is_showing_results || self.searched_roots.is_empty() {
             cx.notify();
             return;
         }
 
         self.search.is_searching = true;
+        self.searched_text = text.clone();
         let request = SearchRequest {
             text,
             mode: self.mode,
             roots: self.searched_roots.clone(),
-            filter: String::new(),
+            filter: self.scope.filter(),
             options: self.options,
         };
         self.search_task = Some(search_run::start(request, &self.generation, cx));
         cx.notify();
+    }
+
+    pub(crate) fn view_favorite(
+        &mut self,
+        favorite: &FavoriteFile,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.generation.start();
+        self.search_task = None;
+        self.debounce = None;
+        self.viewed = Some(favorite.clone());
+        self.searched_roots = vec![folder_of(&favorite.path).to_owned()];
+        self.is_showing_results = true;
+        self.search = SearchState {
+            files: vec![favorite.as_found()],
+            ..SearchState::default()
+        };
+        self.selected = 0;
+        self.refresh_rows(cx);
+        self.input.update(cx, |input, cx| input.focus(window, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn open_favorite(&self, favorite: &FavoriteFile, window: &mut Window, cx: &mut App) {
+        if let Some(opener) = self.openers.for_path(Path::new(&favorite.path)).first() {
+            open_file(&self.openers, opener, &favorite.path, None, window, cx);
+        }
+    }
+
+    pub(crate) fn toggle_favorite(&mut self, cx: &mut Context<Self>) {
+        let Some(file) = self.file() else { return };
+        self.favorites = toggle_favorite(&self.favorites, &file.path, &file.name);
+        self.save(FAVORITES_KEY, &self.favorites, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn pick_recent(
+        &mut self,
+        search: &RecentSearch,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.input.update(cx, |input, cx| {
+            input.set_value(search.text.clone(), window, cx)
+        });
+        self.save(TEXT_KEY, &search.text, cx);
+        self.change_mode(search.mode, window, cx);
+    }
+
+    /// Tab reaches the page as the field's action, before any key listener.
+    fn take_ghost_on_tab(&mut self, _: &IndentInline, window: &mut Window, cx: &mut Context<Self>) {
+        let ghost = self
+            .ghost_search(cx)
+            .filter(|_| self.input.focus_handle(cx).is_focused(window));
+        self.take_ghost(ghost, window, cx);
+    }
+
+    fn take_ghost_on_right(&mut self, _: &MoveRight, window: &mut Window, cx: &mut Context<Self>) {
+        let is_at_end = self.input.read(cx).cursor() == self.text(cx).len();
+        let ghost = self
+            .ghost_search(cx)
+            .filter(|_| is_at_end && self.input.focus_handle(cx).is_focused(window));
+        self.take_ghost(ghost, window, cx);
+    }
+
+    /// A capture listener lets the action go on unless it stops it.
+    fn take_ghost(
+        &mut self,
+        ghost: Option<RecentSearch>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(ghost) = ghost else { return };
+        self.pick_search_from_list(&ghost, window, cx);
+        cx.stop_propagation();
+    }
+
+    /// ↓ in the empty field opens the list, and the open list takes the keys that move through it.
+    fn take_suggestion_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let keystroke = &event.keystroke;
+        let text = self.text(cx);
+        if !self.is_suggesting(cx) {
+            let opens_history = keystroke.key == "down" && text.is_empty();
+            if opens_history {
+                self.open_history(cx);
+            }
+            return opens_history;
+        }
+
+        let step = SUGGESTION_STEPS
+            .iter()
+            .find(|(key, _)| *key == keystroke.key)
+            .map(|(_, step)| *step);
+        let is_in_list = self.highlighted.is_some() || step.is_some() || keystroke.key == "escape";
+        if !is_in_list {
+            return false;
+        }
+        match keystroke.key.as_str() {
+            "escape" => self.close_suggestions(cx),
+            "enter" => return self.pick_highlighted(keystroke.modifiers.control, window, cx),
+            _ => match step {
+                Some(step) => self.move_highlight(step, cx),
+                None => return false,
+            },
+        }
+        true
     }
 
     /// Keeps the list's measured rows in step with the files streamed in so far.
@@ -297,7 +476,7 @@ impl SearchPage {
     }
 
     /// Centres the preview on the selected line, or goes back to the top for a file found by name.
-    fn reveal_line(&self) {
+    pub(crate) fn reveal_line(&self) {
         match self.line() {
             Some(line) => self
                 .preview_scroll
@@ -333,26 +512,33 @@ impl SearchPage {
         let reading = cx.background_executor().spawn(async move {
             let preview = toolbox_core::preview::read_preview(Path::new(&read_path))
                 .map_err(|_| "read-failed".to_owned());
-            let widest_line = match &preview {
-                Ok(Preview::Text { lines, .. }) => lines
-                    .iter()
-                    .enumerate()
-                    .max_by_key(|(_, line)| line_width(line))
-                    .map(|(index, _)| index),
-                _ => None,
+            let (widest_line, colors) = match &preview {
+                Ok(Preview::Text { lines, .. }) => (
+                    lines
+                        .iter()
+                        .enumerate()
+                        .max_by_key(|(_, line)| line_width(line))
+                        .map(|(index, _)| index),
+                    syntax_for(&read_path)
+                        .map(|syntax| color_lines(syntax, lines))
+                        .unwrap_or_default(),
+                ),
+                _ => (None, Vec::new()),
             };
-            (preview, widest_line)
+            (preview, widest_line, colors)
         });
         self.preview_task = Some(cx.spawn(async move |page, cx| {
-            let (preview, widest_line) = reading.await;
+            let (preview, widest_line, colors) = reading.await;
             page.update(cx, |page, cx| {
                 page.loaded = Some(LoadedPreview {
                     path,
                     preview,
                     widest_line,
+                    colors,
                     openers,
                 });
                 page.reveal_line();
+                page.refresh_find(cx);
                 cx.notify();
             })
             .ok();
@@ -383,7 +569,11 @@ impl SearchPage {
         window.push_notification(note, cx);
     }
 
-    fn save(&self, key: &str, value: &impl Serialize, cx: &mut Context<Self>) {
+    pub(crate) fn save_split(&self, cx: &mut Context<Self>) {
+        self.save(SPLIT_KEY, &self.split, cx);
+    }
+
+    pub(crate) fn save(&self, key: &str, value: &impl Serialize, cx: &mut Context<Self>) {
         if let Err(error) = cx.store_mut().set(key, value) {
             eprintln!("saving {key}: {error}");
         }
@@ -392,6 +582,27 @@ impl SearchPage {
     fn handle_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         let is_plain = !keystroke.modifiers.modified();
+        if keystroke.key == "f" && keystroke.modifiers.control && !keystroke.modifiers.shift {
+            self.open_find(window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        let is_in_find = self
+            .find
+            .as_ref()
+            .is_some_and(|find| find.input.focus_handle(cx).is_focused(window));
+        if is_in_find {
+            if keystroke.key == "escape" {
+                self.close_find(cx);
+                self.input.update(cx, |input, cx| input.focus(window, cx));
+                cx.stop_propagation();
+            }
+            return;
+        }
+        if self.take_suggestion_key(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
         let step = match keystroke.key.as_str() {
             "down" if is_plain => Some(1),
             "up" if is_plain => Some(-1),
@@ -431,25 +642,12 @@ impl Render for SearchPage {
             .size_full()
             .min_h_0()
             .gap(px(PAGE_GAP))
+            .track_focus(&self.page_focus)
             .capture_key_down(cx.listener(Self::handle_key))
+            .capture_action(cx.listener(Self::take_ghost_on_tab))
+            .capture_action(cx.listener(Self::take_ghost_on_right))
             .child(self.render_bar(window, cx))
-            .child(self.render_body(cx))
-    }
-}
-
-impl SearchPage {
-    fn render_body(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = div().flex().flex_1().min_h_0().gap(px(PAGE_GAP));
-        if !self.has_query {
-            return body;
-        }
-
-        let body = body.child(self.render_results(cx));
-        if self.rows.is_empty() {
-            body
-        } else {
-            body.child(self.render_preview(cx))
-        }
+            .child(self.render_body(window, cx))
     }
 }
 

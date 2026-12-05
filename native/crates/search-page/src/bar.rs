@@ -6,7 +6,7 @@ use gpui::{
     prelude::FluentBuilder as _, px,
 };
 use gpui_component::{
-    Icon, Sizable as _,
+    Icon, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     input::Input,
     tooltip::Tooltip,
@@ -19,6 +19,7 @@ use crate::{
     page::{SearchPage, SearchRoot},
     rows::files_per_root,
     search_run::{ContentOptions, SearchMode},
+    shortcuts::shortcuts_help,
 };
 
 const BAR_GAP: f32 = 0.5 * REM;
@@ -78,7 +79,7 @@ impl OptionToggle {
     }
 }
 
-fn mode_icon(mode: SearchMode) -> IconName {
+pub(crate) fn mode_icon(mode: SearchMode) -> IconName {
     match mode {
         SearchMode::All => IconName::Search,
         SearchMode::Apps => IconName::AppWindow,
@@ -105,8 +106,31 @@ impl SearchPage {
             .flex()
             .flex_col()
             .gap(px(BAR_GAP))
-            .child(div().flex().items_center().child(self.render_modes(cx)))
-            .child(self.render_field(cx))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(BAR_GAP))
+                    .child(self.render_modes(cx))
+                    .child(shortcuts_help()),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(BAR_GAP))
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .child(self.render_field(cx))
+                            .children(self.render_ghost(cx))
+                            .children(self.render_suggestions(cx)),
+                    )
+                    .child(self.render_scope_toggle(cx)),
+            )
+            .children(self.render_scope(cx))
             .child(self.render_folders(window, cx))
     }
 
@@ -168,6 +192,22 @@ impl SearchPage {
             .suffix(toggles)
     }
 
+    fn render_scope_toggle(&self, cx: &mut Context<Self>) -> Button {
+        let palette = *cx.palette();
+        let icon = Icon::new(IconName::Funnel)
+            .size(px(ICON_SIZE))
+            .when(self.scope.is_scoped(), |icon| {
+                icon.text_color(palette.primary_ink)
+            });
+
+        Button::new("scope-toggle")
+            .outline()
+            .icon(icon)
+            .tooltip(t("search.filter.label"))
+            .selected(self.is_scope_shown)
+            .on_click(cx.listener(|page, _: &ClickEvent, _, cx| page.toggle_scope_shown(cx)))
+    }
+
     fn option_toggle(
         &self,
         toggle: OptionToggle,
@@ -209,7 +249,7 @@ impl SearchPage {
 
     fn render_folders(&self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.palette();
-        let counts = self.has_query.then(|| {
+        let counts = self.is_showing_results.then(|| {
             let paths: Vec<String> = self.roots.iter().map(|root| root.path.clone()).collect();
             files_per_root(&self.search.files, &paths)
         });

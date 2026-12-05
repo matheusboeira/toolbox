@@ -1,15 +1,16 @@
 use std::ops::Range;
 
 use gpui::{
-    AnyElement, ClickEvent, Context, FontWeight, InteractiveElement as _, IntoElement,
-    ListHorizontalSizingBehavior, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledText, div, prelude::FluentBuilder as _, px,
-    uniform_list,
+    AnyElement, ClickEvent, Context, FontWeight, HighlightStyle, Hsla, InteractiveElement as _,
+    IntoElement, ListHorizontalSizingBehavior, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, StyledText, combine_highlights, div,
+    prelude::FluentBuilder as _, px, uniform_list,
 };
 use gpui_component::{
     Disableable as _, Icon, Sizable as _,
-    button::{Button, DropdownButton},
+    button::{Button, ButtonVariants as _, DropdownButton},
     menu::PopupMenuItem,
+    scroll::{ScrollableElement as _, ScrollbarAxis},
     tooltip::Tooltip,
 };
 use gpui_kit_assets::IconName;
@@ -18,6 +19,7 @@ use toolbox_i18n::{error_text, format_bytes, format_date, t};
 use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
 
 use crate::{
+    favorites::UNKNOWN_SIZE,
     kind::{extension_of, file_kind_of},
     page::{LoadedPreview, SearchPage},
     results::{CARD_HEADER_HEIGHT, CARD_RADIUS, match_style},
@@ -97,8 +99,11 @@ impl SearchPage {
                 .child(t("search.preview.truncated"))
         });
 
+        let find_bar = self.render_find_bar(cx);
+
         card.child(self.render_preview_header(file, loaded, &palette, cx))
             .child(body)
+            .children(find_bar)
             .children(truncated)
             .into_any_element()
     }
@@ -156,7 +161,35 @@ impl SearchPage {
                             .child(folder_of(&file.path).to_owned()),
                     ),
             )
+            .child(self.favorite_button(file, palette, cx))
             .child(self.go_to_file(loaded.map_or(&[], |loaded| loaded.openers.as_slice()), cx))
+    }
+
+    fn favorite_button(
+        &self,
+        file: &FoundFile,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Button {
+        let is_favorite = self
+            .favorites
+            .iter()
+            .any(|favorite| favorite.path == file.path);
+        let (icon, label_key) = if is_favorite {
+            (
+                Icon::new(IconName::StarFill).text_color(palette.primary_ink),
+                "search.favorites.remove",
+            )
+        } else {
+            (Icon::new(IconName::Star), "search.favorites.add")
+        };
+
+        Button::new("favorite")
+            .ghost()
+            .small()
+            .icon(icon)
+            .tooltip(t(label_key))
+            .on_click(cx.listener(|page, _: &ClickEvent, _, cx| page.toggle_favorite(cx)))
     }
 
     fn go_to_file(&self, openers: &[OpenerInfo], cx: &mut Context<Self>) -> DropdownButton {
@@ -218,27 +251,37 @@ impl SearchPage {
         widest_line: Option<usize>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        uniform_list(
+        let lines = uniform_list(
             "preview-lines",
             count,
             cx.processor(|page, range: Range<usize>, _window, cx| {
                 let palette = *cx.palette();
+                let is_finding = page.is_finding(cx);
                 range
-                    .filter_map(|index| page.render_line(index, &palette))
+                    .filter_map(|index| page.render_line(index, is_finding, &palette))
                     .collect::<Vec<_>>()
             }),
         )
         .track_scroll(&self.preview_scroll)
         .with_width_from_item(widest_line)
         .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
-        .flex_1()
+        .size_full()
         .py(px(0.5 * REM))
         .font_family(MONO_FONT)
-        .text_size(px(TEXT_XS))
-        .into_any_element()
+        .text_size(px(TEXT_XS));
+
+        div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .child(lines)
+            .scrollbar(&self.preview_scroll, ScrollbarAxis::Both)
+            .into_any_element()
     }
 
-    fn render_line(&self, index: usize, palette: &Palette) -> Option<AnyElement> {
+    /// While Find has a query, its matches take the place of the search's, and its current match makes the line
+    /// the active one.
+    fn render_line(&self, index: usize, is_finding: bool, palette: &Palette) -> Option<AnyElement> {
         let Some(LoadedPreview {
             preview: Ok(Preview::Text { lines, .. }),
             ..
@@ -248,15 +291,36 @@ impl SearchPage {
         };
         let text = lines.get(index)?;
         let number = index as u64 + 1;
-        let hits = self
-            .file()
-            .and_then(|file| file.hits.iter().find(|hit| hit.line == number));
-        let ranges = hits.map_or_else(Vec::new, |hit| byte_ranges(text, &hit.ranges));
+        let (matches, active_line) = if is_finding {
+            self.found_on_line(index, palette)
+        } else {
+            (self.hits_on_line(text, number, palette), self.line())
+        };
+        let colors = self
+            .loaded
+            .as_ref()
+            .and_then(|loaded| loaded.colors.get(index))
+            .map_or(&[][..], Vec::as_slice);
+        let ranges: Vec<Range<usize>> = matches
+            .iter()
+            .cloned()
+            .map(|(range, _)| range)
+            .chain(colors.iter().map(|(range, _)| range.clone()))
+            .collect();
         let (text, ranges) = expand_tabs(text, &ranges);
-        let highlights = ranges
-            .into_iter()
-            .map(|range| (range, match_style(palette.match_hit)))
-            .collect::<Vec<_>>();
+        let (match_ranges, color_ranges) = ranges.split_at(matches.len());
+        let syntax = color_ranges.iter().zip(colors).map(|(range, (_, kind))| {
+            let style = HighlightStyle {
+                color: Some(kind.color(&palette.syntax)),
+                ..Default::default()
+            };
+            (range.clone(), style)
+        });
+        let found = match_ranges
+            .iter()
+            .zip(&matches)
+            .map(|(range, (_, background))| (range.clone(), match_style(*background)));
+        let highlights = combine_highlights(syntax, found).collect::<Vec<_>>();
 
         Some(
             div()
@@ -265,7 +329,7 @@ impl SearchPage {
                 .h(px(LINE_HEIGHT))
                 .line_height(px(LINE_HEIGHT))
                 .pr(px(REM))
-                .when(self.line() == Some(number), |row| row.bg(palette.selected))
+                .when(active_line == Some(number), |row| row.bg(palette.selected))
                 .child(
                     div()
                         .w(px(LINE_NUMBER_WIDTH))
@@ -285,6 +349,55 @@ impl SearchPage {
     }
 }
 
+impl SearchPage {
+    fn hits_on_line(
+        &self,
+        text: &str,
+        number: u64,
+        palette: &Palette,
+    ) -> Vec<(Range<usize>, Hsla)> {
+        let hit = self
+            .file()
+            .and_then(|file| file.hits.iter().find(|hit| hit.line == number));
+
+        hit.map_or_else(Vec::new, |hit| {
+            byte_ranges(text, &hit.ranges)
+                .into_iter()
+                .map(|range| (range, palette.match_hit))
+                .collect()
+        })
+    }
+
+    /// Find's matches on the line counted from 0, and the line its current match is on, counted from 1.
+    fn found_on_line(
+        &self,
+        index: usize,
+        palette: &Palette,
+    ) -> (Vec<(Range<usize>, Hsla)>, Option<u64>) {
+        let Some(find) = &self.find else {
+            return (Vec::new(), None);
+        };
+        let current = find.current_match();
+        let first = find.matches.partition_point(|found| found.line < index);
+        let on_line = find.matches[first..]
+            .iter()
+            .take_while(|found| found.line == index)
+            .map(|found| {
+                let background = if Some(found) == current {
+                    palette.match_current
+                } else {
+                    palette.match_hit
+                };
+                (found.range.clone(), background)
+            });
+
+        (
+            on_line.collect(),
+            current.map(|found| found.line as u64 + 1),
+        )
+    }
+}
+
 fn opener_label(label_key: &str) -> String {
     t(&format!("openers.{label_key}"))
 }
@@ -294,7 +407,11 @@ fn file_sheet(file: &FoundFile, note: String, palette: &Palette) -> AnyElement {
     let kind = file_kind_of(&file.name);
     let (background, color) = kind.tones(palette);
     let extension = extension_of(&file.name);
-    let size = format_bytes(file.size);
+    let size = if file.size == UNKNOWN_SIZE {
+        NO_VALUE.to_owned()
+    } else {
+        format_bytes(file.size)
+    };
     let modified = if file.modified_ms > 0 {
         format_date(file.modified_ms as i64)
     } else {

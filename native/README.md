@@ -78,7 +78,7 @@ the editor's rows are 18 px instead of 20 px; the error line's number is not red
 theme choice is not saved; the tool picker has no filter field or arrow keys. `gpui-pre` needs Rust 1.100,
 pinned in `rust-toolchain.toml`.
 
-## Search page (stage 1)
+## Search page
 
 Ported: the modes, the text options, the folders (toggle, add with the system dialog, remove, count per folder),
 results streamed every 50 ms in a variable-height list, the preview centred on the line with the matches tinted,
@@ -89,5 +89,15 @@ uses ~85 MB private memory.
 Side by side, Tauri on the left (it searches only Projects, the native one all five default folders in the light
 pair): `docs/search-compare-light.png`, `docs/search-compare-dark.png`.
 
-Not yet (stage 2): recent searches and favorites, suggestions and ghost text, the include / exclude filter, Find in
-the preview (Ctrl+F), the split handle, syntax colors and scrollbars in the preview, the shortcuts help.
+Stage 2 adds: syntax colors in the preview (syntect's TextMate grammars from `two-face`, mapped onto the web UI's
+GitHub colors, up to 15 000 lines), scrollbars, the split handle (35 % by default as on the web, drag or ←/→ when
+focused, kept between runs), Find in the preview (Ctrl+F, Enter / Shift+Enter, Esc), the include / exclude filter
+with its chip, recent searches and favorites (the start screen, the star in the preview header), the history list
+(↓ in the empty field, pin, remove, clear, Ctrl+Enter opens a favorite), the ghost of a recent search (Tab or → at
+the end), and the shortcuts help.
+
+Known gaps: the colors come from TextMate grammars, not tree-sitter, so a few tokens differ from the web (constants
+such as `MAX_NAME_RESULTS` are not blue); the ghost is laid over the field at a measured offset, since
+gpui-component's single-line input has no ghost text; the history icon is Lucide's `rotate-ccw-clock` (the icon set
+has no `history`); the shortcuts help has no Ctrl+K row, there is no command palette yet; the go-to-file menu opens a
+few pixels closer than 8 px. All of it was driven through window messages, never the real cursor or keyboard.

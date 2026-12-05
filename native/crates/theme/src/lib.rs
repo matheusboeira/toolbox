@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use gpui::{Anchor, App, Global, Hsla, px, rgb};
-use gpui_component::{Theme, ThemeMode, highlighter::HighlightTheme};
+use gpui_component::{Theme, ThemeMode, highlighter::HighlightTheme, scroll::ScrollbarMode};
 use serde_json::{Value, json};
 
 /// Geist's family name, when the app could load the font; the system UI font stands in otherwise.
@@ -20,11 +20,46 @@ pub const TINT_EMPHASIS: f32 = 0.4;
 /// The web UI's `text-muted-foreground/70`, for line numbers.
 const LINE_NUMBER_OPACITY: f32 = 0.7;
 
-/// GitHub's light and dark themes, as `src/lib/syntax-colors.ts` maps the JSON grammar's captures.
+/// GitHub's light and dark themes, as `src/lib/syntax-colors.ts` maps the grammars' captures.
 const SYNTAX_STRING: [u32; 2] = [0x0a3069, 0xa5d6ff];
 const SYNTAX_CONSTANT: [u32; 2] = [0x0550ae, 0x79c0ff];
 const SYNTAX_KEY: [u32; 2] = [0x116329, 0x7ee787];
 const SYNTAX_COMMENT: [u32; 2] = [0x6e7781, 0x8b949e];
+const SYNTAX_KEYWORD: [u32; 2] = [0xcf222e, 0xff7b72];
+const SYNTAX_FUNCTION: [u32; 2] = [0x8250df, 0xd2a8ff];
+const SYNTAX_TYPE: [u32; 2] = [0x953800, 0xffa657];
+const SYNTAX_INVALID: [u32; 2] = [0x82071e, 0xffa198];
+
+/// The syntax colors, the one exception to the theme tokens.
+#[derive(Clone, Copy, Debug)]
+pub struct SyntaxPalette {
+    pub comment: Hsla,
+    pub keyword: Hsla,
+    pub string: Hsla,
+    pub constant: Hsla,
+    pub function: Hsla,
+    pub type_name: Hsla,
+    pub tag: Hsla,
+    pub invalid: Hsla,
+}
+
+impl SyntaxPalette {
+    /// `mode` is 0 for light and 1 for dark, the order of the `SYNTAX_*` pairs.
+    fn of_mode(mode: usize) -> Self {
+        let color = |pair: [u32; 2]| Hsla::from(rgb(pair[mode]));
+
+        Self {
+            comment: color(SYNTAX_COMMENT),
+            keyword: color(SYNTAX_KEYWORD),
+            string: color(SYNTAX_STRING),
+            constant: color(SYNTAX_CONSTANT),
+            function: color(SYNTAX_FUNCTION),
+            type_name: color(SYNTAX_TYPE),
+            tag: color(SYNTAX_KEY),
+            invalid: color(SYNTAX_INVALID),
+        }
+    }
+}
 
 /// The theme tokens of `src/index.css`, one set per mode.
 #[derive(Clone, Copy, Debug)]
@@ -50,6 +85,7 @@ pub struct Palette {
     pub kind_code: Hsla,
     pub kind_archive: Hsla,
     pub kind_media: Hsla,
+    pub syntax: SyntaxPalette,
     pub border: Hsla,
     pub input: Hsla,
     pub ring: Hsla,
@@ -85,6 +121,7 @@ impl Palette {
             kind_code: rgb(0x0e7c86).into(),
             kind_archive: rgb(0x9a6700).into(),
             kind_media: rgb(0xb3266e).into(),
+            syntax: SyntaxPalette::of_mode(0),
             border: rgb(0xe1e1e1).into(),
             input: rgb(0xcecece).into(),
             ring: rgb(0x226bc0).into(),
@@ -118,6 +155,7 @@ impl Palette {
             kind_code: rgb(0x56d4dd).into(),
             kind_archive: rgb(0xe3b341).into(),
             kind_media: rgb(0xf778ba).into(),
+            syntax: SyntaxPalette::of_mode(1),
             border: rgb(0x383838).into(),
             input: rgb(0x3c3c3c).into(),
             ring: rgb(0x226bc0).into(),
@@ -167,6 +205,7 @@ fn paint(theme: &mut Theme, palette: &Palette) {
     theme.radius = px(0.625 * REM);
     theme.shadow = false;
     theme.notification.placement = Anchor::BottomRight;
+    theme.scrollbar_mode = ScrollbarMode::Always;
     theme.background = palette.background;
     theme.foreground = palette.foreground;
     theme.border = palette.border;

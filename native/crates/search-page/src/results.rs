@@ -6,13 +6,14 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, StyledText, div, list,
     prelude::FluentBuilder as _, px, relative,
 };
-use gpui_component::{Icon, tooltip::Tooltip};
+use gpui_component::{Icon, scroll::ScrollableElement as _, tooltip::Tooltip};
 use gpui_kit_assets::IconName;
 use toolbox_core::search::{FoundFile, LineHit};
 use toolbox_i18n::{error_text, format_bytes, t, t_with};
 use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TINT_STRONG};
 
 use crate::{
+    favorites::UNKNOWN_SIZE,
     kind::{extension_of, file_kind_of},
     page::SearchPage,
     rows::{byte_ranges, expand_tabs, place_of},
@@ -87,10 +88,17 @@ impl SearchPage {
                 |page| page.update(cx, |page, cx| page.render_row(index, cx)),
             )
         })
-        .flex_1()
+        .size_full()
         .p(px(0.375 * REM));
 
-        card.child(rows)
+        card.child(
+            div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .child(rows)
+                .vertical_scrollbar(&self.list),
+        )
     }
 
     fn render_summary(&self, palette: &Palette) -> impl IntoElement {
@@ -255,7 +263,7 @@ impl SearchPage {
                 .flex_shrink_0()
                 .text_size(px(TEXT_XS))
                 .text_color(palette.muted_foreground)
-                .child(format_bytes(file.size))
+                .child(shown_size(file.size))
         } else {
             div()
                 .flex_shrink_0()
@@ -371,6 +379,14 @@ fn progress_bar(palette: &Palette) -> impl IntoElement {
                     |bar, delta| bar.left(relative(-1. / 3. + delta * 4. / 3.)),
                 ),
         )
+}
+
+pub(crate) fn shown_size(size: u64) -> String {
+    if size == UNKNOWN_SIZE {
+        String::new()
+    } else {
+        format_bytes(size)
+    }
 }
 
 pub(crate) fn file_badge(name: &str, palette: &Palette) -> impl IntoElement {

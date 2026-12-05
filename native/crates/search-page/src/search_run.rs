@@ -73,6 +73,11 @@ struct Inbox {
 /// Something that shows a search: the run writes its state and asks it to redraw.
 pub trait ShowsSearch: 'static {
     fn search_state(&mut self) -> &mut SearchState;
+
+    /// Called once a search ends with its summary, not when it fails or is replaced.
+    fn search_finished(&mut self, cx: &mut Context<Self>)
+    where
+        Self: Sized;
 }
 
 /// Starting a search bumps the generation, so the walkers of the one before quit on their next file. Dropping the
@@ -152,6 +157,7 @@ async fn flush_until_done<T: ShowsSearch>(
             (mem::take(&mut inbox.found), inbox.end.take())
         };
         let is_done = end.is_some();
+        let is_finished = matches!(end, Some(Ok(_)));
         let is_shown = page.update(cx, |page, cx| {
             let state = page.search_state();
             state.files.extend(found);
@@ -161,6 +167,9 @@ async fn flush_until_done<T: ShowsSearch>(
                 None => {}
             }
             state.is_searching = !is_done;
+            if is_finished {
+                page.search_finished(cx);
+            }
             cx.notify();
         });
         if is_done || is_shown.is_err() {
