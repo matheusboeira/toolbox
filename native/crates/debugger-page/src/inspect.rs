@@ -9,6 +9,7 @@ use crate::{
     open_files::Place,
     page::{DebuggerPage, Frame},
     protocol::Reply,
+    value_hover::HoveredValue,
     variables::{
         Variable, VariableTree, WATCHES_KEY, child_path, variable_of, variables_of, with_watch,
     },
@@ -37,6 +38,7 @@ pub struct Inspection {
     pub open_paths: HashSet<String>,
     pub watch_values: HashMap<String, Variable>,
     pub value_editing: Option<ValueEditing>,
+    pub hovered: Option<HoveredValue>,
 }
 
 impl Inspection {

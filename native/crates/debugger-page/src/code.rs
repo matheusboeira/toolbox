@@ -2,8 +2,8 @@ use std::ops::Range;
 
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, HighlightStyle, InteractiveElement as _,
-    IntoElement, ListHorizontalSizingBehavior, MouseButton, ParentElement as _, ScrollStrategy,
-    SharedString, StatefulInteractiveElement as _, Styled as _, StyledText, div,
+    InteractiveText, IntoElement, ListHorizontalSizingBehavior, MouseButton, ParentElement as _,
+    ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _, StyledText, div,
     prelude::FluentBuilder as _, px, uniform_list,
 };
 use gpui_component::{
@@ -28,7 +28,7 @@ use crate::{
     urls::path_of,
 };
 
-const LINE_HEIGHT: f32 = TEXT_XS * 1.625;
+pub(crate) const LINE_HEIGHT: f32 = TEXT_XS * 1.625;
 const GUTTER_WIDTH: f32 = 4. * REM;
 const DOT_SIZE: f32 = 0.5 * REM;
 const RULE_DOT_RADIUS: f32 = 2.;
@@ -354,9 +354,15 @@ impl DebuggerPage {
         .text_size(px(TEXT_XS));
 
         div()
+            .id("code-lines")
             .relative()
             .flex_1()
             .min_h_0()
+            .on_hover(cx.listener(|page, is_hovered: &bool, _, cx| {
+                if !*is_hovered {
+                    page.leave_hover(cx);
+                }
+            }))
             .child(lines)
             .scrollbar(&self.code_scroll, ScrollbarAxis::Both)
             .into_any_element()
@@ -446,14 +452,39 @@ impl DebuggerPage {
                         .child(gutter_dot(dot, has_rule, group, palette))
                         .child((index + 1).to_string()),
                 )
-                .child(div().whitespace_nowrap().child(self.colored_text(
-                    &source.url,
-                    index,
-                    text,
-                    palette,
-                )))
+                .child(
+                    div()
+                        .id(("code-hover", self.hover_generation))
+                        .whitespace_nowrap()
+                        .child(self.hoverable_text((&source.url, index), text, palette, cx)),
+                )
                 .into_any_element(),
         )
+    }
+
+    /// While paused in this file, resting the pointer on a name shows its value.
+    fn hoverable_text(
+        &self,
+        line: (&str, usize),
+        text: &str,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let (url, index) = line;
+        let colored = self.colored_text(url, index, text, palette);
+        if !self.is_hover_source() {
+            return colored.into_any_element();
+        }
+        let (expanded, _) = expand_tabs(text, &[]);
+        let page = cx.entity().downgrade();
+        InteractiveText::new(("code-text", index), colored)
+            .on_hover(move |hovered, event, _, cx| {
+                page.update(cx, |page, cx| {
+                    page.hover_text(&expanded, hovered, event.position, cx)
+                })
+                .ok();
+            })
+            .into_any_element()
     }
 
     fn colored_text(&self, url: &str, index: usize, text: &str, palette: &Palette) -> StyledText {

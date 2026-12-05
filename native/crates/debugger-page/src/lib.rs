@@ -8,6 +8,7 @@ mod console_entries;
 mod edit_value;
 mod file_rows;
 mod files;
+mod hover_expression;
 mod inspect;
 mod open_files;
 mod page;
@@ -22,6 +23,7 @@ mod stepping;
 mod target_menu;
 mod toolbar;
 mod urls;
+mod value_hover;
 mod variables;
 
 pub use page::DebuggerPage;

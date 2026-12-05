@@ -78,6 +78,9 @@ pub struct DebuggerPage {
     pub(crate) is_confirming_remove_all: bool,
     pub(crate) inspection: Inspection,
     pub(crate) console: Console,
+    pub(crate) hover_task: Option<Task<()>>,
+    pub(crate) is_hover_kept: bool,
+    pub(crate) hover_generation: usize,
     pub(crate) side_tab: SideTab,
     pub(crate) value_input: Entity<InputState>,
     pub(crate) watches: Vec<String>,
@@ -159,6 +162,9 @@ impl DebuggerPage {
             is_confirming_remove_all: false,
             inspection: Inspection::default(),
             console,
+            hover_task: None,
+            is_hover_kept: false,
+            hover_generation: 0,
             side_tab: SideTab::from_key(side_tab.as_deref().unwrap_or_default()),
             value_input,
             watches: cx.store().get(WATCHES_KEY).unwrap_or_default(),
@@ -307,5 +313,6 @@ impl Render for DebuggerPage {
             .capture_key_down(cx.listener(Self::handle_key))
             .child(self.render_toolbar(cx))
             .child(body)
+            .children(self.render_value_hover(cx))
     }
 }

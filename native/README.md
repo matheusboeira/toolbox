@@ -133,6 +133,11 @@ scrolled up, cleared on reload. A message's place opens its original line. The c
 page, or in the paused frame with its variables, and the arrows walk back through what was run. The tab counts the
 errors.
 
+While paused in the file shown, resting the pointer on a name for 150 ms shows its value in a card above the line:
+the chain up to the word (`user.profile?.name`, not a member of a call), evaluated in the selected frame without side
+effects. Its objects open like the variables', the card stays while the pointer is on it and opens closed the next
+time.
+
 Known gaps: no double click to edit; a function's value starts with its source instead of empty; the column has no
 network or mocks tabs; the logs' filter field runs on every key instead of after a pause; no column handles, Ctrl+P, search in code or side panels; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not

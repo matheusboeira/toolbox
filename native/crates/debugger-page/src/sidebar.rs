@@ -420,7 +420,7 @@ impl DebuggerPage {
             .collect()
     }
 
-    fn render_variable_row(
+    pub(crate) fn render_variable_row(
         &self,
         list: &str,
         index: usize,

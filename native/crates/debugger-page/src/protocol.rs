@@ -20,6 +20,7 @@ use crate::{
     source_map::{inline_source_map, parse_source_map},
     stepping::{PauseReason, PausedAt, Step, StepStart, should_step_again},
     urls::{is_local, origin_of, resolve_source},
+    value_hover::HoverRequest,
 };
 
 pub const LAST_ORIGIN_KEY: &str = "toolbox.debugger.lastOrigin";
@@ -53,6 +54,7 @@ pub enum Reply {
     },
     EditEvaluated(EditRequest),
     Command,
+    Hover(HoverRequest),
     Edited {
         editing: ValueEditing,
     },
@@ -202,6 +204,7 @@ impl DebuggerPage {
             Reply::EditEvaluated(request) => self.edit_evaluated(request, &result, window, cx),
             Reply::Edited { editing } => self.edited(&editing, &result, window, cx),
             Reply::Command => self.command_answered(&result, cx),
+            Reply::Hover(request) => self.hover_evaluated(request, &result, cx),
         }
     }
 
@@ -216,7 +219,8 @@ impl DebuggerPage {
             Reply::Ignored
             | Reply::SourceMap { .. }
             | Reply::Children { .. }
-            | Reply::Watch { .. } => return,
+            | Reply::Watch { .. }
+            | Reply::Hover(_) => return,
             Reply::Placed { key, .. } => {
                 self.placing.remove(&key);
             }
