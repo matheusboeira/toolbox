@@ -126,7 +126,7 @@ pub fn inline_source_map(url: &str) -> Option<String> {
     String::from_utf8(decode_base64(encoded)?).ok()
 }
 
-fn decode_base64(encoded: &str) -> Option<Vec<u8>> {
+pub(crate) fn decode_base64(encoded: &str) -> Option<Vec<u8>> {
     let mut bytes = Vec::with_capacity(encoded.len() * 3 / 4);
     let (mut buffer, mut bits) = (0_u32, 0_u32);
     for byte in encoded.bytes().filter(|&byte| byte != b'=') {

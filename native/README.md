@@ -172,9 +172,15 @@ rule takes, with the piece marked, and can copy the last real response into the 
 one or all at once, duplicated and removed; they are kept between runs with their answer counts, and the calls they
 answered show "simulada" in the Rede tab.
 
+A rule's body can also be JavaScript, run in the app by QuickJS (`rquickjs`), never in the page: the code gets the
+request and, with "Chamar a API real", the real response, which it changes before the page sees it (the call is
+paused at the response stage). What it returns becomes the body, as JSON unless it is text. A script that fails
+answers 500 with its error, which the rule's row and editor show; "Testar com a última chamada" runs it on a call the
+page already made. Scripts stop after 2 seconds and have no `URL`, `fetch` or timers.
+
 Known gaps: no double click to edit; a function's value starts with its source instead of empty; mocks have no
-JavaScript bodies (the web runs them in its own JavaScript, native has no script engine), no import or export, no
-drag to reorder, and the body's broken line is named below it but not marked in it; the network tab's slowed button
+import or export and no drag to reorder, the body's broken line is named below it but not marked in it, and scripts
+are not syntax colored (gpui-component is built with its JSON grammar only); the network tab's slowed button
 is gray, not the web's blue tint; the logs' and network filter fields run on every key instead of after a pause; no column handles or side panels; search in code covers only the loaded files (no project folder yet) and its lines are not syntax colored; Ctrl+P lists only the loaded files (no project folder yet), folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not
 connect, in the Tauri app too; Chrome works. Shift+click, Ctrl+W and Alt+arrows were not driven in the window.

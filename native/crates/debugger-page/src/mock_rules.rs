@@ -11,6 +11,8 @@ const MAX_STATUS: u16 = 599;
 const HTTP_OK: u16 = 200;
 const DEFAULT_CONTENT_TYPE: &str = "application/json";
 const ALLOW_ORIGIN: &str = "Access-Control-Allow-Origin";
+/// The browser works these out again for the body it is given.
+const RECOMPUTED_HEADERS: [&str; 2] = ["content-length", "content-encoding"];
 const BASE64_ALPHABET: &[u8; 64] =
     b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const BASE64_PAD: char = '=';
@@ -54,7 +56,6 @@ impl MockMethod {
     }
 }
 
-/// Kept so rules written by the web UI's script mode survive a round trip; only `Json` answers here.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum BodyMode {
@@ -167,6 +168,11 @@ pub fn header_value<'a>(headers: &'a [(String, String)], name: &str) -> Option<&
         .map(|(_, value)| value.as_str())
 }
 
+/// Such a rule lets the request reach the server and answers once the real response is back.
+pub fn is_response_rule(rule: &MockRule) -> bool {
+    rule.body_mode == BodyMode::Javascript && rule.is_calling_api
+}
+
 pub fn does_rule_match(rule: &MockRule, method: &str, url: &str) -> bool {
     !rule.url_part.is_empty()
         && url.contains(&rule.url_part)
@@ -199,22 +205,25 @@ pub fn move_rule(rules: &mut Vec<MockRule>, id: &str, target_index: usize) {
     rules.insert(target_index.min(rules.len()), moved);
 }
 
-/// The browser pauses only these requests, once each; the method is checked when one arrives.
+/// The browser pauses only these requests, once each per stage; the method is checked when one arrives.
 pub fn mock_patterns(rules: &[MockRule]) -> Vec<Value> {
-    let mut url_patterns: Vec<String> = Vec::new();
+    let mut patterns: Vec<Value> = Vec::new();
     for rule in rules
         .iter()
         .filter(|rule| rule.is_on && !rule.url_part.is_empty())
     {
-        let pattern = format!("*{}*", exact_url_pattern(&rule.url_part));
-        if !url_patterns.contains(&pattern) {
-            url_patterns.push(pattern);
+        let stage = if is_response_rule(rule) {
+            "Response"
+        } else {
+            "Request"
+        };
+        let url_pattern = format!("*{}*", exact_url_pattern(&rule.url_part));
+        let pattern = json!({ "urlPattern": url_pattern, "requestStage": stage });
+        if !patterns.contains(&pattern) {
+            patterns.push(pattern);
         }
     }
-    url_patterns
-        .into_iter()
-        .map(|pattern| json!({ "urlPattern": pattern, "requestStage": "Request" }))
-        .collect()
+    patterns
 }
 
 /// `*` and `?` are the browser's wildcards in a pattern, and `\` escapes them.
@@ -228,13 +237,31 @@ fn exact_url_pattern(text: &str) -> String {
 }
 
 /// A cross-origin call reads a made-up response only if it allows the calling page, so the page's origin is
-/// allowed unless the rule sets that header itself.
-pub fn response_headers_of(rule: &MockRule, request_origin: Option<&str>) -> Vec<MockHeader> {
-    let mut headers: Vec<MockHeader> = rule
+/// allowed unless the rule sets that header itself. The rule's headers replace the real ones of the same name.
+pub fn response_headers_of(
+    rule: &MockRule,
+    request_origin: Option<&str>,
+    real_headers: &[(String, String)],
+) -> Vec<MockHeader> {
+    let own: Vec<MockHeader> = rule
         .headers
         .iter()
         .filter(|header| !header.name.trim().is_empty())
         .cloned()
+        .collect();
+    let is_kept = |name: &str| {
+        !own.iter()
+            .any(|header| header.name.eq_ignore_ascii_case(name))
+            && !RECOMPUTED_HEADERS.contains(&name.to_ascii_lowercase().as_str())
+    };
+    let mut headers: Vec<MockHeader> = real_headers
+        .iter()
+        .filter(|(name, _)| is_kept(name))
+        .map(|(name, value)| MockHeader {
+            name: name.clone(),
+            value: value.clone(),
+        })
+        .chain(own.iter().cloned())
         .collect();
     let has_allow_origin = headers
         .iter()
@@ -402,6 +429,15 @@ mod tests {
                 ..rule("d", MockMethod::Any, "off")
             },
             rule("e", MockMethod::Any, ""),
+            MockRule {
+                body_mode: BodyMode::Javascript,
+                ..rule("f", MockMethod::Any, "/members")
+            },
+            MockRule {
+                body_mode: BodyMode::Javascript,
+                is_calling_api: false,
+                ..rule("g", MockMethod::Any, "/members")
+            },
         ];
 
         assert_eq!(
@@ -409,6 +445,7 @@ mod tests {
             [
                 json!({ "urlPattern": "*/members*", "requestStage": "Request" }),
                 json!({ "urlPattern": "*search\\?q=\\**", "requestStage": "Request" }),
+                json!({ "urlPattern": "*/members*", "requestStage": "Response" }),
             ]
         );
     }
@@ -428,13 +465,14 @@ mod tests {
         };
 
         assert_eq!(
-            names(response_headers_of(&json_rule, None)),
+            names(response_headers_of(&json_rule, None, &[])),
             ["Content-Type: application/json"]
         );
         assert_eq!(
             names(response_headers_of(
                 &json_rule,
-                Some("http://localhost:9090")
+                Some("http://localhost:9090"),
+                &[]
             )),
             [
                 "Content-Type: application/json",
@@ -450,9 +488,25 @@ mod tests {
             ..json_rule
         };
         assert_eq!(
-            response_headers_of(&own, Some("http://localhost:9090")),
+            response_headers_of(&own, Some("http://localhost:9090"), &[]),
             own.headers
         );
+    }
+
+    #[test]
+    fn keeps_the_real_headers_the_rule_does_not_replace_and_drops_the_recomputed_ones() {
+        let real = [
+            ("content-type".to_owned(), "text/plain".to_owned()),
+            ("Content-Length".to_owned(), "12".to_owned()),
+            ("x-request".to_owned(), "7".to_owned()),
+        ];
+        let headers: Vec<String> =
+            response_headers_of(&rule("a", MockMethod::Any, "/x"), None, &real)
+                .into_iter()
+                .map(|header| format!("{}: {}", header.name, header.value))
+                .collect();
+
+        assert_eq!(headers, ["x-request: 7", "Content-Type: application/json"]);
     }
 
     fn request(method: &str, status: Option<u64>) -> NetworkRequest {

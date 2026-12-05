@@ -56,6 +56,7 @@ gpui_kit_assets::icon_assets!(
         Plus,
         RedoDot,
         RefreshCw,
+        RotateCcw,
         RotateCw,
         RotateCcwClock,
         Search,

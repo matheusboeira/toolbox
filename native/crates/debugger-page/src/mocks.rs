@@ -16,19 +16,22 @@ use toolbox_storage::AppStore as _;
 use crate::{
     mock_editor::MockEditor,
     mock_rules::{
-        MockRule, base64_of, header_value, mock_patterns, mock_rule_from, move_rule,
-        response_headers_of, rule_for, stored_rules,
+        BodyMode, MockRule, base64_of, header_value, is_response_rule, mock_patterns,
+        mock_rule_from, move_rule, response_headers_of, rule_for, stored_rules,
     },
+    mock_script::{ScriptCall, run_mock_script},
     network_actions::can_copy_response,
     network_requests::pretty_body,
     page::DebuggerPage,
     protocol::Reply,
     side_tabs::SideTab,
+    source_map::decode_base64,
 };
 
 const RULES_KEY: &str = "toolbox.debugger.mocks";
 const IS_MOCKING_KEY: &str = "toolbox.debugger.isMocking";
 const HITS_KEY: &str = "toolbox.debugger.mockHits";
+const SCRIPT_FAILED_STATUS: u16 = 500;
 
 /// The rules belong to the app, not to a page: they answer in whatever tab is attached, on any site.
 pub struct Mocks {
@@ -36,6 +39,10 @@ pub struct Mocks {
     pub is_mocking: bool,
     pub hits: HashMap<String, u64>,
     pub mocked_ids: HashSet<String>,
+    /// The last error of each rule's script, cleared when it runs again without one or is saved.
+    pub script_errors: HashMap<String, String>,
+    /// Response-stage pauses waiting for their real body, by the browser's paused request id.
+    pub(crate) awaiting_bodies: HashMap<String, (MockRule, PausedRequest)>,
     pub editor: Option<MockEditor>,
     pub filter_input: Entity<InputState>,
     _filter_changes: Subscription,
@@ -57,6 +64,8 @@ impl Mocks {
             is_mocking: is_mocking.as_deref() != Some("false"),
             hits: cx.store().get(HITS_KEY).unwrap_or_default(),
             mocked_ids: HashSet::new(),
+            script_errors: HashMap::new(),
+            awaiting_bodies: HashMap::new(),
             editor: None,
             filter_input,
             _filter_changes: filter_changes,
@@ -80,11 +89,68 @@ pub(crate) fn new_rule_id() -> String {
     format!("{:x}", jiff::Timestamp::now().as_nanosecond())
 }
 
-/// A request the browser holds until it is answered or let through.
-struct PausedRequest {
+/// A request the browser holds until it is answered or let through. One paused before it was sent carries no
+/// response yet.
+pub(crate) struct PausedRequest {
     request_id: String,
     network_id: Option<String>,
-    origin: Option<String>,
+    method: String,
+    url: String,
+    request_headers: Vec<(String, String)>,
+    post_data: Option<String>,
+    response_headers: Option<Vec<(String, String)>>,
+}
+
+impl PausedRequest {
+    fn of(params: &Value) -> Self {
+        let request = &params["request"];
+        let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+        let response_headers = params["responseHeaders"].as_array().map(|headers| {
+            headers
+                .iter()
+                .map(|header| (text(&header["name"]), text(&header["value"])))
+                .collect()
+        });
+        let is_sent = response_headers.is_some() || params["responseStatusCode"].is_number();
+        Self {
+            request_id: text(&params["requestId"]),
+            network_id: params["networkId"].as_str().map(str::to_owned),
+            method: text(&request["method"]),
+            url: text(&request["url"]),
+            request_headers: request["headers"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(name, value)| (name.clone(), text(value)))
+                .collect(),
+            post_data: request["postData"].as_str().map(str::to_owned),
+            response_headers: response_headers.or_else(|| is_sent.then(Vec::new)),
+        }
+    }
+
+    fn is_before_sending(&self) -> bool {
+        self.response_headers.is_none()
+    }
+
+    fn script_call<'a>(&'a self, response_body: Option<&'a str>) -> ScriptCall<'a> {
+        ScriptCall {
+            method: &self.method,
+            url: &self.url,
+            request_headers: &self.request_headers,
+            request_body: self.post_data.as_deref(),
+            response_headers: self.response_headers.as_deref().unwrap_or_default(),
+            response_body,
+        }
+    }
+}
+
+/// The browser hands a body back as base64 when it is not text it can show.
+pub(crate) fn body_text(result: &Value) -> Option<String> {
+    let body = result["body"].as_str()?;
+    if result["base64Encoded"] != true {
+        return Some(body.to_owned());
+    }
+    String::from_utf8(decode_base64(body)?).ok()
 }
 
 impl DebuggerPage {
@@ -117,21 +183,11 @@ impl DebuggerPage {
         if method != "Fetch.requestPaused" {
             return false;
         }
-        let request = &params["request"];
-        let headers: Vec<(String, String)> = request["headers"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .map(|(name, value)| (name.clone(), value.as_str().unwrap_or_default().to_owned()))
-            .collect();
-        let paused = PausedRequest {
-            request_id: params["requestId"].as_str().unwrap_or_default().to_owned(),
-            network_id: params["networkId"].as_str().map(str::to_owned),
-            origin: header_value(&headers, "origin").map(str::to_owned),
-        };
-        let method = request["method"].as_str().unwrap_or_default();
-        let url = request["url"].as_str().unwrap_or_default();
-        match rule_for(self.mocks.in_force(), method, url).cloned() {
+        let paused = PausedRequest::of(params);
+        let rule = rule_for(self.mocks.in_force(), &paused.method, &paused.url)
+            .filter(|rule| is_response_rule(rule) != paused.is_before_sending())
+            .cloned();
+        match rule {
             Some(rule) => self.answer_later(rule, paused, cx),
             None => self.call_in_tab(
                 Reply::Ignored,
@@ -144,27 +200,120 @@ impl DebuggerPage {
 
     fn answer_later(&mut self, rule: MockRule, paused: PausedRequest, cx: &mut Context<Self>) {
         if rule.delay_milliseconds == 0 {
-            self.answer(&rule, paused, cx);
+            self.answer(rule, paused, cx);
             return;
         }
         let delay = Duration::from_millis(rule.delay_milliseconds);
         cx.spawn(async move |page, cx| {
             cx.background_executor().timer(delay).await;
-            page.update(cx, |page, cx| page.answer(&rule, paused, cx))
+            page.update(cx, |page, cx| page.answer(rule, paused, cx))
                 .ok();
         })
         .detach();
     }
 
-    fn answer(&mut self, rule: &MockRule, paused: PausedRequest, cx: &mut Context<Self>) {
+    fn answer(&mut self, rule: MockRule, paused: PausedRequest, cx: &mut Context<Self>) {
+        if rule.body_mode == BodyMode::Json {
+            let body = rule.body.clone();
+            self.fulfill(&rule, paused, (rule.status, &body), cx);
+            return;
+        }
+        if !is_response_rule(&rule) {
+            self.run_rule_script(rule, paused, None, cx);
+            return;
+        }
+        let request_id = paused.request_id.clone();
+        self.mocks
+            .awaiting_bodies
+            .insert(request_id.clone(), (rule, paused));
+        self.call_in_tab(
+            Reply::MockResponseBody {
+                request_id: request_id.clone(),
+            },
+            "Fetch.getResponseBody",
+            json!({ "requestId": request_id }),
+        );
+    }
+
+    /// A body the browser cannot give leaves the script without `responseBody`, as an empty response would.
+    pub(crate) fn mock_response_body_replied(
+        &mut self,
+        request_id: &str,
+        result: Option<&Value>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((rule, paused)) = self.mocks.awaiting_bodies.remove(request_id) else {
+            return;
+        };
+        let body = result.and_then(body_text);
+        self.run_rule_script(rule, paused, body, cx);
+    }
+
+    /// Off the main thread, as a script may run up to its time limit.
+    fn run_rule_script(
+        &mut self,
+        rule: MockRule,
+        paused: PausedRequest,
+        real_body: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
+        cx.spawn(async move |page, cx| {
+            let script = rule.script.clone();
+            let (paused, answer) = cx
+                .background_executor()
+                .spawn(async move {
+                    let answer =
+                        run_mock_script(&script, &paused.script_call(real_body.as_deref()));
+                    (paused, answer)
+                })
+                .await;
+            page.update(cx, |page, cx| {
+                page.script_answered(&rule, paused, answer, cx)
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn script_answered(
+        &mut self,
+        rule: &MockRule,
+        paused: PausedRequest,
+        answer: Result<String, String>,
+        cx: &mut Context<Self>,
+    ) {
+        let (status, body) = match answer {
+            Ok(body) => {
+                self.mocks.script_errors.remove(&rule.id);
+                (rule.status, body)
+            }
+            Err(error) => {
+                self.mocks
+                    .script_errors
+                    .insert(rule.id.clone(), error.clone());
+                (SCRIPT_FAILED_STATUS, error)
+            }
+        };
+        self.fulfill(rule, paused, (status, &body), cx);
+    }
+
+    fn fulfill(
+        &mut self,
+        rule: &MockRule,
+        paused: PausedRequest,
+        (status, body): (u16, &str),
+        cx: &mut Context<Self>,
+    ) {
+        let origin = header_value(&paused.request_headers, "origin");
+        let real_headers = paused.response_headers.as_deref().unwrap_or_default();
         self.call_in_tab(
             Reply::Ignored,
             "Fetch.fulfillRequest",
             json!({
                 "requestId": paused.request_id,
-                "responseCode": rule.status,
-                "responseHeaders": response_headers_of(rule, paused.origin.as_deref()),
-                "body": base64_of(&rule.body),
+                "responseCode": status,
+                "responseHeaders": response_headers_of(rule, origin, real_headers),
+                "body": base64_of(body),
             }),
         );
         *self.mocks.hits.entry(rule.id.clone()).or_default() += 1;
@@ -221,6 +370,7 @@ impl DebuggerPage {
             return;
         };
         let rule = editor.draft(cx);
+        self.mocks.script_errors.remove(&rule.id);
         self.change_rules(
             |rules| match rules.iter_mut().find(|kept| kept.id == rule.id) {
                 Some(kept) => *kept = rule,

@@ -1,6 +1,6 @@
 use gpui::{
-    ClickEvent, Context, Div, FontWeight, InteractiveElement as _, ParentElement as _,
-    SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, div,
+    ClickEvent, Context, Div, FontWeight, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, div,
     prelude::FluentBuilder as _, px,
 };
 use gpui_component::{
@@ -227,16 +227,33 @@ impl DebuggerPage {
             .is_on
             .then(|| shadowing_rule(&self.mocks.rules, rule))
             .flatten();
-        let detail = match shadowing {
-            Some(earlier) => div()
+        let script_error = self.mocks.script_errors.get(&rule.id);
+        let detail = match (shadowing, script_error) {
+            (Some(earlier), _) => div()
                 .min_w_0()
                 .truncate()
                 .text_color(palette.destructive)
                 .child(t_with(
                     "debugger.mocks.shadowed",
                     &[("rule", earlier.url_part.as_str().into())],
-                )),
-            None => div().min_w_0().truncate().child(body_detail(rule)),
+                ))
+                .into_any_element(),
+            (None, Some(error)) => {
+                let error: SharedString = error.clone().into();
+                div()
+                    .id(SharedString::from(format!("mock-script-error-{}", rule.id)))
+                    .min_w_0()
+                    .truncate()
+                    .text_color(palette.destructive)
+                    .tooltip(move |window, cx| Tooltip::new(error.clone()).build(window, cx))
+                    .child(t("debugger.mocks.scriptError"))
+                    .into_any_element()
+            }
+            (None, None) => div()
+                .min_w_0()
+                .truncate()
+                .child(body_detail(rule))
+                .into_any_element(),
         };
         div()
             .flex()

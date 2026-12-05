@@ -681,6 +681,7 @@
       "scriptResult": "O retorno vira JSON. Um texto vai como está.",
       "invalidJson": "JSON inválido na linha {line}.",
       "scriptFailed": "O script falhou na última chamada. {message}",
+      "scriptUnfinished": "O script não terminou a tempo.",
       "scriptError": "erro no script",
       "script": "script",
       "noRealResponse": "Nenhuma chamada desta aba com esse trecho tem uma resposta para copiar.",

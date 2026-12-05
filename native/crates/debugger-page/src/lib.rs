@@ -15,6 +15,8 @@ mod hover_expression;
 mod inspect;
 mod mock_editor;
 mod mock_rules;
+mod mock_script;
+mod mock_script_editor;
 mod mocks;
 mod mocks_panel;
 mod network;

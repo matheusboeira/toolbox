@@ -82,6 +82,12 @@ pub enum Reply {
         request_id: String,
     },
     MockRealBody,
+    MockResponseBody {
+        request_id: String,
+    },
+    MockTestBody {
+        request_id: String,
+    },
 }
 
 impl DebuggerPage {
@@ -113,6 +119,7 @@ impl DebuggerPage {
         self.tabs.clear();
         self.tab_id = None;
         self.mocks.mocked_ids.clear();
+        self.mocks.awaiting_bodies.clear();
         self.status = Status::Disconnected;
         self.reset_page();
         cx.notify();
@@ -250,6 +257,12 @@ impl DebuggerPage {
                 self.mock_body_replied(request_id, Some(&result), window, cx)
             }
             Reply::MockRealBody => self.real_response_replied(Ok(&result), window, cx),
+            Reply::MockResponseBody { request_id } => {
+                self.mock_response_body_replied(&request_id, Some(&result), cx)
+            }
+            Reply::MockTestBody { request_id } => {
+                self.mock_test_body_replied(&request_id, Some(&result), cx)
+            }
         }
     }
 
@@ -299,6 +312,14 @@ impl DebuggerPage {
             }
             Reply::MockRealBody => {
                 self.real_response_replied(Err(message), window, cx);
+                return;
+            }
+            Reply::MockResponseBody { request_id } => {
+                self.mock_response_body_replied(&request_id, None, cx);
+                return;
+            }
+            Reply::MockTestBody { request_id } => {
+                self.mock_test_body_replied(&request_id, None, cx);
                 return;
             }
             _ => {}

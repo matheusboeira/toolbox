@@ -18,9 +18,10 @@ use toolbox_theme::{ActivePalette as _, CONTROL_RADIUS, MONO_FONT, Palette, REM,
 
 use crate::{
     mock_rules::{
-        MockHeader, MockMethod, MockRule, does_rule_match, is_valid_status, json_error_line,
-        part_range,
+        BodyMode, MockHeader, MockMethod, MockRule, SCRIPT_TEMPLATE, does_rule_match,
+        is_valid_status, json_error_line, part_range,
     },
+    mock_script_editor::ScriptTest,
     network_requests::{NetworkRequest, pretty_body},
     page::DebuggerPage,
     target_menu::{MENU_GAP, menu_row},
@@ -29,10 +30,10 @@ use crate::{
 const MAX_SHOWN_MATCHES: usize = 5;
 const METHOD_WIDTH: f32 = 6.5 * REM;
 const MATCH_METHOD_WIDTH: f32 = 2.75 * REM;
-const LABEL_TEXT: f32 = 0.7 * REM;
-const BODY_HEIGHT: f32 = 14. * REM;
-const BOX_RADIUS: f32 = 0.5 * REM;
-const ICON_SIZE: f32 = 0.875 * REM;
+pub(crate) const LABEL_TEXT: f32 = 0.7 * REM;
+pub(crate) const BODY_HEIGHT: f32 = 14. * REM;
+pub(crate) const BOX_RADIUS: f32 = 0.5 * REM;
+pub(crate) const ICON_SIZE: f32 = 0.875 * REM;
 
 /// A header being written: its name and value fields.
 pub struct HeaderInputs {
@@ -48,6 +49,10 @@ pub struct MockEditor {
     pub status_input: Entity<InputState>,
     pub delay_input: Entity<InputState>,
     pub body: Entity<EditorState>,
+    pub body_mode: BodyMode,
+    pub script: Entity<EditorState>,
+    pub is_calling_api: bool,
+    pub test: Option<ScriptTest>,
     pub headers: Vec<HeaderInputs>,
     pub body_error_line: Option<usize>,
     pub is_expanded: bool,
@@ -80,14 +85,8 @@ impl MockEditor {
         });
         let status_input = field(&rule.status.to_string(), window, cx);
         let delay_input = field(&rule.delay_milliseconds.to_string(), window, cx);
-        let body = cx.new(|cx| {
-            EditorState::new(window, cx)
-                .language("json")
-                .soft_wrap(false)
-                .folding(false)
-                .indent_guides(false)
-        });
-        body.update(cx, |body, cx| body.set_value(rule.body.clone(), window, cx));
+        let body = code_editor("json", &rule.body, window, cx);
+        let script = code_editor("javascript", &rule.script, window, cx);
         let notify =
             |_: &mut DebuggerPage, _, event: &InputEvent, cx: &mut Context<DebuggerPage>| {
                 if matches!(event, InputEvent::Change) {
@@ -119,6 +118,10 @@ impl MockEditor {
                 .map(|header| header_inputs(header, window, cx))
                 .collect(),
             body_error_line: json_error_line(&rule.body),
+            body_mode: rule.body_mode,
+            is_calling_api: rule.is_calling_api,
+            script,
+            test: None,
             rule,
             url_input,
             status_input,
@@ -157,6 +160,9 @@ impl MockEditor {
             delay_milliseconds: text(&self.delay_input).trim().parse().unwrap_or_default(),
             headers,
             body: self.body.read(cx).value().to_string(),
+            body_mode: self.body_mode,
+            script: self.script.read(cx).value().to_string(),
+            is_calling_api: self.is_calling_api,
             ..self.rule.clone()
         }
     }
@@ -164,6 +170,24 @@ impl MockEditor {
     fn can_save(&self, cx: &gpui::App) -> bool {
         !self.url_input.read(cx).value().trim().is_empty() && self.status(cx).is_some()
     }
+}
+
+fn code_editor(
+    language: &'static str,
+    text: &str,
+    window: &mut Window,
+    cx: &mut Context<DebuggerPage>,
+) -> Entity<EditorState> {
+    let text = text.to_owned();
+    let editor = cx.new(|cx| {
+        EditorState::new(window, cx)
+            .language(language)
+            .soft_wrap(false)
+            .folding(false)
+            .indent_guides(false)
+    });
+    editor.update(cx, |editor, cx| editor.set_value(text, window, cx));
+    editor
 }
 
 fn method_label(method: MockMethod) -> String {
@@ -201,7 +225,7 @@ fn link(id: &'static str, text: String, palette: &Palette) -> Stateful<Div> {
         .child(text)
 }
 
-fn editor_of(page: &mut DebuggerPage) -> Option<&mut MockEditor> {
+pub(crate) fn editor_of(page: &mut DebuggerPage) -> Option<&mut MockEditor> {
     page.mocks.editor.as_mut()
 }
 
@@ -460,13 +484,7 @@ impl DebuggerPage {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> Div {
-        let body = Editor::new(&editor.body)
-            .rounded(px(CONTROL_RADIUS))
-            .border_color(palette.border)
-            .bg(palette.muted.opacity(TINT_EMPHASIS))
-            .font_family(MONO_FONT)
-            .text_size(px(LABEL_TEXT));
-        div()
+        let area = div()
             .flex()
             .flex_col()
             .gap(px(0.375 * REM))
@@ -477,31 +495,40 @@ impl DebuggerPage {
                     area.flex_shrink_0()
                 }
             })
-            .child(render_body_bar(editor, palette, cx))
-            .child(
-                link(
-                    "mock-real-response",
-                    t("debugger.mocks.useRealResponse"),
-                    palette,
-                )
-                .on_click(cx.listener(|page, _: &ClickEvent, window, cx| {
-                    page.use_real_response(window, cx)
-                })),
+            .child(render_body_bar(editor, palette, cx));
+        if editor.body_mode == BodyMode::Javascript {
+            return area.child(self.render_script_fields(editor, palette, cx));
+        }
+        let body = Editor::new(&editor.body)
+            .rounded(px(CONTROL_RADIUS))
+            .border_color(palette.border)
+            .bg(palette.muted.opacity(TINT_EMPHASIS))
+            .font_family(MONO_FONT)
+            .text_size(px(LABEL_TEXT));
+        area.child(
+            link(
+                "mock-real-response",
+                t("debugger.mocks.useRealResponse"),
+                palette,
             )
-            .child(if editor.is_expanded {
-                body.flex_1().min_h_0()
-            } else {
-                body.h(px(BODY_HEIGHT))
-            })
-            .children(editor.body_error_line.map(|line| {
-                div()
-                    .text_size(px(LABEL_TEXT))
-                    .text_color(palette.destructive)
-                    .child(t_with(
-                        "debugger.mocks.invalidJson",
-                        &[("line", Param::Number(line as i64))],
-                    ))
-            }))
+            .on_click(
+                cx.listener(|page, _: &ClickEvent, window, cx| page.use_real_response(window, cx)),
+            ),
+        )
+        .child(if editor.is_expanded {
+            body.flex_1().min_h_0()
+        } else {
+            body.h(px(BODY_HEIGHT))
+        })
+        .children(editor.body_error_line.map(|line| {
+            div()
+                .text_size(px(LABEL_TEXT))
+                .text_color(palette.destructive)
+                .child(t_with(
+                    "debugger.mocks.invalidJson",
+                    &[("line", Param::Number(line as i64))],
+                ))
+        }))
     }
 
     /// Removing asks once more in place, and the question takes the whole footer while it is asked.
@@ -673,11 +700,7 @@ fn render_status_fields(
         .child(column(t("debugger.mocks.delayLabel"), &editor.delay_input))
 }
 
-/// The script mode of the web UI is shown but not offered yet.
-/// shortcut: JavaScript bodies need a script engine in the app, port them with the mocks' script runner.
 fn render_body_bar(editor: &MockEditor, palette: &Palette, cx: &mut Context<DebuggerPage>) -> Div {
-    let body = editor.body.read(cx).value();
-    let can_format = !body.trim().is_empty() && editor.body_error_line.is_none();
     let expand_key = if editor.is_expanded {
         "debugger.mocks.collapse"
     } else {
@@ -701,22 +724,11 @@ fn render_body_bar(editor: &MockEditor, palette: &Palette, cx: &mut Context<Debu
         .child(
             div()
                 .flex()
+                .child(mode_button(BodyMode::Json, editor.body_mode, cx).rounded_r_none())
                 .child(
-                    Button::new("mock-mode-json")
-                        .outline()
-                        .xsmall()
-                        .rounded_r_none()
-                        .selected(true)
-                        .label(t("debugger.mocks.bodyModes.json")),
-                )
-                .child(
-                    Button::new("mock-mode-javascript")
-                        .outline()
-                        .xsmall()
+                    mode_button(BodyMode::Javascript, editor.body_mode, cx)
                         .rounded_l_none()
-                        .border_l_0()
-                        .disabled(true)
-                        .label(t("debugger.mocks.bodyModes.javascript")),
+                        .border_l_0(),
                 ),
         )
         .child(
@@ -724,30 +736,10 @@ fn render_body_bar(editor: &MockEditor, palette: &Palette, cx: &mut Context<Debu
                 .flex()
                 .ml_auto()
                 .gap(px(0.125 * REM))
-                .child(
-                    tool_button("mock-format", IconName::Braces, t("debugger.mocks.format"))
-                        .disabled(!can_format)
-                        .on_click(cx.listener(|page, _: &ClickEvent, window, cx| {
-                            let Some(editor) = editor_of(page) else {
-                                return;
-                            };
-                            let text = pretty_body(&editor.body.read(cx).value()).0;
-                            editor
-                                .body
-                                .update(cx, |body, cx| body.set_value(text, window, cx));
-                        })),
-                )
-                .child(
-                    tool_button("mock-clear", IconName::Trash, t("debugger.mocks.clear")).on_click(
-                        cx.listener(|page, _: &ClickEvent, window, cx| {
-                            if let Some(editor) = editor_of(page) {
-                                editor
-                                    .body
-                                    .update(cx, |body, cx| body.set_value("", window, cx));
-                            }
-                        }),
-                    ),
-                )
+                .children(match editor.body_mode {
+                    BodyMode::Json => json_tools(editor, cx),
+                    BodyMode::Javascript => script_tools(cx),
+                })
                 .child(
                     tool_button("mock-expand", expand_icon, t(expand_key)).on_click(cx.listener(
                         |page, _: &ClickEvent, _, cx| {
@@ -759,6 +751,74 @@ fn render_body_bar(editor: &MockEditor, palette: &Palette, cx: &mut Context<Debu
                     )),
                 ),
         )
+}
+
+fn mode_button(mode: BodyMode, current: BodyMode, cx: &mut Context<DebuggerPage>) -> Button {
+    let (id, key) = match mode {
+        BodyMode::Json => ("mock-mode-json", "debugger.mocks.bodyModes.json"),
+        BodyMode::Javascript => (
+            "mock-mode-javascript",
+            "debugger.mocks.bodyModes.javascript",
+        ),
+    };
+    Button::new(id)
+        .outline()
+        .xsmall()
+        .selected(mode == current)
+        .label(t(key))
+        .on_click(cx.listener(move |page, _: &ClickEvent, _, cx| {
+            if let Some(editor) = editor_of(page) {
+                editor.body_mode = mode;
+            }
+            cx.notify();
+        }))
+}
+
+fn json_tools(editor: &MockEditor, cx: &mut Context<DebuggerPage>) -> [Button; 2] {
+    let body = editor.body.read(cx).value();
+    let can_format = !body.trim().is_empty() && editor.body_error_line.is_none();
+    [
+        tool_button("mock-format", IconName::Braces, t("debugger.mocks.format"))
+            .disabled(!can_format)
+            .on_click(cx.listener(|page, _: &ClickEvent, window, cx| {
+                let Some(editor) = editor_of(page) else {
+                    return;
+                };
+                let text = pretty_body(&editor.body.read(cx).value()).0;
+                editor
+                    .body
+                    .update(cx, |body, cx| body.set_value(text, window, cx));
+            })),
+        tool_button("mock-clear", IconName::Trash, t("debugger.mocks.clear")).on_click(
+            cx.listener(|page, _: &ClickEvent, window, cx| {
+                if let Some(editor) = editor_of(page) {
+                    editor
+                        .body
+                        .update(cx, |body, cx| body.set_value("", window, cx));
+                }
+            }),
+        ),
+    ]
+}
+
+fn script_tools(cx: &mut Context<DebuggerPage>) -> [Button; 2] {
+    [
+        tool_button("mock-test", IconName::Play, t("debugger.mocks.test.action")).on_click(
+            cx.listener(|page, _: &ClickEvent, window, cx| page.test_mock_script(window, cx)),
+        ),
+        tool_button(
+            "mock-restore-template",
+            IconName::RotateCcw,
+            t("debugger.mocks.restoreTemplate"),
+        )
+        .on_click(cx.listener(|page, _: &ClickEvent, window, cx| {
+            if let Some(editor) = editor_of(page) {
+                editor.script.update(cx, |script, cx| {
+                    script.set_value(SCRIPT_TEMPLATE, window, cx)
+                });
+            }
+        })),
+    ]
 }
 
 fn render_header_rows(
