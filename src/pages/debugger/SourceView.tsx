@@ -227,7 +227,12 @@ function CodeLines({
         onPointerMove={(event) => hover.hoverText(event, text)}
         onPointerLeave={hover.leave}
       >
-        <HighlightedText text={text} ranges={rangesOf(line)} tokens={syntaxLines?.[line]} />
+        <HighlightedText
+          text={text}
+          ranges={rangesOf(line)}
+          tokens={syntaxLines?.[line]}
+          current={find.currentRangeOf(line + 1)}
+        />
       </span>
     );
   }

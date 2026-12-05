@@ -104,7 +104,7 @@ toast.
   modes), with Geist instead of its Inter and Georgia, cards set off from the stage in both modes (a light gray stage, darker cards in dark mode), and `primary-ink` for blue text
   (`text-primary-ink`), lighter in dark mode, where `#226bc0` is too dark to read. Our state tokens give each state one color: `selected` (the
   current item of any list), `accent` (hover), `paused` (paused line and status), `running`, `edited` (edited lines,
-  unsaved tabs), `match` (search hits), `destructive` (breakpoints, errors, failures). A state never borrows another's
+  unsaved tabs), `match` (search hits, `match-current` for the one Find is on), `destructive` (breakpoints, errors, failures). A state never borrows another's
   color.
 - Tints of a token use only three opacities: `/10` (a light background), `/20` (a stronger or hovered tint), `/40`
   (emphasis).

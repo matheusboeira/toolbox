@@ -22,6 +22,7 @@
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
   --color-match: var(--match);
+  --color-match-current: var(--match-current);
   --color-selected: var(--selected);
   --color-paused: var(--paused);
   --color-running: var(--running);
@@ -101,6 +102,7 @@
   --info: #1b81a8;
   --info-foreground: #ffffff;
   --match: #f6c8a6;
+  --match-current: #f0a35e;
   --paused: var(--warning);
   --running: var(--success);
   --edited: var(--info);
@@ -155,6 +157,7 @@
   --info: #4aa8d8;
   --info-foreground: #1b1b1b;
   --match: #623315;
+  --match-current: #9e6a03;
   --selected: #04395e;
   --added: #3fb950;
   --removed: #f85149;

@@ -112,6 +112,7 @@ export function FilePreview({ file, line, isFavorite, onToggleFavorite }: FilePr
                       <HighlightedText
                         text={text}
                         ranges={find.highlights.get(number) ?? []}
+                        current={find.currentRangeOf(number)}
                         tokens={syntaxLines?.[index]}
                       />
                     </span>

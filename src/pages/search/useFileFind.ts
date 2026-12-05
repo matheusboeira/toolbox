@@ -20,6 +20,12 @@ export function useFileFind(lines: readonly string[] | undefined, hits: readonly
     ? new Map([...rangesByLine(matches)].map(([index, ranges]) => [index + 1, ranges]))
     : new Map(hits.map((hit) => [hit.line, hit.ranges]));
 
+  /**
+   * `lineNumber` counts from 1, like `highlights`.
+   */
+  const currentRangeOf = (lineNumber: number) =>
+    isFinding && currentMatch?.line === lineNumber - 1 ? ([currentMatch.start, currentMatch.end] as const) : undefined;
+
   useEffect(() => {
     if (!isActive) return;
 
@@ -54,6 +60,7 @@ export function useFileFind(lines: readonly string[] | undefined, hits: readonly
     openings,
     activeLine,
     highlights,
+    currentRangeOf,
     query,
     matches,
     current,
