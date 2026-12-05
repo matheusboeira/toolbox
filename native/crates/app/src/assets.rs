@@ -52,8 +52,10 @@ gpui_kit_assets::icon_assets!(
         Plus,
         RedoDot,
         RefreshCw,
+        RotateCw,
         RotateCcwClock,
         Search,
+        Send,
         SquareArrowOutUpRight,
         SquareTerminal,
         Star,
@@ -63,6 +65,7 @@ gpui_kit_assets::icon_assets!(
         TriangleAlert,
         Trash,
         Unplug,
+        WandSparkles,
         X
     ]
 );

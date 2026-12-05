@@ -157,9 +157,19 @@ impl DebuggerPage {
                     .font_family(MONO_FONT)
                     .child(format!("{} {}", request.method, request.url)),
             )
-            .child(render_facts(request, palette))
+            .child(render_facts(
+                request,
+                self.network.replayed_ids.contains(&request.request_id),
+                palette,
+            ))
+            .child(self.render_request_actions(request, cx))
             .when(request.has_post_data, |detail| {
-                detail.child(self.render_body(BodyPart::Posted, palette, cx))
+                match &self.network.body_editor {
+                    Some(editor) => {
+                        detail.child(self.render_body_editor(editor, request, palette, cx))
+                    }
+                    None => detail.child(self.render_body(BodyPart::Posted, palette, cx)),
+                }
             })
             .when(is_finished, |detail| {
                 detail.child(self.render_body(BodyPart::Response, palette, cx))
@@ -374,7 +384,7 @@ fn badge(text: String, is_failure: bool, palette: &Palette) -> Div {
         .child(text)
 }
 
-fn render_facts(request: &NetworkRequest, palette: &Palette) -> Div {
+fn render_facts(request: &NetworkRequest, is_replayed: bool, palette: &Palette) -> Div {
     let status = match (&request.failure, request.status) {
         (Some(reason), _) => t_with(
             "debugger.network.failure",
@@ -402,4 +412,11 @@ fn render_facts(request: &NetworkRequest, palette: &Palette) -> Div {
                 .map(|bytes| badge(format_bytes(bytes), false, palette)),
         )
         .child(badge(request.resource_type.clone(), false, palette))
+        .when(is_replayed, |facts| {
+            facts.child(
+                badge(t("debugger.network.replayed"), false, palette)
+                    .bg(palette.primary)
+                    .text_color(palette.primary_foreground),
+            )
+        })
 }

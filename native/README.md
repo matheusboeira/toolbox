@@ -154,10 +154,13 @@ the failures counted on the tab. A reload clears the list unless "Manter ao reca
 call opens its detail: method and URL, status, time, size and type, the posted and response bodies (JSON pretty-printed
 and colored, copyable) and both header lists; the arrows, or up and down, move to the next call. The "…" menu exports
 the calls shown as a HAR file, with the response bodies the browser still has, and slows the network (4G, 3G rápido,
-3G lento, Sem conexão) until the app is closed; while slowed, the button shows the speed.
+3G lento, Sem conexão) until the app is closed; while slowed, the button shows the speed. In the detail, Refazer
+sends the call again through the page, with its headers and cookies (a posted body opens in an editor first), and
+opens the new call, marked "refeita"; the copy button copies it as cURL (bash), its menu as cURL (cmd), PowerShell,
+fetch, the URL or the response. A right click on a row offers the same copies.
 
 Known gaps: no double click to edit; a function's value starts with its source instead of empty; the column has no
-mocks tab; the network tab has no replay or copy menus, or search in bodies, and its slowed button is gray, not the web's blue
+mocks tab; the network tab has no search in bodies, and its slowed button is gray, not the web's blue
 tint; the logs' and
 network filter fields run on every key instead of after a pause; no column handles or side panels; search in code covers only the loaded files (no project folder yet) and its lines are not syntax colored; Ctrl+P lists only the loaded files (no project folder yet), folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not

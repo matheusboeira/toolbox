@@ -13,6 +13,7 @@ use crate::{
     edit_value::{EditRequest, ValueEditing},
     inspect::{Inspection, scopes_of},
     network::BodyPart,
+    network_actions::CopyChoice,
     network_requests::NetworkSpeed,
     network_requests::TOOLBOX_FRAGMENT,
     open_files::Place,
@@ -66,6 +67,11 @@ pub enum Reply {
         part: BodyPart,
     },
     Speed(NetworkSpeed),
+    Copy {
+        request_id: String,
+        choice: CopyChoice,
+    },
+    Replay,
     HarBody {
         request_id: String,
     },
@@ -222,6 +228,10 @@ impl DebuggerPage {
                 self.body_replied((&request_id, part), Some(&result), cx)
             }
             Reply::Speed(speed) => self.speed_changed(speed, cx),
+            Reply::Copy { request_id, choice } => {
+                self.copy_replied((&request_id, choice), Ok(&result), window, cx)
+            }
+            Reply::Replay => {}
             Reply::HarBody { request_id } => {
                 self.har_body_replied(request_id, Some(&result), window, cx)
             }
@@ -254,6 +264,14 @@ impl DebuggerPage {
             }
             Reply::HarBody { request_id } => {
                 self.har_body_replied(request_id, None, window, cx);
+                return;
+            }
+            Reply::Copy { request_id, choice } => {
+                self.copy_replied((&request_id, choice), Err(message), window, cx);
+                return;
+            }
+            Reply::Replay => {
+                self.replay_refused(message, window, cx);
                 return;
             }
             _ => {}

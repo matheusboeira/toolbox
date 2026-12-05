@@ -1,4 +1,4 @@
-use std::rc::Rc;
+use std::{collections::HashSet, rc::Rc};
 
 use gpui::{
     Anchor, AnyElement, AppContext as _, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight,
@@ -10,7 +10,8 @@ use gpui_component::{
     Icon, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     checkbox::Checkbox,
-    input::{Input, InputEvent, InputState},
+    input::{EditorState, Input, InputEvent, InputState},
+    menu::ContextMenuExt as _,
     popover::{Popover, PopoverState},
     tooltip::Tooltip,
 };
@@ -22,6 +23,7 @@ use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
 
 use crate::{
     files::TEXT_XS,
+    network_actions::{ReplayWait, can_copy_response, copy_menu},
     network_export::HarExport,
     network_requests::{
         NetworkRequest, NetworkSpeed, RequestView, Requests, StatusFilter, is_page_load,
@@ -72,6 +74,9 @@ pub struct Network {
     pub(crate) detail_focus: FocusHandle,
     pub(crate) speed: NetworkSpeed,
     pub(crate) export: Option<HarExport>,
+    pub(crate) replay_wait: Option<ReplayWait>,
+    pub(crate) replayed_ids: HashSet<String>,
+    pub(crate) body_editor: Option<Entity<EditorState>>,
     list: ListState,
     _filter_changes: Subscription,
 }
@@ -100,6 +105,9 @@ impl Network {
             detail_focus: cx.focus_handle(),
             speed: NetworkSpeed::Full,
             export: None,
+            replay_wait: None,
+            replayed_ids: HashSet::new(),
+            body_editor: None,
             list: ListState::new(0, ListAlignment::Top, px(LIST_OVERDRAW)),
             _filter_changes: filter_changes,
         }
@@ -114,6 +122,8 @@ impl Network {
 
     pub fn clear(&mut self) {
         self.requests.clear();
+        self.replay_wait = None;
+        self.replayed_ids.clear();
         self.close_request();
         self.list.reset(0);
     }
@@ -122,6 +132,7 @@ impl Network {
         self.open_id = None;
         self.posted = None;
         self.response = None;
+        self.body_editor = None;
         self.coloring.clear();
     }
 
@@ -149,9 +160,11 @@ struct RequestRow {
     status: String,
     timing: String,
     is_failed: bool,
+    is_replayed: bool,
+    can_copy_response: bool,
 }
 
-fn request_row(request: &NetworkRequest) -> RequestRow {
+fn request_row(request: &NetworkRequest, is_replayed: bool) -> RequestRow {
     let timing = match request.duration_milliseconds() {
         None => t("debugger.network.pending"),
         Some(milliseconds) => t_with(
@@ -181,6 +194,8 @@ fn request_row(request: &NetworkRequest) -> RequestRow {
         status,
         timing,
         is_failed: request.is_failed(),
+        is_replayed,
+        can_copy_response: can_copy_response(request),
     }
 }
 
@@ -200,6 +215,7 @@ impl DebuggerPage {
         if !self.network.requests.apply(method, params) {
             return false;
         }
+        self.notice_replay(method, params, cx);
         self.load_open_bodies(cx);
         cx.notify();
         true
@@ -228,9 +244,13 @@ impl DebuggerPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        window.focus(&self.network.detail_focus, cx);
+        self.show_request(request_id, cx);
+    }
+
+    pub(crate) fn show_request(&mut self, request_id: &str, cx: &mut Context<Self>) {
         self.network.close_request();
         self.network.open_id = Some(request_id.to_owned());
-        window.focus(&self.network.detail_focus, cx);
         self.load_open_bodies(cx);
         cx.notify();
     }
@@ -352,7 +372,13 @@ impl DebuggerPage {
             let neighbors = neighbors_of(&shown, &request.request_id);
             return content.child(self.render_network_detail(request, neighbors, palette, cx));
         }
-        let rows: Vec<RequestRow> = shown.iter().map(|request| request_row(request)).collect();
+        let rows: Vec<RequestRow> = shown
+            .iter()
+            .map(|request| {
+                let is_replayed = self.network.replayed_ids.contains(&request.request_id);
+                request_row(request, is_replayed)
+            })
+            .collect();
         let bytes: u64 = shown
             .iter()
             .map(|request| request.encoded_bytes.unwrap_or_default())
@@ -640,6 +666,8 @@ fn render_request_row(
     let palette = *cx.palette();
     let request_id = row.request_id.clone();
     let url = row.url.clone();
+    let menu_page = page.clone();
+    let menu_target = (row.request_id.clone(), row.can_copy_response);
     let page = page.clone();
     let failed_color = |color| {
         if row.is_failed {
@@ -663,6 +691,9 @@ fn render_request_row(
             page.update(cx, |page, cx| page.open_request(&request_id, window, cx))
                 .ok();
         })
+        .context_menu(move |menu, _, _| {
+            copy_menu(menu, (&menu_target.0, menu_target.1), &menu_page)
+        })
         .child(
             div()
                 .flex()
@@ -685,6 +716,14 @@ fn render_request_row(
                         .text_color(failed_color(palette.foreground))
                         .child(row.name.clone()),
                 )
+                .when(row.is_replayed, |line| {
+                    line.child(
+                        div()
+                            .flex_shrink_0()
+                            .text_color(palette.primary_ink)
+                            .child(t("debugger.network.replayed")),
+                    )
+                })
                 .child(
                     div()
                         .flex_shrink_0()
