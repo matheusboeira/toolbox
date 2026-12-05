@@ -430,7 +430,7 @@ fn hit_text(hit: &LineHit, palette: &Palette) -> StyledText {
     StyledText::new(text).with_highlights(highlights)
 }
 
-pub(crate) fn match_style(color: Hsla) -> HighlightStyle {
+pub fn match_style(color: Hsla) -> HighlightStyle {
     HighlightStyle {
         background_color: Some(color),
         ..Default::default()

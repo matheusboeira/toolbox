@@ -81,44 +81,53 @@ impl DebuggerPage {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let label: SharedString = t(&format!("debugger.panel.{}", tab.key())).into();
-        let is_current = self.side_tab == tab;
         let count = match tab {
             SideTab::Debug => 0,
             SideTab::Logs => self.console.error_count(),
         };
-        let hover = palette.foreground;
-        div()
-            .id(SharedString::from(format!("side-tab-{}", tab.key())))
-            .relative()
-            .flex()
-            .items_center()
-            .h_full()
-            .px(px(0.625 * REM))
-            .cursor_pointer()
-            .text_color(if is_current {
-                palette.foreground
-            } else {
-                palette.muted_foreground
-            })
-            .hover(move |item| item.text_color(hover))
-            .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        panel_tab(tab.icon(), label, self.side_tab == tab, palette)
             .on_click(cx.listener(move |page, _: &ClickEvent, _, cx| page.show_side_tab(tab, cx)))
-            .child(Icon::new(tab.icon()).size(px(TAB_ICON_SIZE)))
-            .when(is_current, |item| {
-                item.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .right_0()
-                        .bottom_0()
-                        .h(px(TAB_UNDERLINE))
-                        .bg(palette.primary),
-                )
-            })
             .when(count > 0, |item| {
                 item.child(render_error_count(count, palette))
             })
     }
+}
+
+/// An icon tab of a card's header, underlined while it is the one shown.
+pub(crate) fn panel_tab(
+    icon: IconName,
+    label: SharedString,
+    is_current: bool,
+    palette: &Palette,
+) -> Stateful<Div> {
+    let hover = palette.foreground;
+    div()
+        .id(label.clone())
+        .relative()
+        .flex()
+        .items_center()
+        .h_full()
+        .px(px(0.625 * REM))
+        .cursor_pointer()
+        .text_color(if is_current {
+            palette.foreground
+        } else {
+            palette.muted_foreground
+        })
+        .hover(move |item| item.text_color(hover))
+        .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
+        .child(Icon::new(icon).size(px(TAB_ICON_SIZE)))
+        .when(is_current, |item| {
+            item.child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .bottom_0()
+                    .h(px(TAB_UNDERLINE))
+                    .bg(palette.primary),
+            )
+        })
 }
 
 fn render_error_count(count: usize, palette: &Palette) -> Stateful<Div> {

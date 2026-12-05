@@ -96,6 +96,7 @@ impl DebuggerPage {
     pub(crate) fn reset_page(&mut self) {
         self.scripts.clear();
         self.sources.clear();
+        self.code_search.mark_stale();
         self.placed.clear();
         self.placing.clear();
         self.step_start = None;
@@ -354,6 +355,7 @@ impl DebuggerPage {
     }
 
     fn add_sources(&mut self, sources: Vec<Source>) {
+        self.code_search.mark_stale();
         for source in sources {
             self.colors.remove(&source.url);
             self.sources.insert(source.url.clone(), source);

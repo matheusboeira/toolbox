@@ -167,7 +167,7 @@ impl SearchPage {
             split_focus: cx.focus_handle(),
             page_focus: cx.focus_handle(),
             find: None,
-            scope_fields: ScopeFields::new(&scope, window, cx),
+            scope_fields: ScopeFields::new(&scope, window, cx, Self::scope_changed),
             is_scope_shown: scope.is_scoped(),
             scope,
             recent,

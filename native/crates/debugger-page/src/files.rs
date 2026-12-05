@@ -14,8 +14,50 @@ use toolbox_theme::{ActivePalette as _, Palette, REM};
 use crate::{
     file_rows::{COLLAPSED_FOLDERS_KEY, FileRow, FileRowOptions, file_rows},
     page::DebuggerPage,
+    side_tabs::panel_tab,
     urls::is_library_source,
 };
+
+pub const FILES_PANEL_KEY: &str = "toolbox.sidePanel";
+
+/// What the files column shows, stored by the same key and values as the web UI's side panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilesPanel {
+    Files,
+    Search,
+}
+
+impl FilesPanel {
+    const ALL: [Self; 2] = [Self::Files, Self::Search];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Files => "files",
+            Self::Search => "search",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|panel| panel.key() == key)
+            .unwrap_or(Self::Files)
+    }
+
+    fn icon(self) -> IconName {
+        match self {
+            Self::Files => IconName::Files,
+            Self::Search => IconName::Search,
+        }
+    }
+
+    fn label_key(self) -> &'static str {
+        match self {
+            Self::Files => "debugger.files.label",
+            Self::Search => "debugger.codeSearch.tab",
+        }
+    }
+}
 
 pub(crate) const PANEL_RADIUS: f32 = 0.75 * REM;
 pub(crate) const PANEL_HEADER_HEIGHT: f32 = 2.5 * REM;
@@ -50,9 +92,54 @@ impl DebuggerPage {
         file_rows(self.sources.keys(), &options)
     }
 
+    pub(crate) fn show_files_panel(&mut self, panel: FilesPanel, cx: &mut Context<Self>) {
+        self.files_panel = panel;
+        let _ = cx.store_mut().set(FILES_PANEL_KEY, &panel.key());
+        cx.notify();
+    }
+
+    /// Ctrl+F selects the name filter, Ctrl+Shift+F the code search, each in its panel.
+    pub(crate) fn focus_files_panel(
+        &mut self,
+        panel: FilesPanel,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_files_panel(panel, cx);
+        let input = match panel {
+            FilesPanel::Files => &self.file_filter,
+            FilesPanel::Search => &self.code_search.input,
+        };
+        input.update(cx, |input, cx| {
+            input.focus(window, cx);
+            input.select_all(window, cx);
+        });
+    }
+
     /// shortcut: a fixed width, where the web UI's column has a drag handle; add one when the width gets in the way.
     pub(crate) fn render_files(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let palette = *cx.palette();
+        let content = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .gap(px(0.5 * REM))
+            .p(px(0.5 * REM))
+            .text_size(px(TEXT_XS));
+        let content = match self.files_panel {
+            FilesPanel::Files => self.render_file_filter(content, window, cx),
+            FilesPanel::Search => self.render_code_search(content, cx),
+        };
+
+        panel_card(&palette)
+            .w(px(FILES_WIDTH))
+            .flex_shrink_0()
+            .child(self.render_files_header(&palette, cx))
+            .child(content)
+    }
+
+    fn render_files_header(&self, palette: &Palette, cx: &mut Context<Self>) -> Div {
         let count = self
             .sources
             .keys()
@@ -62,59 +149,60 @@ impl DebuggerPage {
             "debugger.files.tabTitle",
             &[("count", Param::Number(count as i64))],
         );
+        div()
+            .flex()
+            .flex_shrink_0()
+            .items_end()
+            .gap(px(0.125 * REM))
+            .h(px(PANEL_HEADER_HEIGHT))
+            .px(px(0.375 * REM))
+            .border_b_1()
+            .border_color(palette.border)
+            .children(FilesPanel::ALL.into_iter().map(|panel| {
+                let is_current = self.files_panel == panel;
+                panel_tab(
+                    panel.icon(),
+                    t(panel.label_key()).into(),
+                    is_current,
+                    palette,
+                )
+                .on_click(
+                    cx.listener(move |page, _: &ClickEvent, _, cx| {
+                        page.show_files_panel(panel, cx)
+                    }),
+                )
+            }))
+            .when(self.files_panel == FilesPanel::Files, |header| {
+                header.child(
+                    div()
+                        .id("files-count")
+                        .self_center()
+                        .ml_auto()
+                        .pr(px(0.375 * REM))
+                        .text_size(px(TEXT_SM))
+                        .text_color(palette.muted_foreground)
+                        .tooltip(move |window, cx| {
+                            Tooltip::new(count_title.clone()).build(window, cx)
+                        })
+                        .child(count.to_string()),
+                )
+            })
+    }
+
+    fn render_file_filter(&self, content: Div, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let rows = self.shown_rows(cx);
         let list = if rows.is_empty() {
             div()
                 .p(px(0.5 * REM))
-                .text_color(palette.muted_foreground)
+                .text_color(cx.palette().muted_foreground)
                 .child(t("debugger.sources.empty"))
                 .into_any_element()
         } else {
             self.render_file_list(rows.len(), window, cx)
         };
-
-        panel_card(&palette)
-            .w(px(FILES_WIDTH))
-            .flex_shrink_0()
-            .child(
-                div()
-                    .id("files-header")
-                    .flex()
-                    .flex_shrink_0()
-                    .items_center()
-                    .h(px(PANEL_HEADER_HEIGHT))
-                    .px(px(0.75 * REM))
-                    .border_b_1()
-                    .border_color(palette.border)
-                    .text_size(px(TEXT_SM))
-                    .child(
-                        div()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(t("debugger.files.label")),
-                    )
-                    .child(
-                        div()
-                            .id("files-count")
-                            .ml_auto()
-                            .text_color(palette.muted_foreground)
-                            .tooltip(move |window, cx| {
-                                Tooltip::new(count_title.clone()).build(window, cx)
-                            })
-                            .child(count.to_string()),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .gap(px(0.5 * REM))
-                    .p(px(0.5 * REM))
-                    .text_size(px(TEXT_XS))
-                    .child(Input::new(&self.file_filter).small().cleanable(true))
-                    .child(list),
-            )
+        content
+            .child(Input::new(&self.file_filter).small().cleanable(true))
+            .child(list)
     }
 
     fn render_file_list(&self, count: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {

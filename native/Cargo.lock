@@ -1073,6 +1073,8 @@ dependencies = [
  "gpui-component",
  "gpui-kit-assets",
  "gpui-pre",
+ "grep-matcher",
+ "grep-regex",
  "search-page",
  "serde",
  "serde_json",

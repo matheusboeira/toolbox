@@ -1,7 +1,7 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, rc::Rc};
 
 use gpui::{
-    ClickEvent, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _,
+    App, ClickEvent, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _,
     SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
     prelude::FluentBuilder as _, px,
 };
@@ -77,6 +77,63 @@ impl OptionToggle {
             },
         }
     }
+}
+
+/// The case, whole word and regex toggles, shown dimmed and inert when `is_enabled` is false.
+pub fn option_toggles(
+    options: ContentOptions,
+    is_enabled: bool,
+    palette: &Palette,
+    on_change: impl Fn(ContentOptions, &mut App) + 'static,
+) -> Div {
+    let on_change = Rc::new(on_change);
+    div()
+        .flex()
+        .gap(px(0.125 * REM))
+        .children(OPTION_TOGGLES.map(|(toggle, label, title_key)| {
+            let on_change = on_change.clone();
+            option_toggle((toggle, label, t(title_key)), options, is_enabled, palette).when(
+                is_enabled,
+                |item| {
+                    item.on_click(move |_: &ClickEvent, _, cx| {
+                        on_change(toggle.flipped(options), cx)
+                    })
+                },
+            )
+        }))
+}
+
+fn option_toggle(
+    (toggle, label, title): (OptionToggle, &'static str, String),
+    options: ContentOptions,
+    is_enabled: bool,
+    palette: &Palette,
+) -> Stateful<Div> {
+    let is_on = toggle.is_on(options);
+    let (on_background, on_color, hover) = (
+        palette.primary.opacity(TINT_STRONG),
+        palette.primary_ink,
+        palette.muted,
+    );
+
+    div()
+        .id(label)
+        .flex()
+        .items_center()
+        .justify_center()
+        .h(px(OPTION_SIZE))
+        .min_w(px(OPTION_SIZE))
+        .px(px(0.375 * REM))
+        .rounded(px(CONTROL_RADIUS))
+        .font_family(toolbox_theme::MONO_FONT)
+        .text_size(px(TEXT_XS))
+        .tooltip(move |window, cx| Tooltip::new(title.clone()).build(window, cx))
+        .when(is_on, |item| item.bg(on_background).text_color(on_color))
+        .when(!is_enabled, |item| item.opacity(DISABLED_OPACITY))
+        .when(is_enabled && !is_on, |item| {
+            item.hover(move |item| item.bg(hover))
+        })
+        .child(label)
 }
 
 pub(crate) fn mode_icon(mode: SearchMode) -> IconName {
@@ -175,12 +232,11 @@ impl SearchPage {
     fn render_field(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.palette();
         let is_content = self.mode == SearchMode::Content;
-        let toggles = div()
-            .flex()
-            .gap(px(0.125 * REM))
-            .children(OPTION_TOGGLES.map(|(toggle, label, title_key)| {
-                self.option_toggle(toggle, label, t(title_key), is_content, &palette, cx)
-            }));
+        let page = cx.entity().downgrade();
+        let toggles = option_toggles(self.options, is_content, &palette, move |options, cx| {
+            page.update(cx, |page, cx| page.change_options(options, cx))
+                .ok();
+        });
 
         Input::new(&self.input)
             .aria_label(t("search.input"))
@@ -206,45 +262,6 @@ impl SearchPage {
             .tooltip(t("search.filter.label"))
             .selected(self.is_scope_shown)
             .on_click(cx.listener(|page, _: &ClickEvent, _, cx| page.toggle_scope_shown(cx)))
-    }
-
-    fn option_toggle(
-        &self,
-        toggle: OptionToggle,
-        label: &'static str,
-        title: String,
-        is_enabled: bool,
-        palette: &Palette,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let is_on = toggle.is_on(self.options);
-        let (on_background, on_color, hover) = (
-            palette.primary.opacity(TINT_STRONG),
-            palette.primary_ink,
-            palette.muted,
-        );
-
-        div()
-            .id(label)
-            .flex()
-            .items_center()
-            .justify_center()
-            .h(px(OPTION_SIZE))
-            .min_w(px(OPTION_SIZE))
-            .px(px(0.375 * REM))
-            .rounded(px(CONTROL_RADIUS))
-            .font_family(toolbox_theme::MONO_FONT)
-            .text_size(px(TEXT_XS))
-            .tooltip(move |window, cx| Tooltip::new(title.clone()).build(window, cx))
-            .when(is_on, |item| item.bg(on_background).text_color(on_color))
-            .when(!is_enabled, |item| item.opacity(DISABLED_OPACITY))
-            .when(is_enabled, |item| {
-                item.when(!is_on, |item| item.hover(move |item| item.bg(hover)))
-                    .on_click(cx.listener(move |page, _: &ClickEvent, _, cx| {
-                        page.change_options(toggle.flipped(page.options), cx)
-                    }))
-            })
-            .child(label)
     }
 
     fn render_folders(&self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

@@ -8,7 +8,7 @@ mod preview;
 mod recent;
 mod results;
 mod rows;
-mod scope;
+pub mod scope;
 mod search_run;
 mod shortcuts;
 mod split;
@@ -16,5 +16,8 @@ mod start;
 mod suggest;
 pub mod syntax;
 
+pub use bar::option_toggles;
 pub use page::SearchPage;
+pub use results::match_style;
 pub use rows::expand_tabs;
+pub use search_run::ContentOptions;

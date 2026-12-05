@@ -14,8 +14,10 @@ use toolbox_theme::REM;
 
 use crate::{
     breakpoints::{BREAKPOINTS_ACTIVE_KEY, BREAKPOINTS_KEY, Breakpoint, RuleEditing},
+    code_search::CodeSearch,
     console::Console,
     file_rows::COLLAPSED_FOLDERS_KEY,
+    files::{FILES_PANEL_KEY, FilesPanel},
     inspect::{CLOSED_SECTIONS_KEY, Inspection, ScopeRef},
     open_files::{OpenFiles, Place},
     protocol::{LAST_ORIGIN_KEY, Reply},
@@ -93,6 +95,8 @@ pub struct DebuggerPage {
     pub(crate) open_files: OpenFiles,
     pub(crate) shown_reveals: u32,
     pub(crate) file_filter: Entity<InputState>,
+    pub(crate) files_panel: FilesPanel,
+    pub(crate) code_search: CodeSearch,
     pub(crate) collapsed_folders: HashSet<String>,
     pub(crate) is_internal_shown: bool,
     pub(crate) code_scroll: UniformListScrollHandle,
@@ -130,7 +134,9 @@ impl DebuggerPage {
         });
         let value_entries = cx.subscribe_in(&value_input, window, Self::value_input_changed);
         let console = Console::new(window, cx);
+        let code_search = CodeSearch::new(window, cx);
         let side_tab: Option<String> = cx.store().get(SIDE_TAB_KEY);
+        let files_panel: Option<String> = cx.store().get(FILES_PANEL_KEY);
         let are_active: Option<String> = cx.store().get(BREAKPOINTS_ACTIVE_KEY);
         let stored_browser: Option<String> = cx.store().get(BROWSER_KEY);
         let collapsed: Vec<String> = cx.store().get(COLLAPSED_FOLDERS_KEY).unwrap_or_default();
@@ -177,6 +183,8 @@ impl DebuggerPage {
             open_files: OpenFiles::default(),
             shown_reveals: 0,
             file_filter,
+            files_panel: FilesPanel::from_key(files_panel.as_deref().unwrap_or_default()),
+            code_search,
             collapsed_folders: collapsed.into_iter().collect(),
             is_internal_shown: false,
             code_scroll: UniformListScrollHandle::new(),
@@ -254,6 +262,16 @@ impl DebuggerPage {
             cx.stop_propagation();
             return;
         }
+        if keystroke.key == "f" && keystroke.modifiers.control && self.status == Status::Connected {
+            let panel = if keystroke.modifiers.shift {
+                FilesPanel::Search
+            } else {
+                FilesPanel::Files
+            };
+            self.focus_files_panel(panel, window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if keystroke.key == "f8" && keystroke.modifiers.control {
             self.activate_breakpoints(!self.are_breakpoints_active, cx);
             cx.stop_propagation();
@@ -297,6 +315,7 @@ fn step_of(keystroke: &Keystroke) -> Option<Step> {
 
 impl Render for DebuggerPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.refresh_code_search();
         let body = match self.status {
             Status::Connected => div()
                 .flex()

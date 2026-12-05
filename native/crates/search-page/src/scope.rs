@@ -1,6 +1,7 @@
 use gpui::{
-    AppContext as _, ClickEvent, Context, Div, Entity, InteractiveElement as _, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
+    App, AppContext as _, ClickEvent, Context, Div, Entity, InteractiveElement as _,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
+    Window, div, px,
 };
 use gpui_component::{
     Icon,
@@ -10,7 +11,7 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use serde::{Deserialize, Serialize};
 use toolbox_i18n::{t, t_with};
-use toolbox_theme::{ActivePalette as _, MONO_FONT, REM, TINT_LIGHT, TINT_STRONG};
+use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TINT_LIGHT, TINT_STRONG};
 
 use crate::page::SearchPage;
 
@@ -66,13 +67,18 @@ pub struct ScopeFields {
 }
 
 impl ScopeFields {
-    pub fn new(scope: &FileScope, window: &mut Window, cx: &mut Context<SearchPage>) -> Self {
+    pub fn new<Host: 'static>(
+        scope: &FileScope,
+        window: &mut Window,
+        cx: &mut Context<Host>,
+        on_change: fn(&mut Host, &mut Context<Host>),
+    ) -> Self {
         let include = glob_field(&scope.include, "fileScope.includePlaceholder", window, cx);
         let exclude = glob_field(&scope.exclude, "fileScope.excludePlaceholder", window, cx);
         let changes = [&include, &exclude].map(|field| {
-            cx.subscribe(field, |page, _, event: &InputEvent, cx| {
+            cx.subscribe(field, move |host, _, event: &InputEvent, cx| {
                 if matches!(event, InputEvent::Change) {
-                    page.scope_changed(cx);
+                    on_change(host, cx);
                 }
             })
         });
@@ -83,56 +89,21 @@ impl ScopeFields {
             _changes: changes,
         }
     }
-}
 
-fn glob_field(
-    value: &str,
-    placeholder_key: &str,
-    window: &mut Window,
-    cx: &mut Context<SearchPage>,
-) -> Entity<InputState> {
-    let value = value.to_owned();
-    cx.new(|cx| {
-        InputState::new(window, cx)
-            .placeholder(t(placeholder_key))
-            .default_value(value)
-    })
-}
-
-impl SearchPage {
-    fn scope_changed(&mut self, cx: &mut Context<Self>) {
-        self.scope = FileScope {
-            include: self.scope_fields.include.read(cx).value().to_string(),
-            exclude: self.scope_fields.exclude.read(cx).value().to_string(),
-        };
-        self.save(SCOPE_KEY, &self.scope, cx);
-        self.search_after_typing(cx);
+    pub fn scope(&self, cx: &App) -> FileScope {
+        FileScope {
+            include: self.include.read(cx).value().to_string(),
+            exclude: self.exclude.read(cx).value().to_string(),
+        }
     }
 
-    pub(crate) fn toggle_scope_shown(&mut self, cx: &mut Context<Self>) {
-        self.is_scope_shown = !self.is_scope_shown;
-        cx.notify();
-    }
-
-    fn clear_scope(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        for field in [&self.scope_fields.include, &self.scope_fields.exclude] {
+    pub fn clear(&self, window: &mut Window, cx: &mut App) {
+        for field in [&self.include, &self.exclude] {
             field.update(cx, |field, cx| field.set_value("", window, cx));
         }
-        self.scope = FileScope::default();
-        self.save(SCOPE_KEY, &self.scope, cx);
-        self.start_search(cx);
     }
 
-    /// The fields when they are shown, else a chip that sums up the filter when there is one.
-    pub(crate) fn render_scope(&self, cx: &mut Context<Self>) -> Option<Div> {
-        if self.is_scope_shown {
-            return Some(self.render_scope_fields(cx));
-        }
-        self.scope.is_scoped().then(|| self.render_scope_chip(cx))
-    }
-
-    fn render_scope_fields(&self, cx: &mut Context<Self>) -> Div {
-        let palette = *cx.palette();
+    pub fn render(&self, palette: &Palette) -> Div {
         let field = |label_key: &str, input: &Entity<InputState>| {
             div()
                 .flex()
@@ -152,61 +123,110 @@ impl SearchPage {
         div()
             .flex()
             .gap(px(0.75 * REM))
-            .child(field("fileScope.include", &self.scope_fields.include))
-            .child(field("fileScope.exclude", &self.scope_fields.exclude))
+            .child(field("fileScope.include", &self.include))
+            .child(field("fileScope.exclude", &self.exclude))
+    }
+}
+
+/// Sums the filter up; a click on it calls `on_open`, its X `on_clear`.
+pub fn scope_chip(
+    scope: &FileScope,
+    palette: &Palette,
+    on_open: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    on_clear: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    let summary: SharedString = scope_summary(scope).into();
+    let clear_label = t("fileScope.clear");
+    let summary_title = summary.clone();
+
+    div().flex().child(
+        div()
+            .flex()
+            .min_w_0()
+            .items_center()
+            .gap(px(0.25 * REM))
+            .pr(px(0.25 * REM))
+            .rounded(px(CHIP_RADIUS))
+            .bg(palette.primary.opacity(TINT_LIGHT))
+            .text_color(palette.primary_ink)
+            .text_size(px(TEXT_XS))
+            .child(
+                div()
+                    .id("scope-chip")
+                    .min_w_0()
+                    .truncate()
+                    .px(px(0.5 * REM))
+                    .py(px(0.25 * REM))
+                    .rounded(px(CHIP_RADIUS))
+                    .font_family(MONO_FONT)
+                    .hover(|chip| chip.bg(palette.primary.opacity(TINT_STRONG)))
+                    .tooltip(move |window, cx| {
+                        Tooltip::new(summary_title.clone()).build(window, cx)
+                    })
+                    .on_click(on_open)
+                    .child(summary),
+            )
+            .child(
+                div()
+                    .id("scope-clear")
+                    .flex_shrink_0()
+                    .p(px(0.125 * REM))
+                    .rounded(px(CHIP_RADIUS))
+                    .hover(|clear| clear.bg(palette.primary.opacity(TINT_STRONG)))
+                    .tooltip(move |window, cx| Tooltip::new(clear_label.clone()).build(window, cx))
+                    .on_click(on_clear)
+                    .child(Icon::new(IconName::X).size(px(CLEAR_ICON_SIZE))),
+            ),
+    )
+}
+
+fn glob_field<Host>(
+    value: &str,
+    placeholder_key: &str,
+    window: &mut Window,
+    cx: &mut Context<Host>,
+) -> Entity<InputState> {
+    let value = value.to_owned();
+    cx.new(|cx| {
+        InputState::new(window, cx)
+            .placeholder(t(placeholder_key))
+            .default_value(value)
+    })
+}
+
+impl SearchPage {
+    pub(crate) fn scope_changed(&mut self, cx: &mut Context<Self>) {
+        self.scope = self.scope_fields.scope(cx);
+        self.save(SCOPE_KEY, &self.scope, cx);
+        self.search_after_typing(cx);
     }
 
-    fn render_scope_chip(&self, cx: &mut Context<Self>) -> Div {
-        let palette = *cx.palette();
-        let summary: SharedString = scope_summary(&self.scope).into();
-        let clear_label = t("fileScope.clear");
-        let summary_title = summary.clone();
+    pub(crate) fn toggle_scope_shown(&mut self, cx: &mut Context<Self>) {
+        self.is_scope_shown = !self.is_scope_shown;
+        cx.notify();
+    }
 
-        div().flex().child(
-            div()
-                .flex()
-                .min_w_0()
-                .items_center()
-                .gap(px(0.25 * REM))
-                .pr(px(0.25 * REM))
-                .rounded(px(CHIP_RADIUS))
-                .bg(palette.primary.opacity(TINT_LIGHT))
-                .text_color(palette.primary_ink)
-                .text_size(px(TEXT_XS))
-                .child(
-                    div()
-                        .id("scope-chip")
-                        .min_w_0()
-                        .truncate()
-                        .px(px(0.5 * REM))
-                        .py(px(0.25 * REM))
-                        .rounded(px(CHIP_RADIUS))
-                        .font_family(MONO_FONT)
-                        .hover(|chip| chip.bg(palette.primary.opacity(TINT_STRONG)))
-                        .tooltip(move |window, cx| {
-                            Tooltip::new(summary_title.clone()).build(window, cx)
-                        })
-                        .on_click(
-                            cx.listener(|page, _: &ClickEvent, _, cx| page.toggle_scope_shown(cx)),
-                        )
-                        .child(summary),
-                )
-                .child(
-                    div()
-                        .id("scope-clear")
-                        .flex_shrink_0()
-                        .p(px(0.125 * REM))
-                        .rounded(px(CHIP_RADIUS))
-                        .hover(|clear| clear.bg(palette.primary.opacity(TINT_STRONG)))
-                        .tooltip(move |window, cx| {
-                            Tooltip::new(clear_label.clone()).build(window, cx)
-                        })
-                        .on_click(cx.listener(|page, _: &ClickEvent, window, cx| {
-                            page.clear_scope(window, cx)
-                        }))
-                        .child(Icon::new(IconName::X).size(px(CLEAR_ICON_SIZE))),
-                ),
-        )
+    fn clear_scope(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.scope_fields.clear(window, cx);
+        self.scope = FileScope::default();
+        self.save(SCOPE_KEY, &self.scope, cx);
+        self.start_search(cx);
+    }
+
+    /// The fields when they are shown, else a chip that sums up the filter when there is one.
+    pub(crate) fn render_scope(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let palette = *cx.palette();
+        if self.is_scope_shown {
+            return Some(self.scope_fields.render(&palette));
+        }
+        self.scope.is_scoped().then(|| {
+            scope_chip(
+                &self.scope,
+                &palette,
+                cx.listener(|page, _: &ClickEvent, _, cx| page.toggle_scope_shown(cx)),
+                cx.listener(|page, _: &ClickEvent, window, cx| page.clear_scope(window, cx)),
+            )
+        })
     }
 }
 

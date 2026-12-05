@@ -28,6 +28,7 @@ gpui_kit_assets::icon_assets!(
         Copy,
         ExternalLink,
         File,
+        Files,
         FileArchive,
         FileCode,
         FileImage,

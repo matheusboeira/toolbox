@@ -143,7 +143,12 @@ match in order, a run of them or the starts of words first, a match in the name 
 dependency's file after the project's. Arrows move, Enter or a click opens, Escape closes. A click anywhere on the page
 gives it the keys, so its shortcuts work without a field focused.
 
+The files column has two tabs, Arquivos and Buscar (kept between runs). Ctrl+F selects the name filter, Ctrl+Shift+F
+the code search: every loaded file but the dependencies, with case, whole word and regex toggles and the include and
+exclude globs of the Search page, searched 425 ms after the last key. Results come grouped by file, up to 150 lines,
+each file collapsible; a click opens the line, Enter the first result. The query, toggles and globs are kept.
+
 Known gaps: no double click to edit; a function's value starts with its source instead of empty; the column has no
-network or mocks tabs; the logs' filter field runs on every key instead of after a pause; no column handles, search in code or side panels; Ctrl+P lists only the loaded files (no project folder yet), folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
+network or mocks tabs; the logs' filter field runs on every key instead of after a pause; no column handles or side panels; search in code covers only the loaded files (no project folder yet) and its lines are not syntax colored; Ctrl+P lists only the loaded files (no project folder yet), folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not
 connect, in the Tauri app too; Chrome works. Shift+click, Ctrl+W and Alt+arrows were not driven in the window.
