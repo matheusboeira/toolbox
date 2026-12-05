@@ -6,6 +6,7 @@ describe('syntaxLanguage', () => {
   it('picks the grammar for the extension, in any letter case', () => {
     expect(syntaxLanguage('App.tsx')).toBe('tsx');
     expect(syntaxLanguage('main.rs')).toBe('rust');
+    expect(syntaxLanguage('Program.cs')).toBe('csharp');
     expect(syntaxLanguage('index.HTML')).toBe('html');
   });
 

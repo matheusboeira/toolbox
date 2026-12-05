@@ -65,6 +65,23 @@ describe('createHighlighter', () => {
     );
   });
 
+  it('colors C#', async () => {
+    const lines = await colorLines('public class Produto {\n  public string Nome() => "Olá";\n}', 'csharp');
+
+    expect(coloredWords(lines[0])).toEqual(
+      expect.arrayContaining([
+        ['public', '#cf222e'],
+        ['Produto', '#953800'],
+      ]),
+    );
+    expect(coloredWords(lines[1])).toEqual(
+      expect.arrayContaining([
+        ['Nome', '#8250df'],
+        ['"Olá"', '#0a3069'],
+      ]),
+    );
+  });
+
   it('colors Delphi', async () => {
     const lines = await colorLines("procedure TForm1.Run;\nbegin\n  ShowMessage('Olá');\nend;", 'pascal');
 

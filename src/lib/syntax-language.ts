@@ -4,6 +4,7 @@
 export const SYNTAX_LANGUAGES = [
   'bash',
   'c',
+  'csharp',
   'css',
   'go',
   'html',
@@ -26,6 +27,8 @@ export const EXTENSION_LANGUAGES: Readonly<Record<string, SyntaxLanguage>> = {
   bash: 'bash',
   c: 'c',
   h: 'c',
+  cs: 'csharp',
+  csx: 'csharp',
   css: 'css',
   go: 'go',
   html: 'html',
