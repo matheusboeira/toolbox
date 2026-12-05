@@ -52,6 +52,16 @@ pub(crate) fn menu_row(
     label: String,
     palette: &Palette,
 ) -> Stateful<Div> {
+    let accent = palette.accent;
+    disabled_menu_row(id, icon, label).hover(move |row| row.bg(accent))
+}
+
+/// A row with no hover, for an option that does not apply right now.
+pub(crate) fn disabled_menu_row(
+    id: impl Into<ElementId>,
+    icon: Option<IconName>,
+    label: String,
+) -> Stateful<Div> {
     div()
         .id(id)
         .flex()
@@ -60,7 +70,6 @@ pub(crate) fn menu_row(
         .h(px(ROW_HEIGHT))
         .px(px(0.5 * REM))
         .rounded(px(ROW_RADIUS))
-        .hover(|row| row.bg(palette.accent))
         .child(
             div()
                 .flex_shrink_0()

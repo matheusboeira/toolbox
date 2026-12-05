@@ -15,8 +15,8 @@ const FIRST_SERVER_ERROR_STATUS: u64 = 500;
 const LAST_SERVER_ERROR_STATUS: u64 = 599;
 const MILLISECONDS_PER_SECOND: f64 = 1000.;
 
-/// Times are the browser's own clock, in seconds; sizes are bytes as they came over the wire. Headers keep the
-/// browser's order.
+/// Times are the browser's own clock, in seconds, but `sent_at`, the wall clock's seconds since 1970; sizes are bytes
+/// as they came over the wire. Headers keep the browser's order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct NetworkRequest {
     pub request_id: String,
@@ -30,6 +30,8 @@ pub struct NetworkRequest {
     pub status: Option<u64>,
     pub status_text: String,
     pub response_headers: Vec<(String, String)>,
+    pub mime_type: String,
+    pub sent_at: Option<f64>,
     pub finished_at: Option<f64>,
     pub encoded_bytes: Option<u64>,
     pub failure: Option<String>,
@@ -70,6 +72,68 @@ impl StatusFilter {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NetworkSpeed {
+    Full,
+    Fast4g,
+    Fast3g,
+    Slow3g,
+    Offline,
+}
+
+const KILOBIT_BYTES: f64 = 1024. / 8.;
+/// What `Network.emulateNetworkConditions` takes for no limit.
+const UNLIMITED_THROUGHPUT: f64 = -1.;
+
+impl NetworkSpeed {
+    pub const ALL: [Self; 5] = [
+        Self::Full,
+        Self::Fast4g,
+        Self::Fast3g,
+        Self::Slow3g,
+        Self::Offline,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Fast4g => "fast4g",
+            Self::Fast3g => "fast3g",
+            Self::Slow3g => "slow3g",
+            Self::Offline => "offline",
+        }
+    }
+
+    /// Latency in milliseconds, throughput in kilobits per second. The 3G presets are the browser's own.
+    fn limits(self) -> (f64, f64, f64) {
+        match self {
+            Self::Full => (0., UNLIMITED_THROUGHPUT, UNLIMITED_THROUGHPUT),
+            Self::Fast4g => (60., 9000., 1500.),
+            Self::Fast3g => (562.5, 1440., 675.),
+            Self::Slow3g => (2000., 500., 500.),
+            Self::Offline => (0., 0., 0.),
+        }
+    }
+
+    /// What `Network.emulateNetworkConditions` takes: throughput in bytes per second.
+    pub fn conditions(self) -> Value {
+        let (latency, download, upload) = self.limits();
+        let bytes = |kilobits: f64| {
+            if kilobits < 0. {
+                kilobits
+            } else {
+                kilobits * KILOBIT_BYTES
+            }
+        };
+        serde_json::json!({
+            "offline": self == Self::Offline,
+            "latency": latency,
+            "downloadThroughput": bytes(download),
+            "uploadThroughput": bytes(upload),
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RequestView {
     pub is_every_type_shown: bool,
     pub is_toolbox_shown: bool,
@@ -98,6 +162,7 @@ fn sent_request(params: &Value) -> NetworkRequest {
         url: text_of(&request["url"]),
         resource_type: params["type"].as_str().unwrap_or("Other").to_owned(),
         started_at: params["timestamp"].as_f64().unwrap_or_default(),
+        sent_at: params["wallTime"].as_f64(),
         request_headers: headers_of(&request["headers"]),
         has_post_data: request["hasPostData"] == true || post_data.is_some(),
         post_data,
@@ -114,6 +179,7 @@ fn update(request: &mut NetworkRequest, method: &str, params: &Value) {
             request.status = response["status"].as_u64();
             request.status_text = text_of(&response["statusText"]);
             request.response_headers = headers_of(&response["headers"]);
+            request.mime_type = text_of(&response["mimeType"]);
         }
         "Network.loadingFinished" => {
             request.finished_at = params["timestamp"].as_f64();
@@ -278,6 +344,16 @@ mod tests {
 
     fn answered(request_id: &str, status: u64) -> Value {
         json!({ "requestId": request_id, "type": "Fetch", "response": { "status": status, "statusText": "", "headers": {} } })
+    }
+
+    #[test]
+    fn gives_the_browser_throughput_in_bytes_and_no_limit_as_minus_one() {
+        assert_eq!(
+            NetworkSpeed::Fast3g.conditions(),
+            json!({ "offline": false, "latency": 562.5, "downloadThroughput": 184320., "uploadThroughput": 86400. })
+        );
+        assert_eq!(NetworkSpeed::Full.conditions()["downloadThroughput"], -1.);
+        assert_eq!(NetworkSpeed::Offline.conditions()["offline"], true);
     }
 
     fn requests_of(events: &[(&str, Value)]) -> Requests {

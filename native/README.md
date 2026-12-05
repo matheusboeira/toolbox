@@ -152,10 +152,13 @@ The Rede tab lists the page's calls, up to 1000, newest at the bottom: Fetch/XHR
 Toolbox's own source-map fetches hidden unless asked, filtered by URL and by status (Todas, Falhas, 4xx, 5xx), with
 the failures counted on the tab. A reload clears the list unless "Manter ao recarregar" is on (kept between runs). A
 call opens its detail: method and URL, status, time, size and type, the posted and response bodies (JSON pretty-printed
-and colored, copyable) and both header lists; the arrows, or up and down, move to the next call.
+and colored, copyable) and both header lists; the arrows, or up and down, move to the next call. The "…" menu exports
+the calls shown as a HAR file, with the response bodies the browser still has, and slows the network (4G, 3G rápido,
+3G lento, Sem conexão) until the app is closed; while slowed, the button shows the speed.
 
 Known gaps: no double click to edit; a function's value starts with its source instead of empty; the column has no
-mocks tab; the network tab has no HAR export, speed menu, replay or copy menus, or search in bodies; the logs' and
+mocks tab; the network tab has no replay or copy menus, or search in bodies, and its slowed button is gray, not the web's blue
+tint; the logs' and
 network filter fields run on every key instead of after a pause; no column handles or side panels; search in code covers only the loaded files (no project folder yet) and its lines are not syntax colored; Ctrl+P lists only the loaded files (no project folder yet), folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not
 connect, in the Tauri app too; Chrome works. Shift+click, Ctrl+W and Alt+arrows were not driven in the window.

@@ -13,6 +13,7 @@ use crate::{
     edit_value::{EditRequest, ValueEditing},
     inspect::{Inspection, scopes_of},
     network::BodyPart,
+    network_requests::NetworkSpeed,
     network_requests::TOOLBOX_FRAGMENT,
     open_files::Place,
     page::{DebuggerPage, Frame, Status, TargetTab},
@@ -63,6 +64,10 @@ pub enum Reply {
     NetworkBody {
         request_id: String,
         part: BodyPart,
+    },
+    Speed(NetworkSpeed),
+    HarBody {
+        request_id: String,
     },
 }
 
@@ -216,6 +221,10 @@ impl DebuggerPage {
             Reply::NetworkBody { request_id, part } => {
                 self.body_replied((&request_id, part), Some(&result), cx)
             }
+            Reply::Speed(speed) => self.speed_changed(speed, cx),
+            Reply::HarBody { request_id } => {
+                self.har_body_replied(request_id, Some(&result), window, cx)
+            }
         }
     }
 
@@ -241,6 +250,10 @@ impl DebuggerPage {
             }
             Reply::NetworkBody { request_id, part } => {
                 self.body_replied((&request_id, part), None, cx);
+                return;
+            }
+            Reply::HarBody { request_id } => {
+                self.har_body_replied(request_id, None, window, cx);
                 return;
             }
             _ => {}
@@ -277,6 +290,7 @@ impl DebuggerPage {
     fn attached(&mut self, result: &Value, window: &mut Window, cx: &mut Context<Self>) {
         self.session_id = result["sessionId"].as_str().map(str::to_owned);
         self.call_in_tab(Reply::Ignored, "Network.enable", json!({}));
+        self.apply_speed();
         self.call_in_tab(Reply::Ignored, "Runtime.enable", json!({}));
         self.call_in_tab(Reply::Ignored, "Log.enable", json!({}));
         self.call_in_tab(Reply::Ignored, "Debugger.enable", json!({}));

@@ -22,9 +22,10 @@ use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
 
 use crate::{
     files::TEXT_XS,
+    network_export::HarExport,
     network_requests::{
-        NetworkRequest, RequestView, Requests, StatusFilter, is_page_load, request_name,
-        request_path, text_matches, viewed_requests,
+        NetworkRequest, NetworkSpeed, RequestView, Requests, StatusFilter, is_page_load,
+        request_name, request_path, text_matches, viewed_requests,
     },
     page::DebuggerPage,
     protocol::Reply,
@@ -69,6 +70,8 @@ pub struct Network {
     pub(crate) response: Option<Body>,
     pub(crate) coloring: Vec<Task<()>>,
     pub(crate) detail_focus: FocusHandle,
+    pub(crate) speed: NetworkSpeed,
+    pub(crate) export: Option<HarExport>,
     list: ListState,
     _filter_changes: Subscription,
 }
@@ -95,6 +98,8 @@ impl Network {
             response: None,
             coloring: Vec::new(),
             detail_focus: cx.focus_handle(),
+            speed: NetworkSpeed::Full,
+            export: None,
             list: ListState::new(0, ListAlignment::Top, px(LIST_OVERDRAW)),
             _filter_changes: filter_changes,
         }
@@ -374,6 +379,7 @@ impl DebuggerPage {
                 ),
             )
             .child(self.render_type_menu(cx))
+            .child(self.render_network_menu(cx))
     }
 
     /// The menu stays open while options are picked.
