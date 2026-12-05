@@ -7,7 +7,6 @@ import { Toggle } from '@/components/ui/toggle.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { OPTION_TOGGLES } from '../search/SearchBar.tsx';
 import { PANEL_FIELD } from './panel-classes.ts';
-import type { SearchTarget } from './search-sources.ts';
 
 export type SourceSearchBarProps = {
   query: string;
@@ -18,7 +17,6 @@ export type SourceSearchBarProps = {
    * Changes on every Ctrl+Shift+F, so pressing it again selects the query again.
    */
   focusKey: number;
-  target: { value: SearchTarget; onChange: (target: SearchTarget) => void };
   /**
    * Gets the text as typed, which may not have reached `query` yet.
    */
@@ -31,7 +29,6 @@ export function SourceSearchBar({
   options,
   onOptionsChange,
   focusKey,
-  target,
   onSubmit,
 }: SourceSearchBarProps) {
   const { t } = useTranslation();
@@ -53,7 +50,7 @@ export function SourceSearchBar({
         onKeyDown={(event) => {
           if (event.key === 'Enter') onSubmit(event.currentTarget.value);
         }}
-        placeholder={t(`debugger.codeSearch.placeholders.${target.value}`)}
+        placeholder={t('debugger.codeSearch.placeholder')}
         aria-label={t('debugger.codeSearch.label')}
         className={cn(PANEL_FIELD, 'pr-[4.75rem] pl-7 font-mono')}
         pendingClassName="right-[4.75rem]"
@@ -69,7 +66,6 @@ export function SourceSearchBar({
             title={t(`search.options.${option}`)}
             aria-label={t(`search.options.${option}`)}
             pressed={options[option]}
-            disabled={target.value === 'name'}
             onPressedChange={(isPressed) => onOptionsChange({ ...options, [option]: isPressed })}
             className="h-5 min-w-5 px-1 font-mono text-[0.7rem] data-[state=on]:bg-primary/20 data-[state=on]:text-primary-ink"
           >

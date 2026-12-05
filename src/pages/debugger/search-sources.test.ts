@@ -8,7 +8,6 @@ import {
   PLAIN_TEXT,
   resultCount,
   scopeMatcher,
-  searchNames,
   searchSources,
   textPattern,
 } from './search-sources.ts';
@@ -111,21 +110,11 @@ describe('hitRows', () => {
   });
 });
 
-describe('searchNames', () => {
-  it('finds the page files whose path holds the text, skipping libraries and the dev server files', () => {
-    const vite = source('http://localhost:9090/@vite/client', []);
-    const search = searchNames([LOGIN, LIBRARY, vite, AUTH], plain('LOG'));
-
-    expect(search.files).toEqual([{ url: LOGIN.url, hits: [], diskPath: undefined }]);
-    expect(search.hitCount).toBe(1);
-  });
-});
-
 describe('resultCount', () => {
-  it('counts the lines of a file, or the file itself when it was found by name', () => {
-    const found = searchSources([LOGIN], plain('setToken')).files;
+  it('counts the lines found in every file', () => {
+    const found = searchSources([LOGIN, AUTH], plain('setToken')).files;
 
-    expect(resultCount([...found, { url: AUTH.url, hits: [], diskPath: undefined }])).toBe(3);
+    expect(resultCount(found)).toBe(3);
   });
 });
 

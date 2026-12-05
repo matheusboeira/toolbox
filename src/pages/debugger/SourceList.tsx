@@ -1,11 +1,10 @@
 import { cn } from 'cn';
-import { Ellipsis, FileSearch, type LucideIcon, TextSearch } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
 import { FileScopeChip, FileScopeFields } from '@/components/FileScopeFields.tsx';
 import { SearchInput } from '@/components/SearchInput.tsx';
 import type { SidePanel } from '@/components/side-panel.ts';
 import { Button } from '@/components/ui/button.tsx';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx';
 import { LOCALE } from '@/i18n/translate.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { EVERY_FILE, type FileScope, isScoped } from '@/lib/file-scope.ts';
@@ -16,7 +15,7 @@ import { isHiddenByFilter } from './file-rows.ts';
 import { PANEL_CARD, PANEL_CONTENT, PANEL_FIELD, PANEL_HEADER } from './panel-classes.ts';
 import { SourceSearchBar, type SourceSearchBarProps } from './SourceSearchBar.tsx';
 import { isLibrarySource, type Source } from './scripts.ts';
-import { SEARCH_TARGETS, type SearchTarget, type SourceSearch } from './search-sources.ts';
+import type { SourceSearch } from './search-sources.ts';
 
 export type SourceListProps = {
   sources: ReadonlyMap<string, Source>;
@@ -153,7 +152,6 @@ function SearchTab({ searchBar, scope, onScopeChange, search, onPick }: SearchTa
           <Ellipsis aria-hidden />
         </Button>
       </div>
-      <TargetChoice target={searchBar.target} />
       {isScopeShown && <FileScopeFields scope={scope} onScopeChange={onScopeChange} fieldClassName={PANEL_FIELD} />}
       {!isScopeShown && isScoped(scope) && (
         <FileScopeChip scope={scope} onOpen={() => setIsScopeShown(true)} onClear={() => onScopeChange(EVERY_FILE)} />
@@ -164,40 +162,5 @@ function SearchTab({ searchBar, scope, onScopeChange, search, onPick }: SearchTa
         <CodeSearch search={search} onPick={onPick} />
       )}
     </>
-  );
-}
-
-const TARGET_ICONS: Readonly<Record<SearchTarget, LucideIcon>> = { content: TextSearch, name: FileSearch };
-
-function TargetChoice({ target }: Pick<SourceSearchBarProps, 'target'>) {
-  const { t } = useTranslation();
-
-  function change(value: string) {
-    const picked = SEARCH_TARGETS.find((option) => option === value);
-
-    if (picked !== undefined) target.onChange(picked);
-  }
-
-  return (
-    <ToggleGroup
-      type="single"
-      variant="outline"
-      spacing={0}
-      value={target.value}
-      onValueChange={change}
-      aria-label={t('debugger.codeSearch.targets.label')}
-      className="w-full"
-    >
-      {SEARCH_TARGETS.map((option) => {
-        const Icon = TARGET_ICONS[option];
-
-        return (
-          <ToggleGroupItem key={option} value={option} className="flex-1 data-[state=on]:bg-selected">
-            <Icon aria-hidden />
-            {t(`debugger.codeSearch.targets.${option}`)}
-          </ToggleGroupItem>
-        );
-      })}
-    </ToggleGroup>
   );
 }

@@ -68,7 +68,6 @@ export default function DebuggerPage() {
   const {
     pattern,
     search,
-    target,
     hitCount: searchCount,
   } = useCodeSearch(debug.sources, { text: query, options, scope }, project);
   const diskFiles = useDiskFiles(project?.folder, debug.sources, files.visit);
@@ -184,16 +183,11 @@ export default function DebuggerPage() {
                     options,
                     onOptionsChange: setOptions,
                     focusKey: searchFocusKey,
-                    target,
                     onSubmit: (typed) =>
                       pickFirstHit(
                         typed === query
                           ? search
-                          : settledSearch(
-                              debug.sources,
-                              { text: typed, options, scope, target: target.value },
-                              NO_DISK,
-                            ),
+                          : settledSearch(debug.sources, { text: typed, options, scope }, NO_DISK),
                         diskFiles.pick,
                       ),
                   }}

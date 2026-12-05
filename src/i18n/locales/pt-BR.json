@@ -400,15 +400,7 @@
       "collapse": "Recolher os resultados deste arquivo",
       "expand": "Mostrar os resultados deste arquivo",
       "truncated": "Mostrando só os primeiros. Refine a busca.",
-      "targets": {
-        "label": "Buscar por",
-        "content": "No conteúdo",
-        "name": "Pelo nome"
-      },
-      "placeholders": {
-        "content": "Buscar no código…",
-        "name": "Buscar pelo nome…"
-      }
+      "placeholder": "Buscar no código…"
     },
     "lineEdit": {
       "apply": "Aplicar",

@@ -1,11 +1,8 @@
 import type { ContentOptions } from '@/api/search.ts';
 import { type FileScope, globsOf } from '@/lib/file-scope.ts';
-import { isHiddenByFilter, isInternalSource } from './file-rows.ts';
 import { isLibrarySource, pathOf, type Source } from './scripts.ts';
 
 export const MAX_SOURCE_HITS = 150;
-
-export const SEARCH_TARGETS = ['content', 'name'] as const;
 
 export const PLAIN_TEXT: ContentOptions = { isCaseSensitive: false, isWholeWord: false, isRegex: false };
 
@@ -177,25 +174,5 @@ export function hitRows(files: readonly SourceHits[], collapsedUrls: ReadonlySet
   });
 }
 
-/**
- * A file found by its name, without lines, is one result.
- */
 export const resultCount = (files: readonly SourceHits[]): number =>
-  files.reduce((sum, file) => sum + Math.max(file.hits.length, 1), 0);
-
-/**
- * The page's own files whose path holds the query, as the files panel filters them.
- */
-export function searchNames(sources: Iterable<Source>, query: SourceQuery): SourceSearch {
-  const isInScope = scopeMatcher(query.scope);
-  const files = [...sources]
-    .map((source) => source.url)
-    .filter((url) => !isLibrarySource(url) && !isInternalSource(url) && isInScope(url))
-    .filter((url) => !isHiddenByFilter(query.text, url))
-    .sort((left, right) => left.localeCompare(right))
-    .map((url) => ({ url, hits: [], diskPath: undefined }));
-
-  return { query: query.text.trim(), files, hitCount: files.length, isTruncated: false, isInvalidPattern: false };
-}
-
-export type SearchTarget = (typeof SEARCH_TARGETS)[number];
+  files.reduce((sum, file) => sum + file.hits.length, 0);

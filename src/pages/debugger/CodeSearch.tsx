@@ -81,20 +81,16 @@ function FileHeader({ row, isFirst, onToggle, onPick }: FileHeaderProps) {
   return (
     <div className={cn(!isFirst && 'pt-2')}>
       <div className={cn('flex min-w-0 items-center gap-1 pb-1', !isFirst && 'border-t pt-2')}>
-        {row.count > 0 ? (
-          <button
-            type="button"
-            aria-expanded={row.isOpen}
-            aria-label={toggleLabel}
-            title={toggleLabel}
-            onClick={() => onToggle(row.url)}
-            className="grid size-5 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <ChevronRight aria-hidden className={cn('size-3.5 transition-transform', row.isOpen && 'rotate-90')} />
-          </button>
-        ) : (
-          <span aria-hidden className="size-5 shrink-0" />
-        )}
+        <button
+          type="button"
+          aria-expanded={row.isOpen}
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          onClick={() => onToggle(row.url)}
+          className="grid size-5 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <ChevronRight aria-hidden className={cn('size-3.5 transition-transform', row.isOpen && 'rotate-90')} />
+        </button>
         <button
           type="button"
           title={path}
@@ -113,11 +109,9 @@ function FileHeader({ row, isFirst, onToggle, onPick }: FileHeaderProps) {
             <title>{t('debugger.codeSearch.onDisk')}</title>
           </HardDrive>
         )}
-        {row.count > 0 && (
-          <span className="shrink-0 rounded-full bg-muted px-1.5 text-muted-foreground text-xs tabular-nums">
-            {row.count}
-          </span>
-        )}
+        <span className="shrink-0 rounded-full bg-muted px-1.5 text-muted-foreground text-xs tabular-nums">
+          {row.count}
+        </span>
       </div>
     </div>
   );

@@ -1,51 +1,25 @@
 import { useEffect } from 'react';
 import { toast } from 'sonner';
-import type { FoundFile, SearchMode } from '@/api/search.ts';
+import type { FoundFile } from '@/api/search.ts';
 import { useSearch } from '@/api/useSearch.ts';
-import { useStoredValue } from '@/components/useStoredValue.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
-import { isOneOf } from '@/lib/stored-value.ts';
 import { type ProjectPlace, withDiskHits } from './disk-hits.ts';
 import type { Source } from './scripts.ts';
-import {
-  SEARCH_TARGETS,
-  type SearchTarget,
-  type SourceQuery,
-  type SourceSearch,
-  scopeMatcher,
-  searchNames,
-  searchSources,
-  textPattern,
-} from './search-sources.ts';
-
-export type TargetedQuery = SourceQuery & { target: SearchTarget };
+import { type SourceQuery, type SourceSearch, scopeMatcher, searchSources, textPattern } from './search-sources.ts';
 
 export const NO_DISK = { project: undefined, found: [] };
-
-const PAGE_SEARCHES: Readonly<Record<SearchTarget, (sources: Iterable<Source>, query: SourceQuery) => SourceSearch>> = {
-  content: searchSources,
-  name: searchNames,
-};
-
-/**
- * An included glob keeps folders out of a name search.
- */
-const FOLDER_SEARCHES: Readonly<Record<SearchTarget, { mode: SearchMode; filter: string }>> = {
-  content: { mode: 'content', filter: '' },
-  name: { mode: 'all', filter: '*' },
-};
 
 /**
  * Undefined while there is no query, so nothing counts zero results before a search has run.
  */
 export function settledSearch(
   sources: ReadonlyMap<string, Source>,
-  query: TargetedQuery,
+  query: SourceQuery,
   disk: { project: ProjectPlace | undefined; found: readonly FoundFile[] },
 ): SourceSearch | undefined {
   if (query.text.trim() === '') return undefined;
 
-  const search = PAGE_SEARCHES[query.target](sources.values(), query);
+  const search = searchSources(sources.values(), query);
   if (disk.project === undefined) return search;
 
   const context = { sources: sources.values(), isInScope: scopeMatcher(query.scope) };
@@ -54,13 +28,9 @@ export function settledSearch(
 }
 
 /**
- * A regular expression that does not compile searches no folder; a name search takes the text as it is.
+ * A regular expression that does not compile searches no folder.
  */
-function folderText({ text, options, target }: TargetedQuery): string {
-  if (target === 'name') return text;
-
-  return textPattern(text, options) === undefined ? '' : text;
-}
+const folderText = ({ text, options }: SourceQuery): string => (textPattern(text, options) === undefined ? '' : text);
 
 /**
  * The page's files, searched in the browser, and the project folder's, for the files the page has not loaded.
@@ -71,19 +41,14 @@ export function useCodeSearch(
   project: ProjectPlace | undefined,
 ) {
   const { t, errorText } = useTranslation();
-  const [target, setTarget] = useStoredValue<SearchTarget>(
-    'toolbox.debugger.search.target',
-    'content',
-    isOneOf(SEARCH_TARGETS),
-  );
-  const targeted = { ...query, target };
   const disk = useSearch({
-    text: folderText(targeted),
-    ...FOLDER_SEARCHES[target],
+    text: folderText(query),
+    mode: 'content',
+    filter: '',
     roots: project === undefined ? [] : [project.folder],
     options: query.options,
   });
-  const search = settledSearch(sources, targeted, { project, found: disk.files });
+  const search = settledSearch(sources, query, { project, found: disk.files });
 
   useEffect(() => {
     if (disk.error !== undefined)
@@ -91,9 +56,8 @@ export function useCodeSearch(
   }, [disk.error, t, errorText]);
 
   return {
-    pattern: target === 'content' ? textPattern(query.text, query.options) : undefined,
+    pattern: textPattern(query.text, query.options),
     search,
-    target: { value: target, onChange: setTarget },
     hitCount: search !== undefined && search.hitCount > 0 ? search.hitCount : undefined,
   };
 }
