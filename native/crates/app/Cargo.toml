@@ -16,6 +16,8 @@ gpui-kit-assets.workspace = true
 toolbox-i18n.workspace = true
 toolbox-theme.workspace = true
 json-page.workspace = true
+search-page.workspace = true
+toolbox-storage.workspace = true
 
 [lints]
 workspace = true

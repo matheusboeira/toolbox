@@ -2,44 +2,102 @@
 
 mod activity_bar;
 mod assets;
+mod picker;
 
-use activity_bar::{ActivityBar, AppPage};
+use activity_bar::{ActivityBar, AppPage, PickerRequested};
 use gpui::{
-    App, AppContext as _, Bounds, Context, Entity, IntoElement, ParentElement as _, Render,
-    Styled as _, Window, WindowBounds, WindowOptions, div, px, size,
+    AnyView, App, AppContext as _, Bounds, Context, Entity, FocusHandle, InteractiveElement as _,
+    IntoElement, KeyDownEvent, ParentElement as _, Render, Styled as _, Subscription, Window,
+    WindowBounds, WindowOptions, div, px, size,
 };
 use gpui_component::{Root, ThemeMode};
 use json_page::JsonPage;
+use search_page::SearchPage;
 use toolbox_theme::{ActivePalette as _, REM, SANS_FONT};
 
 const WINDOW_WIDTH: f32 = 1280.;
 const WINDOW_HEIGHT: f32 = 800.;
 const PAGE_PADDING: f32 = 1.5 * REM;
+const FIRST_PAGE: AppPage = AppPage::Search;
 
-struct ToolboxWindow {
+pub struct ToolboxWindow {
     page: AppPage,
+    focus_handle: FocusHandle,
     activity_bar: Entity<ActivityBar>,
-    json_page: Entity<JsonPage>,
+    search_page: Option<Entity<SearchPage>>,
+    json_page: Option<Entity<JsonPage>>,
+    _picker_requests: Subscription,
 }
 
 impl ToolboxWindow {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let page = AppPage::Json;
+        let activity_bar = cx.new(|_| ActivityBar::new(FIRST_PAGE));
+        let picker_requests = cx.subscribe_in(
+            &activity_bar,
+            window,
+            |toolbox: &mut Self, _, _: &PickerRequested, window, cx: &mut Context<Self>| {
+                picker::open_picker(toolbox.page, cx.entity().downgrade(), window, cx);
+            },
+        );
 
         Self {
-            page,
-            activity_bar: cx.new(|_| ActivityBar::new(page)),
-            json_page: cx.new(|cx| JsonPage::new(window, cx)),
+            page: FIRST_PAGE,
+            focus_handle: cx.focus_handle(),
+            activity_bar,
+            search_page: None,
+            json_page: None,
+            _picker_requests: picker_requests,
+        }
+    }
+
+    pub fn show(&mut self, page: AppPage, window: &mut Window, cx: &mut Context<Self>) {
+        self.page = page;
+        // The page left behind held the focus: without it, Ctrl and a digit would reach no listener.
+        window.focus(&self.focus_handle, cx);
+        window.set_window_title(&page.title());
+        self.activity_bar
+            .update(cx, |bar, cx| bar.set_page(page, cx));
+        cx.notify();
+    }
+
+    /// Each page is built the first time it is shown and kept, so switching back finds it as it was left.
+    fn page_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyView {
+        match self.page {
+            AppPage::Search => self
+                .search_page
+                .get_or_insert_with(|| cx.new(|cx| SearchPage::new(window, cx)))
+                .clone()
+                .into(),
+            AppPage::Json => self
+                .json_page
+                .get_or_insert_with(|| cx.new(|cx| JsonPage::new(window, cx)))
+                .clone()
+                .into(),
+        }
+    }
+
+    fn handle_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let modifiers = &event.keystroke.modifiers;
+        if !modifiers.control || modifiers.shift || modifiers.alt {
+            return;
+        }
+        let page = event
+            .keystroke
+            .key
+            .parse()
+            .ok()
+            .and_then(AppPage::from_shortcut_digit);
+        if let Some(page) = page {
+            self.show(page, window, cx);
+            cx.stop_propagation();
         }
     }
 }
 
 impl Render for ToolboxWindow {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let palette = cx.palette();
-        let page = match self.page {
-            AppPage::Json => self.json_page.clone(),
-        };
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let palette = *cx.palette();
+        let page = self.page_view(window, cx);
 
         div()
             .flex()
@@ -48,6 +106,8 @@ impl Render for ToolboxWindow {
             .bg(palette.background)
             .text_color(palette.foreground)
             .font_family(SANS_FONT)
+            .track_focus(&self.focus_handle)
+            .capture_key_down(cx.listener(Self::handle_key))
             .child(self.activity_bar.clone())
             .child(
                 div()
@@ -67,13 +127,14 @@ fn main() {
         .with_assets(assets::AppAssets)
         .run(|cx: &mut App| {
             gpui_component::init(cx);
+            cx.set_global(toolbox_storage::Store::open_default());
             let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 ..Default::default()
             };
             cx.open_window(options, |window, cx| {
-                window.set_window_title(&AppPage::Json.title());
+                window.set_window_title(&FIRST_PAGE.title());
                 toolbox_theme::apply(ThemeMode::from(window.appearance()), cx);
                 let toolbox = cx.new(|cx| ToolboxWindow::new(window, cx));
                 cx.new(|cx| Root::new(toolbox, window, cx))

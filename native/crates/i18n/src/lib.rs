@@ -7,6 +7,18 @@ const MESSAGES_JSON: &str = include_str!("../../../../src/i18n/locales/pt-BR.jso
 
 const THOUSANDS_SEPARATOR: char = '.';
 
+const DECIMAL_SEPARATOR: char = ',';
+
+/// Symbols, not unit names, so bytes read "127 B" like the larger sizes.
+const BYTE_UNITS: [&str; 4] = ["B", "kB", "MB", "GB"];
+
+const BYTES_PER_UNIT: f64 = 1024.;
+
+/// Intl's pt-BR medium month names.
+const MONTHS: [&str; 12] = [
+    "jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez.",
+];
+
 static MESSAGES: LazyLock<Value> =
     LazyLock::new(|| serde_json::from_str(MESSAGES_JSON).expect("pt-BR.json is valid JSON"));
 
@@ -52,6 +64,58 @@ pub fn t_with(key: &str, params: &[(&str, Param)]) -> String {
     };
 
     text.map_or_else(|| key.to_owned(), |text| interpolate(text, params))
+}
+
+/// The Rust side fails with a code (`path-not-found`), and anything else is a failure nobody foresaw.
+pub fn error_text(code: &str) -> String {
+    let key = format!("errors.{code}");
+    if lookup(&key).is_some_and(Value::is_string) {
+        t(&key)
+    } else {
+        t("errors.unknown")
+    }
+}
+
+/// "127 B", "1,5 kB", "12 MB": one decimal below 10 of a unit, as the web UI's `formatBytes`.
+pub fn format_bytes(bytes: u64) -> String {
+    let size = bytes.max(1) as f64;
+    let exponent = (size.ln() / BYTES_PER_UNIT.ln())
+        .floor()
+        .clamp(0., (BYTE_UNITS.len() - 1) as f64);
+    let value = bytes as f64 / BYTES_PER_UNIT.powf(exponent);
+    let unit = BYTE_UNITS[exponent as usize];
+    if value < 10. && exponent > 0. {
+        let tenths = (value * 10.).round() as i64;
+        let shown = if tenths % 10 == 0 {
+            format_number(tenths / 10)
+        } else {
+            format!(
+                "{}{DECIMAL_SEPARATOR}{}",
+                format_number(tenths / 10),
+                tenths % 10
+            )
+        };
+        return format!("{shown} {unit}");
+    }
+
+    format!("{} {unit}", format_number(value.round() as i64))
+}
+
+/// "5 de dez. de 2026, 01:13", in the system's time zone, as Intl's pt-BR medium date and short time.
+pub fn format_date(milliseconds: i64) -> String {
+    let Ok(timestamp) = jiff::Timestamp::from_millisecond(milliseconds) else {
+        return String::new();
+    };
+    let date = timestamp.to_zoned_datetime(jiff::tz::TimeZone::system());
+    let month = MONTHS[usize::from(date.month().unsigned_abs()) - 1];
+
+    format!(
+        "{} de {month} de {}, {:02}:{:02}",
+        date.day(),
+        date.year(),
+        date.hour(),
+        date.minute()
+    )
 }
 
 fn lookup(key: &str) -> Option<&'static Value> {
@@ -124,6 +188,21 @@ mod tests {
             t_with("json.tree.items", &[("count", 2.into())]),
             "[] 2 itens"
         );
+    }
+
+    #[test]
+    fn translates_error_codes_and_falls_back_to_unknown() {
+        assert_eq!(error_text("nothing-like-this"), t("errors.unknown"));
+        assert_ne!(error_text("invalid-pattern"), t("errors.unknown"));
+    }
+
+    #[test]
+    fn formats_sizes_as_the_web_ui() {
+        assert_eq!(format_bytes(0), "0 B");
+        assert_eq!(format_bytes(127), "127 B");
+        assert_eq!(format_bytes(1536), "1,5 kB");
+        assert_eq!(format_bytes(2048), "2 kB");
+        assert_eq!(format_bytes(12 * 1024 * 1024), "12 MB");
     }
 
     #[test]

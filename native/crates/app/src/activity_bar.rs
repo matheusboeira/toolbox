@@ -1,6 +1,7 @@
 use gpui::{
-    ClickEvent, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Render,
-    Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    ClickEvent, Context, Div, EventEmitter, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, Stateful, StatefulInteractiveElement as _, Styled as _, Window,
+    div, px,
 };
 use gpui_component::{Icon, ThemeMode, tooltip::Tooltip};
 use gpui_kit_assets::IconName;
@@ -16,39 +17,75 @@ const SWAP_ICON_SIZE: f32 = 0.625 * REM;
 const SWAP_BADGE_INSET: f32 = 0.125 * REM;
 const SWAP_BADGE_RADIUS: f32 = 0.375 * REM;
 
-/// The pages built so far. A new utility is a new variant here and a new arm in the window's page match.
+/// The pages built so far, in the picker's order. A new utility is a new variant here and a new arm in the window's
+/// page match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppPage {
+    Search,
     Json,
 }
 
 impl AppPage {
-    fn icon(self) -> IconName {
+    pub const ALL: [Self; 2] = [Self::Search, Self::Json];
+
+    pub fn icon(self) -> IconName {
         match self {
+            Self::Search => IconName::Search,
             Self::Json => IconName::Braces,
         }
     }
 
-    pub fn title(self) -> String {
+    fn key(self) -> &'static str {
         match self {
-            Self::Json => t("pages.json.title"),
+            Self::Search => "search",
+            Self::Json => "json",
         }
     }
+
+    pub fn title(self) -> String {
+        t(&format!("pages.{}.title", self.key()))
+    }
+
+    pub fn description(self) -> String {
+        t(&format!("pages.{}.description", self.key()))
+    }
+
+    /// The digit that opens the page with Ctrl, the same as in the web UI, where the Debugger is Ctrl+1.
+    pub fn shortcut_digit(self) -> u8 {
+        match self {
+            Self::Search => 2,
+            Self::Json => 3,
+        }
+    }
+
+    pub fn from_shortcut_digit(digit: u8) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|page| page.shortcut_digit() == digit)
+    }
 }
+
+/// The picker button asks the window to open the tool picker.
+pub struct PickerRequested;
 
 /// The tool picker's button first, the theme toggle at the bottom, as in the web UI.
 pub struct ActivityBar {
     page: AppPage,
 }
 
+impl EventEmitter<PickerRequested> for ActivityBar {}
+
 impl ActivityBar {
     pub fn new(page: AppPage) -> Self {
         Self { page }
     }
 
-    /// shortcut: the button shows the current tool but opens no picker yet, build the picker when a second page is
-    /// ported.
-    fn render_picker_button(&self, palette: &Palette) -> Stateful<Div> {
+    pub fn set_page(&mut self, page: AppPage, cx: &mut Context<Self>) {
+        self.page = page;
+        cx.notify();
+    }
+
+    fn render_picker_button(&self, palette: &Palette, cx: &mut Context<Self>) -> Stateful<Div> {
         let label = t_with(
             "app.picker.change",
             &[("tool", Param::Text(&self.page.title()))],
@@ -59,6 +96,7 @@ impl ActivityBar {
             .border_color(palette.primary.opacity(TINT_EMPHASIS))
             .bg(palette.primary.opacity(TINT_LIGHT))
             .text_color(palette.primary_ink)
+            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(PickerRequested)))
             .child(Icon::new(self.page.icon()).size(px(ITEM_ICON_SIZE)))
             .child(
                 div()
@@ -110,7 +148,7 @@ impl Render for ActivityBar {
             .border_color(palette.sidebar_border)
             .bg(palette.sidebar)
             .text_color(palette.sidebar_foreground)
-            .child(self.render_picker_button(&palette))
+            .child(self.render_picker_button(&palette, cx))
             .child(self.render_theme_toggle(&palette, cx))
     }
 }

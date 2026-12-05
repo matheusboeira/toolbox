@@ -7,16 +7,30 @@ use gpui_kit_assets::Assets;
 gpui_kit_assets::icon_assets!(
     PageIcons,
     [
+        AppWindow,
         ArrowLeftRight,
         Braces,
         ChevronRight,
         ChevronsDownUp,
         ChevronsUpDown,
         Copy,
+        ExternalLink,
+        File,
+        FileArchive,
+        FileCode,
+        FileImage,
+        FileText,
+        Folder,
+        Info,
         Minimize,
         Moon,
+        Plus,
+        Search,
+        SquareArrowOutUpRight,
         Sun,
-        Trash
+        TextSearch,
+        Trash,
+        X
     ]
 );
 

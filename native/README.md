@@ -1,11 +1,11 @@
 # Toolbox native (GPUI prototype)
 
-A prototype of Toolbox in 100% Rust with GPUI, to decide whether to convert the Tauri app. Only the JSON page is
-ported. The Tauri app (`src/`, `src-tauri/`) is untouched and still the real app.
+A prototype of Toolbox in 100% Rust with GPUI, to decide whether to convert the Tauri app. The JSON and Search pages
+are ported. The Tauri app (`src/`, `src-tauri/`) is untouched and still the real app.
 
 ```bash
-cargo run              # the window, JSON page
-cargo test             # json-rows, parse, i18n
+cargo run              # the window: Search first, the tool picker or Ctrl+2 / Ctrl+3 to switch
+cargo test             # json rows, parse, search rows and kinds, i18n, storage, src-tauri's search modules
 cargo clippy --all-targets
 cargo build --release  # target/release/toolbox-native.exe
 ```
@@ -40,12 +40,17 @@ native/
 ├── crates/app/          # the binary: window, activity bar, page switching (one enum variant per page), icons
 ├── crates/theme/        # the tokens of src/index.css per mode, painted onto gpui-component's theme
 ├── crates/i18n/         # t() and t_with() over src/i18n/locales/pt-BR.json, the web UI's own file
+├── crates/core/         # src-tauri's plain modules (search, file_kind, open, preview), included by #[path]
+├── crates/storage/      # the settings the web UI keeps in localStorage, in %LOCALAPPDATA%\Toolbox\native-settings.json
 ├── crates/json-page/    # one crate per utility: its view and its logic, logic unit-tested without a window
+├── crates/search-page/
 └── (later)
     ├── crates/ui/       # our own components where gpui-component's differ from shadcn (tool button, search input)
-    ├── crates/core/     # src-tauri's plain modules (search, file_kind, open, preview), moved out of Tauri
-    └── crates/<page>-page/  # search, debugger, decoder, ports, compare
+    └── crates/<page>-page/  # debugger, decoder, ports, compare
 ```
+
+`core` includes the src-tauri files in place, so both apps run the same search while both exist; once Tauri goes,
+the files move into `core`.
 
 - A page crate knows nothing of the shell: it exports one view (`JsonPage`) the app places. Its pure logic lives in
   its own module with unit tests (`rows.rs`, `parse.rs`), as `json-rows.ts` does today.
@@ -70,5 +75,19 @@ Side by side, Tauri on the left: `docs/compare-light.png`, `docs/compare-dark.pn
 
 Known gaps in the prototype: the UI font is Segoe UI (GPUI reads TTF/OTF, the project only has Geist as woff2);
 the editor's rows are 18 px instead of 20 px; the error line's number is not red (the status line says it); the
-tool picker opens nothing yet; the theme choice is not saved. `gpui-pre` needs Rust 1.100, pinned in
-`rust-toolchain.toml`.
+theme choice is not saved; the tool picker has no filter field or arrow keys. `gpui-pre` needs Rust 1.100,
+pinned in `rust-toolchain.toml`.
+
+## Search page (stage 1)
+
+Ported: the modes, the text options, the folders (toggle, add with the system dialog, remove, count per folder),
+results streamed every 50 ms in a variable-height list, the preview centred on the line with the matches tinted,
+the file sheet for binaries, "Ir para o arquivo" with every opener and "Copiar caminho", arrows / Page Up / Page
+Down / Enter / Ctrl+L, and the mode, options, folders and text kept between runs. With a search open the window
+uses ~85 MB private memory.
+
+Side by side, Tauri on the left (it searches only Projects, the native one all five default folders in the light
+pair): `docs/search-compare-light.png`, `docs/search-compare-dark.png`.
+
+Not yet (stage 2): recent searches and favorites, suggestions and ghost text, the include / exclude filter, Find in
+the preview (Ctrl+F), the split handle, syntax colors and scrollbars in the preview, the shortcuts help.
