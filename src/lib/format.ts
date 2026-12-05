@@ -20,6 +20,24 @@ export function formatDate(milliseconds: number): string {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(milliseconds);
 }
 
+const RELATIVE_UNITS = [
+  { unit: 'day', milliseconds: 86_400_000 },
+  { unit: 'hour', milliseconds: 3_600_000 },
+  { unit: 'minute', milliseconds: 60_000 },
+  { unit: 'second', milliseconds: 1000 },
+] as const;
+
+/**
+ * How long ago or ahead, in the largest whole unit: "há 2 horas", "em 41 dias", "agora".
+ */
+export function formatRelative(milliseconds: number, now: number, locale: string): string {
+  const distance = milliseconds - now;
+  const { unit, milliseconds: size } =
+    RELATIVE_UNITS.find((candidate) => Math.abs(distance) >= candidate.milliseconds) ?? RELATIVE_UNITS[3];
+
+  return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(Math.trunc(distance / size), unit);
+}
+
 export function folderOf(path: string): string {
   return path.slice(0, Math.max(path.lastIndexOf('\\'), 0));
 }

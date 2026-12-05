@@ -3,6 +3,7 @@ mod debugger;
 mod edit_store;
 mod file_kind;
 mod open;
+mod ports;
 mod preview;
 mod search;
 mod source_file;
@@ -39,6 +40,8 @@ pub fn run() {
             commands::remove_stored_part,
             commands::read_text_file,
             commands::write_text_file,
+            commands::list_ports,
+            commands::end_process,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Toolbox window");

@@ -8,6 +8,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::debugger::{self, Browser, DebugConnection, DebugEvent, Profile};
 use crate::edit_store;
 use crate::open::{OpenerInfo, Openers};
+use crate::ports::{self, PortsSnapshot};
 use crate::preview::{self, Preview};
 use crate::search::{self, ContentQuery, NameQuery, SearchEvent, SearchGeneration, SearchSummary};
 use crate::source_file::{self, LineChange};
@@ -271,6 +272,20 @@ fn edits_folder(app: &AppHandle) -> Result<PathBuf, String> {
         .app_local_data_dir()
         .map(|folder| folder.join("debugger-edits"))
         .map_err(|_| "unknown".to_owned())
+}
+
+#[tauri::command]
+pub async fn list_ports() -> Result<PortsSnapshot, String> {
+    spawn_blocking(ports::snapshot)
+        .await
+        .map_err(|_| "unknown".to_owned())?
+}
+
+#[tauri::command]
+pub async fn end_process(pid: u32) -> Result<(), String> {
+    spawn_blocking(move || ports::end_process(pid))
+        .await
+        .map_err(|_| "unknown".to_owned())?
 }
 
 fn checked_path(path: &str) -> Result<PathBuf, String> {

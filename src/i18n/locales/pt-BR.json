@@ -42,6 +42,10 @@
     "decoder": {
       "title": "Decoder",
       "description": "Decodifique ou codifique um texto em Base64, URL, JWT, Hex e outros formatos."
+    },
+    "ports": {
+      "title": "Portas e processos",
+      "description": "Veja que programa está usando cada porta e encerre o processo que a prende."
     }
   },
   "shortcuts": {
@@ -734,6 +738,11 @@
   },
   "errors": {
     "path-not-found": "O arquivo não existe mais.",
+    "ports-unavailable": "O Windows não entregou a lista de portas.",
+    "protected-process": "Esse processo é do Windows ou do próprio Toolbox e não pode ser encerrado.",
+    "access-denied": "Sem permissão para encerrar esse processo. Ele pode ser de outro usuário ou exigir administrador.",
+    "process-not-found": "O processo já não existe.",
+    "end-process-failed": "O processo não foi encerrado.",
     "no-opener": "Essa forma de abrir não serve para este arquivo.",
     "launch-failed": "O programa não abriu.",
     "invalid-pattern": "Expressão regular inválida.",
@@ -851,6 +860,85 @@
       "unicodeEscapes": "Escapes Unicode",
       "jsonString": "String JSON",
       "unixTime": "Timestamp Unix"
+    }
+  },
+  "ports": {
+    "views": {
+      "label": "Quais portas",
+      "listening": "Escutando",
+      "all": "Todas as conexões"
+    },
+    "filter": "Filtrar por porta, processo ou PID",
+    "autoRefresh": "Atualiza a cada 3 s",
+    "refresh": "Atualizar agora",
+    "list": "Portas",
+    "columns": {
+      "port": "Porta",
+      "address": "Endereço",
+      "process": "Processo",
+      "protocol": "Protocolo",
+      "pid": "PID"
+    },
+    "protocols": {
+      "tcp": "TCP",
+      "udp": "UDP"
+    },
+    "localOnly": "só este PC",
+    "network": "aberta na rede",
+    "states": {
+      "listening": "escutando",
+      "connected": "conectada a {address}",
+      "closing": "fechando com {address}",
+      "unknown": "outro estado"
+    },
+    "loading": "Lendo as portas…",
+    "empty": "Nenhuma porta com esse filtro.",
+    "systemProcess": "Processo do sistema",
+    "noPath": "O Windows não mostra o caminho desse processo.",
+    "details": "Detalhes do processo",
+    "pickOne": "Escolha uma porta para ver o processo dela.",
+    "pidStarted": "PID {pid} · iniciado {started}",
+    "pidOnly": "PID {pid}",
+    "facts": {
+      "path": "Executável",
+      "memory": "Memória",
+      "parent": "Processo pai",
+      "parentValue": "{name} · PID {pid}"
+    },
+    "processPorts": "Portas desse processo",
+    "end": "Encerrar processo",
+    "reveal": "Mostrar na pasta",
+    "copyPid": "Copiar PID",
+    "confirm": {
+      "title": "Encerrar {name}?",
+      "description": {
+        "one": "O processo {pid} para na hora, sem salvar nada. Ele libera a porta {ports}.",
+        "other": "O processo {pid} para na hora, sem salvar nada. Ele libera as portas {ports}."
+      },
+      "cancel": "Cancelar"
+    },
+    "ended": "{name} encerrado",
+    "endFailed": "Não foi possível encerrar {name}",
+    "known": {
+      "80": "HTTP",
+      "135": "RPC do Windows",
+      "443": "HTTPS",
+      "445": "Compartilhamento de arquivos",
+      "1420": "Tauri",
+      "1433": "SQL Server",
+      "3000": "Node, React",
+      "3306": "MySQL",
+      "3389": "Área de trabalho remota",
+      "4200": "Angular",
+      "5000": "ASP.NET, Flask",
+      "5037": "ADB do Android",
+      "5173": "Vite",
+      "5432": "PostgreSQL",
+      "6379": "Redis",
+      "8080": "HTTP alternativo",
+      "9222": "Depuração do navegador",
+      "24678": "Vite HMR",
+      "27017": "MongoDB"
     }
   }
 }

@@ -3802,6 +3802,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tempfile",
  "tungstenite",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
