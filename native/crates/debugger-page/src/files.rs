@@ -1,0 +1,231 @@
+use std::ops::Range;
+
+use gpui::{
+    AnyElement, ClickEvent, Context, Div, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
+    prelude::FluentBuilder as _, px, uniform_list,
+};
+use gpui_component::{Icon, Sizable as _, input::Input, tooltip::Tooltip};
+use gpui_kit_assets::IconName;
+use toolbox_i18n::{Param, t, t_with};
+use toolbox_storage::AppStore as _;
+use toolbox_theme::{ActivePalette as _, Palette, REM};
+
+use crate::{
+    file_rows::{COLLAPSED_FOLDERS_KEY, FileRow, FileRowOptions, file_rows},
+    page::DebuggerPage,
+    urls::is_library_source,
+};
+
+pub(crate) const PANEL_RADIUS: f32 = 0.75 * REM;
+pub(crate) const PANEL_HEADER_HEIGHT: f32 = 2.5 * REM;
+pub(crate) const TEXT_XS: f32 = 0.75 * REM;
+const TEXT_SM: f32 = 0.875 * REM;
+const FILES_WIDTH: f32 = 16. * REM;
+const ROW_HEIGHT: f32 = 1.5 * REM;
+const ROW_RADIUS: f32 = 0.375 * REM;
+const CHEVRON_SIZE: f32 = 0.875 * REM;
+
+/// A card of the connected layout: a header as tall as the others', so the columns line up.
+pub(crate) fn panel_card(palette: &Palette) -> Div {
+    div()
+        .flex()
+        .flex_col()
+        .min_h_0()
+        .overflow_hidden()
+        .rounded(px(PANEL_RADIUS))
+        .border_1()
+        .border_color(palette.border)
+        .bg(palette.card)
+}
+
+impl DebuggerPage {
+    fn shown_rows(&self, cx: &Context<Self>) -> Vec<FileRow> {
+        let filter = self.file_filter.read(cx).value().to_string();
+        let options = FileRowOptions {
+            filter: &filter,
+            is_internal_shown: self.is_internal_shown,
+            collapsed_folders: &self.collapsed_folders,
+        };
+        file_rows(self.sources.keys(), &options)
+    }
+
+    /// shortcut: a fixed width, where the web UI's column has a drag handle; add one when the width gets in the way.
+    pub(crate) fn render_files(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let palette = *cx.palette();
+        let count = self
+            .sources
+            .keys()
+            .filter(|url| !is_library_source(url))
+            .count();
+        let count_title = t_with(
+            "debugger.files.tabTitle",
+            &[("count", Param::Number(count as i64))],
+        );
+        let rows = self.shown_rows(cx);
+        let list = if rows.is_empty() {
+            div()
+                .p(px(0.5 * REM))
+                .text_color(palette.muted_foreground)
+                .child(t("debugger.sources.empty"))
+                .into_any_element()
+        } else {
+            self.render_file_list(rows.len(), window, cx)
+        };
+
+        panel_card(&palette)
+            .w(px(FILES_WIDTH))
+            .flex_shrink_0()
+            .child(
+                div()
+                    .id("files-header")
+                    .flex()
+                    .flex_shrink_0()
+                    .items_center()
+                    .h(px(PANEL_HEADER_HEIGHT))
+                    .px(px(0.75 * REM))
+                    .border_b_1()
+                    .border_color(palette.border)
+                    .text_size(px(TEXT_SM))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(t("debugger.files.label")),
+                    )
+                    .child(
+                        div()
+                            .id("files-count")
+                            .ml_auto()
+                            .text_color(palette.muted_foreground)
+                            .tooltip(move |window, cx| {
+                                Tooltip::new(count_title.clone()).build(window, cx)
+                            })
+                            .child(count.to_string()),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_h_0()
+                    .gap(px(0.5 * REM))
+                    .p(px(0.5 * REM))
+                    .text_size(px(TEXT_XS))
+                    .child(Input::new(&self.file_filter).small().cleanable(true))
+                    .child(list),
+            )
+    }
+
+    fn render_file_list(&self, count: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        uniform_list(
+            "file-rows",
+            count,
+            cx.processor(|page, range: Range<usize>, _window, cx| {
+                let palette = *cx.palette();
+                let rows = page.shown_rows(cx);
+                range
+                    .filter_map(|index| {
+                        let row = rows.get(index)?;
+                        Some(page.render_file_row(index, row, &palette, cx))
+                    })
+                    .collect::<Vec<_>>()
+            }),
+        )
+        .track_scroll(&self.files_scroll)
+        .flex_1()
+        .min_h_0()
+        .into_any_element()
+    }
+
+    fn render_file_row(
+        &self,
+        index: usize,
+        row: &FileRow,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let base = div()
+            .id(("file-row", index))
+            .flex()
+            .w_full()
+            .items_center()
+            .gap(px(0.25 * REM))
+            .h(px(ROW_HEIGHT))
+            .px(px(0.25 * REM))
+            .rounded(px(ROW_RADIUS))
+            .hover(|row| row.bg(palette.accent));
+        match row {
+            FileRow::Folder {
+                path,
+                count,
+                is_open,
+            } => {
+                let folder = path.clone();
+                base.text_color(palette.muted_foreground)
+                    .on_click(cx.listener(move |page, _: &ClickEvent, _, cx| {
+                        page.toggle_folder(&folder, cx)
+                    }))
+                    .child(chevron(*is_open))
+                    .child(div().truncate().child(if path.is_empty() {
+                        "/".to_owned()
+                    } else {
+                        path.clone()
+                    }))
+                    .child(div().ml_auto().pl(px(0.5 * REM)).child(count.to_string()))
+                    .into_any_element()
+            }
+            FileRow::Internal { count } => base
+                .text_color(palette.muted_foreground)
+                .on_click(cx.listener(|page, _: &ClickEvent, _, cx| {
+                    page.is_internal_shown = !page.is_internal_shown;
+                    cx.notify();
+                }))
+                .child(chevron(self.is_internal_shown))
+                .child(t_with(
+                    "debugger.files.internal",
+                    &[("count", Param::Number(*count as i64))],
+                ))
+                .into_any_element(),
+            FileRow::File { url, name, path } => {
+                let picked = url.clone();
+                let title: SharedString = path.clone().into();
+                let is_shown = self
+                    .open_files
+                    .current
+                    .as_ref()
+                    .is_some_and(|place| &place.url == url);
+                base.pl(px(REM))
+                    .font_weight(FontWeight::MEDIUM)
+                    .when(is_shown, |row| row.bg(palette.selected))
+                    .tooltip(move |window, cx| Tooltip::new(title.clone()).build(window, cx))
+                    .on_click(cx.listener(move |page, event: &ClickEvent, _, cx| {
+                        page.open_source(&picked, None, cx);
+                        if event.modifiers().control {
+                            page.show(page.open_files.pin(&picked), cx);
+                        }
+                    }))
+                    .child(div().truncate().child(name.clone()))
+                    .into_any_element()
+            }
+        }
+    }
+
+    fn toggle_folder(&mut self, folder: &str, cx: &mut Context<Self>) {
+        if !self.collapsed_folders.remove(folder) {
+            self.collapsed_folders.insert(folder.to_owned());
+        }
+        let collapsed: Vec<&String> = self.collapsed_folders.iter().collect();
+        let _ = cx.store_mut().set(COLLAPSED_FOLDERS_KEY, &collapsed);
+        cx.notify();
+    }
+}
+
+fn chevron(is_open: bool) -> Icon {
+    let icon = if is_open {
+        IconName::ChevronDown
+    } else {
+        IconName::ChevronRight
+    };
+    Icon::new(icon).size(px(CHEVRON_SIZE)).flex_shrink_0()
+}

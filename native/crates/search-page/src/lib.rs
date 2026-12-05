@@ -14,6 +14,7 @@ mod shortcuts;
 mod split;
 mod start;
 mod suggest;
-mod syntax;
+pub mod syntax;
 
 pub use page::SearchPage;
+pub use rows::expand_tabs;

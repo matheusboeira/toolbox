@@ -21,15 +21,17 @@ const SWAP_BADGE_RADIUS: f32 = 0.375 * REM;
 /// page match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AppPage {
+    Debugger,
     Search,
     Json,
 }
 
 impl AppPage {
-    pub const ALL: [Self; 2] = [Self::Search, Self::Json];
+    pub const ALL: [Self; 3] = [Self::Debugger, Self::Search, Self::Json];
 
     pub fn icon(self) -> IconName {
         match self {
+            Self::Debugger => IconName::Bug,
             Self::Search => IconName::Search,
             Self::Json => IconName::Braces,
         }
@@ -37,6 +39,7 @@ impl AppPage {
 
     fn key(self) -> &'static str {
         match self {
+            Self::Debugger => "debugger",
             Self::Search => "search",
             Self::Json => "json",
         }
@@ -53,6 +56,7 @@ impl AppPage {
     /// The digit that opens the page with Ctrl, the same as in the web UI, where the Debugger is Ctrl+1.
     pub fn shortcut_digit(self) -> u8 {
         match self {
+            Self::Debugger => 1,
             Self::Search => 2,
             Self::Json => 3,
         }

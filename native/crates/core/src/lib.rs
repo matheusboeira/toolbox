@@ -1,6 +1,8 @@
 //! The plain Rust of the Tauri app, compiled here from its own files so both apps share one copy while both exist.
 //! shortcut: the files stay under src-tauri, move them here when the Tauri app is removed.
 
+#[path = "../../../../src-tauri/src/debugger.rs"]
+pub mod debugger;
 #[path = "../../../../src-tauri/src/file_kind.rs"]
 pub mod file_kind;
 #[path = "../../../../src-tauri/src/open.rs"]

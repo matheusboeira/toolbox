@@ -5,6 +5,7 @@ mod assets;
 mod picker;
 
 use activity_bar::{ActivityBar, AppPage, PickerRequested};
+use debugger_page::DebuggerPage;
 use gpui::{
     AnyView, App, AppContext as _, Bounds, Context, Entity, FocusHandle, InteractiveElement as _,
     IntoElement, KeyDownEvent, ParentElement as _, Render, Styled as _, Subscription, Window,
@@ -24,6 +25,7 @@ pub struct ToolboxWindow {
     page: AppPage,
     focus_handle: FocusHandle,
     activity_bar: Entity<ActivityBar>,
+    debugger_page: Option<Entity<DebuggerPage>>,
     search_page: Option<Entity<SearchPage>>,
     json_page: Option<Entity<JsonPage>>,
     _picker_requests: Subscription,
@@ -44,6 +46,7 @@ impl ToolboxWindow {
             page: FIRST_PAGE,
             focus_handle: cx.focus_handle(),
             activity_bar,
+            debugger_page: None,
             search_page: None,
             json_page: None,
             _picker_requests: picker_requests,
@@ -63,6 +66,11 @@ impl ToolboxWindow {
     /// Each page is built the first time it is shown and kept, so switching back finds it as it was left.
     fn page_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyView {
         match self.page {
+            AppPage::Debugger => self
+                .debugger_page
+                .get_or_insert_with(|| cx.new(|cx| DebuggerPage::new(window, cx)))
+                .clone()
+                .into(),
             AppPage::Search => self
                 .search_page
                 .get_or_insert_with(|| cx.new(|cx| SearchPage::new(window, cx)))

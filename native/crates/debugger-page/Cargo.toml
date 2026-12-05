@@ -1,0 +1,20 @@
+[package]
+name = "debugger-page"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+gpui.workspace = true
+gpui-component.workspace = true
+gpui-kit-assets.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+search-page.workspace = true
+toolbox-core.workspace = true
+toolbox-i18n.workspace = true
+toolbox-storage.workspace = true
+toolbox-theme.workspace = true
+
+[lints]
+workspace = true

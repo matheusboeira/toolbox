@@ -1,0 +1,584 @@
+use gpui::{Context, Window};
+use gpui_component::{
+    WindowExt as _,
+    notification::{Notification, NotificationType},
+};
+use serde_json::{Value, json};
+use toolbox_core::debugger::BrowserLink;
+use toolbox_i18n::{error_text, t};
+use toolbox_storage::AppStore as _;
+
+use crate::{
+    breakpoints::{self, BREAKPOINTS_KEY, Breakpoint},
+    open_files::Place,
+    page::{DebuggerPage, Frame, Status, TargetTab},
+    scripts::{LoadedScript, Source, source_lines},
+    session::{self, Incoming, parse_incoming},
+    source_map::{inline_source_map, parse_source_map},
+    stepping::{PauseReason, PausedAt, Step, StepStart, should_step_again},
+    urls::{is_local, origin_of, resolve_source},
+};
+
+pub const LAST_ORIGIN_KEY: &str = "toolbox.debugger.lastOrigin";
+const BREAKPOINTS_ACTIVE_KEY: &str = "toolbox.debugger.areBreakpointsActive";
+const LIBRARY_PATTERNS: [&str; 1] = ["/node_modules/"];
+const DEVTOOLS_SCHEME: &str = "devtools://";
+
+/// What an answer from the browser is for, by the id of the command it answers.
+pub enum Reply {
+    Ignored,
+    Targets { is_attaching: bool },
+    Attached,
+    TargetInfo,
+    SourceMap { script_id: String },
+    ScriptSource { script_id: String },
+    Placed { key: String, line: u32 },
+}
+
+impl DebuggerPage {
+    pub(crate) fn linked(
+        &mut self,
+        link: Result<BrowserLink, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.connecting = None;
+        match link {
+            Ok(link) => {
+                self.link = Some(session::start(link, window, cx));
+                self.status = Status::Connected;
+                self.refresh_tabs(true);
+            }
+            Err(code) => {
+                self.status = Status::Disconnected;
+                notify_failure(t("debugger.connectFailed"), &code, window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn closed(&mut self, cx: &mut Context<Self>) {
+        self.link = None;
+        self.session_id = None;
+        self.pending.clear();
+        self.tabs.clear();
+        self.tab_id = None;
+        self.status = Status::Disconnected;
+        self.reset_page();
+        cx.notify();
+    }
+
+    pub(crate) fn reset_page(&mut self) {
+        self.scripts.clear();
+        self.sources.clear();
+        self.placed.clear();
+        self.placing.clear();
+        self.step_start = None;
+        self.frames = None;
+    }
+
+    fn call(&mut self, reply: Reply, method: &str, params: Value) {
+        if let Some(link) = &mut self.link {
+            let id = link.send(method, params, None);
+            self.pending.insert(id, reply);
+        }
+    }
+
+    /// Commands to the attached tab go through its session.
+    pub(crate) fn call_in_tab(&mut self, reply: Reply, method: &str, params: Value) {
+        let (Some(link), Some(session_id)) = (&mut self.link, &self.session_id) else {
+            return;
+        };
+        let id = link.send(method, params, Some(session_id));
+        self.pending.insert(id, reply);
+    }
+
+    pub(crate) fn refresh_tabs(&mut self, is_attaching: bool) {
+        self.call(
+            Reply::Targets { is_attaching },
+            "Target.getTargets",
+            json!({}),
+        );
+    }
+
+    pub(crate) fn attach(&mut self, target_id: &str, cx: &mut Context<Self>) {
+        if let Some(session_id) = self.session_id.take() {
+            self.call(
+                Reply::Ignored,
+                "Target.detachFromTarget",
+                json!({ "sessionId": session_id }),
+            );
+        }
+        self.reset_page();
+        self.tab_id = Some(target_id.to_owned());
+        let target = json!({ "targetId": target_id });
+        self.call(
+            Reply::Attached,
+            "Target.attachToTarget",
+            json!({ "targetId": target_id, "flatten": true }),
+        );
+        self.call(Reply::TargetInfo, "Target.getTargetInfo", target);
+        cx.notify();
+    }
+
+    pub(crate) fn receive(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match parse_incoming(text) {
+            Some(Incoming::Answer { id, result }) => {
+                let Some(reply) = self.pending.remove(&id) else {
+                    return;
+                };
+                match result {
+                    Ok(result) => self.replied(reply, result, window, cx),
+                    Err(message) => self.refused(reply, &message, window, cx),
+                }
+            }
+            Some(Incoming::Event {
+                method,
+                params,
+                session_id,
+            }) if session_id.is_some() && session_id == self.session_id => {
+                self.event(&method, &params, window, cx)
+            }
+            _ => {}
+        }
+    }
+
+    fn replied(
+        &mut self,
+        reply: Reply,
+        result: Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match reply {
+            Reply::Ignored => {}
+            Reply::Targets { is_attaching } => self.listed_tabs(&result, is_attaching, cx),
+            Reply::Attached => self.attached(&result, window, cx),
+            Reply::TargetInfo => {
+                let origin = origin_of(result["targetInfo"]["url"].as_str().unwrap_or_default());
+                let _ = cx
+                    .store_mut()
+                    .set(LAST_ORIGIN_KEY, &origin.unwrap_or_default());
+            }
+            Reply::SourceMap { script_id } => {
+                let text = result["result"]["value"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned();
+                self.read_map(&script_id, &text, window, cx);
+            }
+            Reply::ScriptSource { script_id } => self.read_script_source(&script_id, &result),
+            Reply::Placed { key, line } => self.placed_breakpoint(&key, line, &result, cx),
+        }
+    }
+
+    fn refused(
+        &mut self,
+        reply: Reply,
+        message: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match reply {
+            Reply::Ignored | Reply::SourceMap { .. } => return,
+            Reply::Placed { key, .. } => {
+                self.placing.remove(&key);
+            }
+            _ => {}
+        }
+        let note = Notification::new()
+            .with_type(NotificationType::Error)
+            .title(t("debugger.commandFailed"))
+            .message(message.to_owned());
+        window.push_notification(note, cx);
+    }
+
+    fn listed_tabs(&mut self, result: &Value, is_attaching: bool, cx: &mut Context<Self>) {
+        let targets = result["targetInfos"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice);
+        self.tabs = targets
+            .iter()
+            .filter(|target| target["type"] == "page")
+            .map(|target| TargetTab {
+                target_id: target["targetId"].as_str().unwrap_or_default().to_owned(),
+                title: target["title"].as_str().unwrap_or_default().to_owned(),
+                url: target["url"].as_str().unwrap_or_default().to_owned(),
+            })
+            .filter(|tab| !tab.url.starts_with(DEVTOOLS_SCHEME))
+            .collect();
+        let last_origin: Option<String> = cx.store().get(LAST_ORIGIN_KEY);
+        let local = local_tab(&self.tabs, last_origin.as_deref()).map(|tab| tab.target_id.clone());
+        if let Some(target_id) = local.filter(|_| is_attaching) {
+            self.attach(&target_id, cx);
+        }
+        cx.notify();
+    }
+
+    fn attached(&mut self, result: &Value, window: &mut Window, cx: &mut Context<Self>) {
+        self.session_id = result["sessionId"].as_str().map(str::to_owned);
+        self.call_in_tab(Reply::Ignored, "Runtime.enable", json!({}));
+        self.call_in_tab(Reply::Ignored, "Debugger.enable", json!({}));
+        let are_active: Option<String> = cx.store().get(BREAKPOINTS_ACTIVE_KEY);
+        if are_active.as_deref() == Some("false") {
+            self.call_in_tab(
+                Reply::Ignored,
+                "Debugger.setBreakpointsActive",
+                json!({ "active": false }),
+            );
+        }
+        self.call_in_tab(
+            Reply::Ignored,
+            "Debugger.setBlackboxPatterns",
+            json!({ "patterns": LIBRARY_PATTERNS }),
+        );
+        self.place_waiting(window, cx);
+    }
+
+    fn event(&mut self, method: &str, params: &Value, window: &mut Window, cx: &mut Context<Self>) {
+        match method {
+            "Debugger.scriptParsed" => self.load_script(params, window, cx),
+            "Debugger.paused" => self.paused(params, window),
+            "Debugger.resumed" => self.frames = None,
+            _ => {}
+        }
+    }
+
+    fn load_script(&mut self, params: &Value, window: &mut Window, cx: &mut Context<Self>) {
+        let script_id = params["scriptId"].as_str().unwrap_or_default().to_owned();
+        let url = params["url"].as_str().unwrap_or_default();
+        let map_url = params["sourceMapURL"].as_str().unwrap_or_default();
+        self.scripts
+            .insert(script_id.clone(), LoadedScript::new(&script_id, url));
+        if url.is_empty() || map_url.is_empty() {
+            return;
+        }
+        if let Some(text) = inline_source_map(map_url) {
+            self.read_map(&script_id, &text, window, cx);
+            return;
+        }
+        let expression = format!(
+            "fetch({}).then((response) => (response.ok ? response.text() : ''))",
+            json!(resolve_source(map_url, None, url))
+        );
+        self.call_in_tab(
+            Reply::SourceMap { script_id },
+            "Runtime.evaluate",
+            json!({ "expression": expression, "awaitPromise": true, "returnByValue": true }),
+        );
+    }
+
+    fn read_map(
+        &mut self,
+        script_id: &str,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(script), Some(map)) = (self.scripts.get_mut(script_id), parse_source_map(text))
+        else {
+            return;
+        };
+        let sources = script.read_map(map);
+        self.add_sources(sources);
+        self.place_waiting(window, cx);
+    }
+
+    fn read_script_source(&mut self, script_id: &str, result: &Value) {
+        let Some(script) = self.scripts.get(script_id) else {
+            return;
+        };
+        let source = Source {
+            url: script.url.clone(),
+            script_id: script_id.to_owned(),
+            source_index: None,
+            lines: source_lines(result["scriptSource"].as_str().unwrap_or_default()),
+        };
+        self.add_sources(vec![source]);
+    }
+
+    fn add_sources(&mut self, sources: Vec<Source>) {
+        for source in sources {
+            self.colors.remove(&source.url);
+            self.sources.insert(source.url.clone(), source);
+        }
+    }
+
+    fn frame_of(&self, call_frame: &Value) -> Frame {
+        let location = &call_frame["location"];
+        let script_id = location["scriptId"].as_str().unwrap_or_default();
+        let line = location["lineNumber"].as_u64().unwrap_or_default() as u32;
+        let column = location["columnNumber"].as_u64().unwrap_or_default() as u32;
+        let place = match self.scripts.get(script_id) {
+            Some(script) => script.source_line(line, column),
+            None => crate::scripts::SourceLine {
+                source_url: call_frame["url"].as_str().unwrap_or_default().to_owned(),
+                line,
+            },
+        };
+        Frame {
+            script_id: script_id.to_owned(),
+            source_url: place.source_url,
+            line: place.line,
+        }
+    }
+
+    fn paused(&mut self, params: &Value, window: &mut Window) {
+        let call_frames = params["callFrames"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice);
+        let frames: Vec<Frame> = call_frames
+            .iter()
+            .map(|frame| self.frame_of(frame))
+            .collect();
+        let has_hit_breakpoint = params["hitBreakpoints"]
+            .as_array()
+            .is_some_and(|hit| !hit.is_empty());
+        if self.steps_again(&frames, has_hit_breakpoint) {
+            return;
+        }
+        self.step_start = None;
+        let reason = params["reason"].as_str().unwrap_or_default();
+        self.pause_reason = PauseReason::of(reason, has_hit_breakpoint, self.last_step.take());
+        if let Some(top) = frames.first() {
+            self.ensure_generated_source(&top.script_id.clone());
+            self.open_files = self.open_files.follow(Place {
+                url: top.source_url.clone(),
+                line: Some(top.line),
+            });
+        }
+        self.frames = Some(frames);
+        window.activate_window();
+    }
+
+    fn steps_again(&mut self, frames: &[Frame], has_hit_breakpoint: bool) -> bool {
+        let (Some(start), Some(top)) = (&mut self.step_start, frames.first()) else {
+            return false;
+        };
+        let paused_at = PausedAt {
+            source_url: &top.source_url,
+            line: top.line,
+            depth: frames.len(),
+            has_hit_breakpoint,
+        };
+        if !should_step_again(start, &paused_at) {
+            return false;
+        }
+        start.repeats += 1;
+        let method = start.step.method();
+        self.call_in_tab(Reply::Ignored, &method, json!({}));
+        true
+    }
+
+    fn ensure_generated_source(&mut self, script_id: &str) {
+        let Some(script) = self.scripts.get(script_id) else {
+            return;
+        };
+        if script.mappings.is_some() || self.sources.contains_key(&script.url) {
+            return;
+        }
+        self.call_in_tab(
+            Reply::ScriptSource {
+                script_id: script_id.to_owned(),
+            },
+            "Debugger.getScriptSource",
+            json!({ "scriptId": script_id }),
+        );
+    }
+
+    pub(crate) fn step(&mut self, step: Step) {
+        let Some(frames) = &self.frames else {
+            return;
+        };
+        self.step_start = frames
+            .first()
+            .filter(|_| step.is_by_line())
+            .map(|top| StepStart {
+                step,
+                source_url: top.source_url.clone(),
+                line: top.line,
+                depth: frames.len(),
+                repeats: 0,
+            });
+        self.last_step = Some(step);
+        self.call_in_tab(Reply::Ignored, &step.method(), json!({}));
+    }
+
+    pub(crate) fn pause(&mut self) {
+        self.last_step = None;
+        self.call_in_tab(Reply::Ignored, "Debugger.pause", json!({}));
+    }
+
+    pub(crate) fn toggle_breakpoint(
+        &mut self,
+        source_url: &str,
+        line: u32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let key = breakpoints::key_of(source_url, line);
+        self.unplace(&key);
+        self.save_breakpoints(
+            breakpoints::toggled(&self.breakpoints, source_url, line),
+            cx,
+        );
+        self.place_waiting(window, cx);
+    }
+
+    /// A breakpoint turned off stays in the list but leaves the browser; turned on, it is placed again.
+    pub(crate) fn switch_breakpoint(
+        &mut self,
+        key: &str,
+        is_on: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !is_on {
+            self.unplace(key);
+        }
+        self.save_breakpoints(breakpoints::switched(&self.breakpoints, key, is_on), cx);
+        self.place_waiting(window, cx);
+    }
+
+    fn unplace(&mut self, key: &str) {
+        if let Some(breakpoint_id) = self.placed.remove(key) {
+            self.call_in_tab(
+                Reply::Ignored,
+                "Debugger.removeBreakpoint",
+                json!({ "breakpointId": breakpoint_id }),
+            );
+        }
+    }
+
+    fn save_breakpoints(&mut self, list: Vec<Breakpoint>, cx: &mut Context<Self>) {
+        self.breakpoints = list;
+        let _ = cx.store_mut().set(BREAKPOINTS_KEY, &self.breakpoints);
+        cx.notify();
+    }
+
+    /// Places every breakpoint that is on, in a file loaded, and not placed yet. One with no code from its line
+    /// on is removed.
+    fn place_waiting(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.session_id.is_none() {
+            return;
+        }
+        let waiting: Vec<Breakpoint> = self
+            .breakpoints
+            .iter()
+            .filter(|breakpoint| {
+                let key = breakpoint.key();
+                breakpoint.is_on()
+                    && self.sources.contains_key(&breakpoint.source_url)
+                    && !self.placed.contains_key(&key)
+                    && !self.placing.contains(&key)
+            })
+            .cloned()
+            .collect();
+        for breakpoint in waiting {
+            self.place(&breakpoint, window, cx);
+        }
+    }
+
+    fn place(&mut self, breakpoint: &Breakpoint, window: &mut Window, cx: &mut Context<Self>) {
+        let key = breakpoint.key();
+        let target = self.sources.get(&breakpoint.source_url).and_then(|source| {
+            let script = self.scripts.get(&source.script_id)?;
+            script.breakpoint_target(source, breakpoint.line)
+        });
+        let Some(target) = target else {
+            let note = Notification::new()
+                .with_type(NotificationType::Error)
+                .title(t("debugger.noCodeHere"));
+            window.push_notification(note, cx);
+            self.save_breakpoints(breakpoints::removed(&self.breakpoints, &key), cx);
+            return;
+        };
+        let mut params = json!({
+            "urlRegex": target.url_regex,
+            "lineNumber": target.line_number,
+            "columnNumber": target.column_number,
+        });
+        if let Some(condition) = breakpoint.browser_condition() {
+            params["condition"] = json!(condition);
+        }
+        self.placing.insert(key.clone());
+        self.call_in_tab(
+            Reply::Placed {
+                key,
+                line: target.line,
+            },
+            "Debugger.setBreakpointByUrl",
+            params,
+        );
+    }
+
+    fn placed_breakpoint(&mut self, key: &str, line: u32, result: &Value, cx: &mut Context<Self>) {
+        self.placing.remove(key);
+        let Some(asked) = self.breakpoints.iter().find(|kept| kept.key() == key) else {
+            return;
+        };
+        let placed_key = breakpoints::key_of(&asked.source_url, line);
+        let breakpoint_id = result["breakpointId"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        self.placed.insert(placed_key, breakpoint_id);
+        self.save_breakpoints(breakpoints::moved(&self.breakpoints, key, line), cx);
+    }
+}
+
+/// Among the tabs of a local dev server, the one at the origin debugged last, else the first.
+fn local_tab<'tabs>(
+    tabs: &'tabs [TargetTab],
+    last_origin: Option<&str>,
+) -> Option<&'tabs TargetTab> {
+    let mut local = tabs.iter().filter(|tab| is_local(&tab.url));
+    let first = local.clone().next();
+    local
+        .find(|tab| last_origin.is_some() && origin_of(&tab.url) == last_origin)
+        .or(first)
+}
+
+pub fn notify_failure(
+    title: String,
+    code: &str,
+    window: &mut Window,
+    cx: &mut Context<DebuggerPage>,
+) {
+    let note = Notification::new()
+        .with_type(NotificationType::Error)
+        .title(title)
+        .message(error_text(code));
+    window.push_notification(note, cx);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tab(url: &str) -> TargetTab {
+        TargetTab {
+            target_id: url.to_owned(),
+            title: String::new(),
+            url: url.to_owned(),
+        }
+    }
+
+    #[test]
+    fn picks_the_local_tab_at_the_last_origin() {
+        let tabs = [
+            tab("https://example.com/"),
+            tab("http://localhost:3000/"),
+            tab("http://localhost:5173/a"),
+        ];
+
+        let picked = |origin| local_tab(&tabs, origin).map(|tab| tab.url.as_str());
+
+        assert_eq!(
+            picked(Some("http://localhost:5173")),
+            Some("http://localhost:5173/a")
+        );
+        assert_eq!(picked(None), Some("http://localhost:3000/"));
+        assert!(local_tab(&tabs[..1], None).is_none());
+    }
+}

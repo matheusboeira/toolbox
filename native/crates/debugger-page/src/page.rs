@@ -1,0 +1,240 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use gpui::{
+    AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
+    KeyDownEvent, Keystroke, ParentElement as _, Render, Styled as _, Subscription, Task,
+    UniformListScrollHandle, Window, div, px,
+};
+use gpui_component::input::{InputEvent, InputState};
+use search_page::syntax::LineColors;
+use toolbox_core::debugger::{Browser, Profile};
+use toolbox_i18n::t;
+use toolbox_storage::AppStore as _;
+use toolbox_theme::REM;
+
+use crate::{
+    breakpoints::{BREAKPOINTS_KEY, Breakpoint},
+    file_rows::COLLAPSED_FOLDERS_KEY,
+    open_files::{OpenFiles, Place},
+    protocol::{LAST_ORIGIN_KEY, Reply},
+    scripts::{LoadedScript, Source},
+    session::{self, Link},
+    stepping::{PauseReason, Step, StepStart},
+};
+
+const BROWSER_KEY: &str = "toolbox.debugger.browser";
+const PAGE_GAP: f32 = REM;
+const COLUMN_GAP: f32 = 0.5 * REM;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Disconnected,
+    Connecting,
+    Connected,
+}
+
+#[derive(Clone, Debug)]
+pub struct TargetTab {
+    pub target_id: String,
+    pub title: String,
+    pub url: String,
+}
+
+/// A call frame of the pause, at its original line when the script has a map.
+#[derive(Clone, Debug)]
+pub struct Frame {
+    pub script_id: String,
+    pub source_url: String,
+    pub line: u32,
+}
+
+pub struct DebuggerPage {
+    pub(crate) browser: Browser,
+    pub(crate) status: Status,
+    pub(crate) connecting: Option<Task<()>>,
+    pub(crate) link: Option<Link>,
+    pub(crate) pending: HashMap<u64, Reply>,
+    pub(crate) tabs: Vec<TargetTab>,
+    pub(crate) tab_id: Option<String>,
+    pub(crate) session_id: Option<String>,
+    pub(crate) scripts: HashMap<String, LoadedScript>,
+    pub(crate) sources: BTreeMap<String, Source>,
+    pub(crate) colors: HashMap<String, Vec<LineColors>>,
+    pub(crate) coloring: Option<(String, Task<()>)>,
+    pub(crate) breakpoints: Vec<Breakpoint>,
+    pub(crate) placed: HashMap<String, String>,
+    pub(crate) placing: HashSet<String>,
+    pub(crate) frames: Option<Vec<Frame>>,
+    pub(crate) pause_reason: PauseReason,
+    pub(crate) last_step: Option<Step>,
+    pub(crate) step_start: Option<StepStart>,
+    pub(crate) open_files: OpenFiles,
+    pub(crate) shown_reveals: u32,
+    pub(crate) file_filter: Entity<InputState>,
+    pub(crate) collapsed_folders: HashSet<String>,
+    pub(crate) is_internal_shown: bool,
+    pub(crate) code_scroll: UniformListScrollHandle,
+    pub(crate) files_scroll: UniformListScrollHandle,
+    pub(crate) page_focus: FocusHandle,
+    _filter_changes: Subscription,
+}
+
+pub(crate) fn browser_key(browser: Browser) -> &'static str {
+    match browser {
+        Browser::Edge => "edge",
+        Browser::Chrome => "chrome",
+    }
+}
+
+impl DebuggerPage {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let file_filter =
+            cx.new(|cx| InputState::new(window, cx).placeholder(t("debugger.files.filter")));
+        let filter_changes = cx.subscribe(&file_filter, |_, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        });
+        let stored_browser: Option<String> = cx.store().get(BROWSER_KEY);
+        let collapsed: Vec<String> = cx.store().get(COLLAPSED_FOLDERS_KEY).unwrap_or_default();
+
+        Self {
+            browser: match stored_browser.as_deref() {
+                Some("chrome") => Browser::Chrome,
+                _ => Browser::Edge,
+            },
+            status: Status::Disconnected,
+            connecting: None,
+            link: None,
+            pending: HashMap::new(),
+            tabs: Vec::new(),
+            tab_id: None,
+            session_id: None,
+            scripts: HashMap::new(),
+            sources: BTreeMap::new(),
+            colors: HashMap::new(),
+            coloring: None,
+            breakpoints: cx.store().get(BREAKPOINTS_KEY).unwrap_or_default(),
+            placed: HashMap::new(),
+            placing: HashSet::new(),
+            frames: None,
+            pause_reason: PauseReason::Pause,
+            last_step: None,
+            step_start: None,
+            open_files: OpenFiles::default(),
+            shown_reveals: 0,
+            file_filter,
+            collapsed_folders: collapsed.into_iter().collect(),
+            is_internal_shown: false,
+            code_scroll: UniformListScrollHandle::new(),
+            files_scroll: UniformListScrollHandle::new(),
+            page_focus: cx.focus_handle(),
+            _filter_changes: filter_changes,
+        }
+    }
+
+    pub(crate) fn change_browser(&mut self, browser: Browser, cx: &mut Context<Self>) {
+        self.browser = browser;
+        let _ = cx.store_mut().set(BROWSER_KEY, &browser_key(browser));
+        cx.notify();
+    }
+
+    /// The tab debugged last is opened again, when it was a web address.
+    pub(crate) fn connect(
+        &mut self,
+        profile: Profile,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let last_origin: Option<String> = cx.store().get(LAST_ORIGIN_KEY);
+        let url =
+            last_origin.filter(|url| url.starts_with("http://") || url.starts_with("https://"));
+        self.status = Status::Connecting;
+        self.connecting = Some(session::open(self.browser, profile, url, window, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn disconnect(&mut self, cx: &mut Context<Self>) {
+        self.closed(cx);
+    }
+
+    pub(crate) fn is_paused(&self) -> bool {
+        self.frames.is_some()
+    }
+
+    pub(crate) fn show(&mut self, open_files: OpenFiles, cx: &mut Context<Self>) {
+        self.open_files = open_files;
+        cx.notify();
+    }
+
+    pub(crate) fn open_source(&mut self, url: &str, line: Option<u32>, cx: &mut Context<Self>) {
+        let place = Place {
+            url: url.to_owned(),
+            line,
+        };
+        self.show(self.open_files.visit(place), cx);
+    }
+
+    /// F5 and F11 are the debugger's here, as in the browser's own tools.
+    fn handle_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let keystroke = &event.keystroke;
+        if let Some(step) = step_of(keystroke) {
+            self.step(step);
+            cx.stop_propagation();
+            return;
+        }
+        let Some(open_files) = self.navigation_of(keystroke) else {
+            return;
+        };
+        self.show(open_files, cx);
+        cx.stop_propagation();
+    }
+
+    fn navigation_of(&self, keystroke: &Keystroke) -> Option<OpenFiles> {
+        let modifiers = &keystroke.modifiers;
+        match (keystroke.key.as_str(), modifiers.alt, modifiers.control) {
+            ("left", true, false) => Some(self.open_files.go_back()),
+            ("right", true, false) => Some(self.open_files.go_forward()),
+            ("w", false, true) => {
+                let place = self.open_files.current.as_ref()?;
+                Some(self.open_files.close(&place.url))
+            }
+            _ => None,
+        }
+    }
+}
+
+fn step_of(keystroke: &Keystroke) -> Option<Step> {
+    match (keystroke.key.as_str(), keystroke.modifiers.shift) {
+        ("f5", false) => Some(Step::Resume),
+        ("f10", false) => Some(Step::Over),
+        ("f11", false) => Some(Step::Into),
+        ("f11", true) => Some(Step::Out),
+        _ => None,
+    }
+}
+
+impl Render for DebuggerPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let body = match self.status {
+            Status::Connected => div()
+                .flex()
+                .flex_1()
+                .min_h_0()
+                .gap(px(COLUMN_GAP))
+                .child(self.render_files(window, cx))
+                .child(self.render_code(cx)),
+            Status::Disconnected | Status::Connecting => self.render_connect(cx),
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .size_full()
+            .gap(px(PAGE_GAP))
+            .track_focus(&self.page_focus)
+            .capture_key_down(cx.listener(Self::handle_key))
+            .child(self.render_toolbar(cx))
+            .child(body)
+    }
+}

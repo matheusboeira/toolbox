@@ -20,6 +20,9 @@ pub const TINT_EMPHASIS: f32 = 0.4;
 /// The web UI's `text-muted-foreground/70`, for line numbers.
 const LINE_NUMBER_OPACITY: f32 = 0.7;
 
+/// shadcn's `hover:bg-primary/90` of the web UI's default button.
+const PRIMARY_HOVER_OPACITY: f32 = 0.9;
+
 /// GitHub's light and dark themes, as `src/lib/syntax-colors.ts` maps the grammars' captures.
 const SYNTAX_STRING: [u32; 2] = [0x0a3069, 0xa5d6ff];
 const SYNTAX_CONSTANT: [u32; 2] = [0x0550ae, 0x79c0ff];
@@ -78,6 +81,8 @@ pub struct Palette {
     pub accent: Hsla,
     pub destructive: Hsla,
     pub selected: Hsla,
+    pub paused: Hsla,
+    pub running: Hsla,
     pub match_hit: Hsla,
     pub match_current: Hsla,
     pub kind_app: Hsla,
@@ -114,6 +119,8 @@ impl Palette {
             accent: rgb(0xdde5f2).into(),
             destructive: rgb(0xc51d28).into(),
             selected: rgb(0xcfe0f5).into(),
+            paused: rgb(0xbf8803).into(),
+            running: rgb(0x388a34).into(),
             match_hit: rgb(0xf6c8a6).into(),
             match_current: rgb(0xf0a35e).into(),
             kind_app: rgb(0x7a3fd1).into(),
@@ -148,6 +155,8 @@ impl Palette {
             accent: rgb(0x23272b).into(),
             destructive: rgb(0xf47b78).into(),
             selected: rgb(0x04395e).into(),
+            paused: rgb(0xcca700).into(),
+            running: rgb(0x89d185).into(),
             match_hit: rgb(0x623315).into(),
             match_current: rgb(0x9e6a03).into(),
             kind_app: rgb(0xb392f0).into(),
@@ -215,6 +224,10 @@ fn paint(theme: &mut Theme, palette: &Palette) {
     theme.selection = palette.primary.opacity(TINT_EMPHASIS);
     theme.primary = palette.primary;
     theme.primary_foreground = palette.primary_foreground;
+    theme.button_primary = palette.primary;
+    theme.button_primary_foreground = palette.primary_foreground;
+    theme.button_primary_hover = palette.primary.opacity(PRIMARY_HOVER_OPACITY);
+    theme.button_primary_active = palette.primary.opacity(PRIMARY_HOVER_OPACITY);
     theme.secondary = palette.secondary;
     theme.secondary_foreground = palette.foreground;
     theme.secondary_hover = palette.ghost_hover();
