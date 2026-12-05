@@ -1,15 +1,18 @@
 import { cn } from 'cn';
-import { Star } from 'lucide-react';
+import { AppWindow, File, FileArchive, FileCode, FileImage, FileText, type LucideIcon, Star } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Virtualizer, type VirtualizerHandle } from 'virtua';
 import { type FoundFile, type Preview, readPreview } from '@/api/search.ts';
 import { HighlightedText } from '@/components/HighlightedText.tsx';
 import { Button } from '@/components/ui/button.tsx';
+import type { MessageKey } from '@/i18n/translate.ts';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { TAB_SIZE, widestLine } from '@/lib/code-width.ts';
 import { folderOf, formatBytes, formatDate } from '@/lib/format.ts';
+import { KIND_TONES } from './FileBadge.tsx';
 import { FindBar } from './FindBar.tsx';
 import { UNKNOWN_SIZE } from './favorites.ts';
+import { extensionOf, type FileKind, fileKindOf } from './file-kind.ts';
 import { GoToFileMenu } from './GoToFileMenu.tsx';
 import { useFileFind } from './useFileFind.ts';
 import { useSyntaxColors } from './useSyntaxColors.ts';
@@ -119,7 +122,7 @@ export function FilePreview({ file, line, isFavorite, onToggleFavorite }: FilePr
           </div>
         </div>
       ) : (
-        <FileFacts file={file} error={current?.error} isLoading={preview === undefined} />
+        <FileSheet file={file} error={current?.error} isLoading={preview === undefined} />
       )}
       {find.isOpen && lines !== undefined && (
         <FindBar
@@ -162,24 +165,68 @@ function FavoriteButton({ isFavorite, onToggle }: FavoriteButtonProps) {
   );
 }
 
-type FileFactsProps = { file: FoundFile; error: string | undefined; isLoading: boolean };
+const KIND_ICONS: Readonly<Record<FileKind, LucideIcon>> = {
+  app: AppWindow,
+  document: FileText,
+  code: FileCode,
+  archive: FileArchive,
+  media: FileImage,
+  other: File,
+};
 
-function FileFacts({ file, error, isLoading }: FileFactsProps) {
+/**
+ * `other` is a plural category, so its label cannot be a key named after it.
+ */
+const KIND_LABELS: Readonly<Record<FileKind, MessageKey>> = {
+  app: 'search.kinds.app',
+  document: 'search.kinds.document',
+  code: 'search.kinds.code',
+  archive: 'search.kinds.archive',
+  media: 'search.kinds.media',
+  other: 'search.kinds.unknown',
+};
+
+type FileSheetProps = { file: FoundFile; error: string | undefined; isLoading: boolean };
+
+/**
+ * A file with no text to show gets its kind, size and dates instead, centred in the space the text would take.
+ */
+function FileSheet({ file, error, isLoading }: FileSheetProps) {
   const { t, errorText } = useTranslation();
+  const kind = fileKindOf(file.name);
+  const Icon = KIND_ICONS[kind];
+  const extension = extensionOf(file.name);
+  const size = file.size === UNKNOWN_SIZE ? undefined : formatBytes(file.size);
   const note =
     error !== undefined ? errorText(error) : t(isLoading ? 'search.preview.loading' : 'search.preview.noText');
 
   return (
-    <div className="flex flex-col gap-4 p-5 text-sm">
-      <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-4 gap-y-2">
-        <dt className="text-muted-foreground">{t('search.preview.folder')}</dt>
-        <dd className="break-all">{folderOf(file.path)}</dd>
-        <dt className="text-muted-foreground">{t('search.preview.size')}</dt>
-        <dd className="tabular-nums">{file.size === UNKNOWN_SIZE ? '—' : formatBytes(file.size)}</dd>
-        <dt className="text-muted-foreground">{t('search.preview.modified')}</dt>
-        <dd className="tabular-nums">{file.modifiedMs > 0 ? formatDate(file.modifiedMs) : '—'}</dd>
-      </dl>
-      <p className="text-muted-foreground text-xs">{note}</p>
+    <div className="grid min-h-0 flex-1 place-items-center overflow-auto p-6">
+      <div className="flex w-full max-w-lg flex-col items-center gap-4 text-sm">
+        <span className={cn('relative grid size-24 place-items-center rounded-3xl', KIND_TONES[kind])}>
+          <Icon aria-hidden strokeWidth={1.5} className="size-11" />
+          {extension !== '' && (
+            <span className="absolute -bottom-2 max-w-20 truncate rounded-md bg-card px-2 font-mono font-semibold text-xs uppercase ring-1 ring-current">
+              {extension}
+            </span>
+          )}
+        </span>
+        <div className="mt-2 flex max-w-full flex-col items-center gap-0.5 text-center">
+          <p className="break-all font-semibold text-lg">{file.name}</p>
+          <p className="text-muted-foreground">
+            {[t(KIND_LABELS[kind]), size].filter((part) => part !== undefined).join(' · ')}
+          </p>
+        </div>
+        <dl className="grid w-full grid-cols-[max-content_minmax(0,1fr)] rounded-xl border [&>*:nth-last-child(-n+2)]:border-b-0 [&>*]:border-b [&>*]:px-4 [&>*]:py-2.5">
+          <dt className="text-muted-foreground">{t('search.preview.folder')}</dt>
+          <dd className="break-all">{folderOf(file.path)}</dd>
+          <dt className="text-muted-foreground">{t('search.preview.size')}</dt>
+          <dd className="tabular-nums">{size ?? '—'}</dd>
+          <dt className="text-muted-foreground">{t('search.preview.modified')}</dt>
+          <dd className="tabular-nums">{file.modifiedMs > 0 ? formatDate(file.modifiedMs) : '—'}</dd>
+        </dl>
+        <p className="text-muted-foreground text-xs">{note}</p>
+      </div>
     </div>
   );
 }

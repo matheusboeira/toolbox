@@ -106,11 +106,10 @@
     },
     "roots": {
       "label": "Pastas da busca",
-      "button": "Pastas",
-      "summary": "{on} de {total} pastas marcadas",
       "empty": "Nenhuma pasta ainda.",
       "add": "Adicionar pasta",
       "remove": "Remover {path}",
+      "skipped": "Arquivos ocultos e os do .gitignore ficam de fora",
       "pickerTitle": "Adicionar uma pasta à busca",
       "defaultsFailed": "Não foi possível listar as pastas padrão",
       "pickerFailed": "Não foi possível abrir o seletor de pastas"
@@ -139,11 +138,6 @@
       "searching": "buscando…",
       "elapsed": "{milliseconds} ms",
       "empty": {
-        "noQuery": {
-          "zero": "Adicione uma pasta em Pastas para começar a buscar.",
-          "one": "Digite para buscar em {count} pasta.",
-          "other": "Digite para buscar em {count} pastas."
-        },
         "searching": "Buscando…",
         "nothingFound": "Nada encontrado nas pastas marcadas."
       }
@@ -156,11 +150,20 @@
       "unpin": "Desafixar {name}",
       "pinned": "Fixada"
     },
-    "history": {
-      "open": "Buscas recentes e favoritos (↓)",
-      "showAll": "Ver todas (↓)",
-      "none": "Nada por aqui ainda.",
-      "accept": "Tab para aceitar"
+    "start": {
+      "label": "Início da busca",
+      "noSearches": "Nenhuma busca ainda",
+      "searchesHint": "As buscas que acharem algo aparecem aqui.",
+      "noFavorites": "Nenhum favorito",
+      "favoritesHint": "Marque a estrela de um resultado para abrir o arquivo daqui, sem buscar de novo."
+    },
+    "kinds": {
+      "app": "Programa",
+      "document": "Documento",
+      "code": "Código",
+      "archive": "Arquivo compactado",
+      "media": "Imagem ou mídia",
+      "unknown": "Arquivo"
     },
     "favorites": {
       "title": "Favoritos",

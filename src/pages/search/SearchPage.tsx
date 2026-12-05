@@ -24,8 +24,9 @@ import {
   rememberSearch,
   togglePin,
 } from './recent.ts';
-import { resultRows } from './result-rows.ts';
+import { filesPerRoot, resultRows } from './result-rows.ts';
 import { SearchBar } from './SearchBar.tsx';
+import { SearchFolders } from './SearchFolders.tsx';
 import { SearchStart } from './SearchStart.tsx';
 import { SearchSuggestions } from './SearchSuggestions.tsx';
 import { SplitHandle } from './SplitHandle.tsx';
@@ -182,11 +183,6 @@ export default function SearchPage() {
     inputRef.current?.focus();
   }
 
-  function toggleHistory() {
-    if (isSuggestionsOpen) closeSuggestions();
-    else openHistory();
-  }
-
   function changeSplit(ratio: number) {
     setSplit(ratio);
     writeStored(SPLIT_KEY, String(ratio));
@@ -324,19 +320,29 @@ export default function SearchPage() {
         mode={mode}
         options={options}
         scope={scope}
-        roots={roots}
         onTextChange={changeText}
         onModeChange={changeMode}
         onOptionsChange={changeOptions}
         onScopeChange={changeScope}
-        onRootToggle={toggle}
-        onRootRemove={remove}
-        onRootAdd={add}
         onKeyDown={handleKey}
         ghost={ghostSearch?.text.slice(text.length)}
-        isHistoryOpen={isSuggesting}
-        onHistoryToggle={toggleHistory}
         onInputBlur={closeSuggestions}
+        folders={
+          <SearchFolders
+            roots={roots}
+            onToggle={toggle}
+            onRemove={remove}
+            onAdd={add}
+            filesPerRoot={
+              hasResults
+                ? filesPerRoot(
+                    shown.files,
+                    roots.map((root) => root.path),
+                  )
+                : undefined
+            }
+          />
+        }
         suggestions={
           <SearchSuggestions
             isOpen={isSuggesting}
@@ -374,16 +380,16 @@ export default function SearchPage() {
           <SearchStart
             favorites={favorites.list}
             searches={recentSearches.list}
-            rootCount={searched.length}
             onPickFile={viewFavorite}
             onOpenFile={openFavorite}
             onPickSearch={pickSuggestion}
-            onShowAll={openHistory}
           />
         )}
-        {rows.length > 0 && <SplitHandle containerRef={gridRef} ratio={split} onChange={changeSplit} />}
         {rows.length > 0 && (
-          <FilePreview file={file} line={line} isFavorite={isFavorite} onToggleFavorite={flipFavorite} />
+          <>
+            <SplitHandle containerRef={gridRef} ratio={split} onChange={changeSplit} />
+            <FilePreview file={file} line={line} isFavorite={isFavorite} onToggleFavorite={flipFavorite} />
+          </>
         )}
       </div>
     </div>

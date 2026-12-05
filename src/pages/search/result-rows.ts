@@ -25,13 +25,35 @@ const isInside = (folder: string, root: string): boolean => {
   return lowerFolder === lowerRoot || lowerFolder.startsWith(`${lowerRoot}\\`);
 };
 
+/**
+ * The deepest of `roots` holding the file, as `roots` spells it.
+ */
+function rootOf(path: string, roots: readonly string[]): string | undefined {
+  const folder = folderOf(path);
+
+  return roots
+    .filter((candidate) => isInside(folder, withoutTrailingSlash(candidate)))
+    .sort((left, right) => withoutTrailingSlash(right).length - withoutTrailingSlash(left).length)[0];
+}
+
 export function placeOf(path: string, roots: readonly string[]): FilePlace {
   const folder = folderOf(path);
-  const root = roots
-    .map(withoutTrailingSlash)
-    .filter((candidate) => isInside(folder, candidate))
-    .sort((left, right) => right.length - left.length)[0];
+  const found = rootOf(path, roots);
+  if (found === undefined) return { rootName: undefined, folder };
 
-  if (root === undefined) return { rootName: undefined, folder };
+  const root = withoutTrailingSlash(found);
   return { rootName: root.split('\\').at(-1), folder: folder.slice(root.length + 1) };
+}
+
+/**
+ * How many of the files each search folder holds, keyed by the folder as `roots` spells it.
+ */
+export function filesPerRoot(files: readonly FoundFile[], roots: readonly string[]): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+
+  for (const file of files) {
+    const root = rootOf(file.path, roots);
+    if (root !== undefined) counts.set(root, (counts.get(root) ?? 0) + 1);
+  }
+  return counts;
 }

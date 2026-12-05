@@ -1,5 +1,5 @@
 import { cn } from 'cn';
-import { Funnel, History } from 'lucide-react';
+import { Funnel, Search } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, type RefObject, useState } from 'react';
 import { type ContentOptions, SEARCH_MODES, type SearchMode } from '@/api/search.ts';
 import { FileScopeChip, FileScopeFields } from '@/components/FileScopeFields.tsx';
@@ -12,8 +12,6 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group.tsx';
 import { useTranslation } from '@/i18n/useTranslation.ts';
 import { EVERY_FILE, type FileScope, isScoped } from '@/lib/file-scope.ts';
 import { MODE_ICONS } from './mode-icons.ts';
-import { RootsMenu } from './RootsMenu.tsx';
-import type { SearchRoot } from './useSearchRoots.ts';
 
 export const OPTION_TOGGLES = [
   { option: 'isCaseSensitive', label: 'Aa' },
@@ -52,23 +50,21 @@ export type SearchBarProps = {
   mode: SearchMode;
   options: ContentOptions;
   scope: FileScope;
-  roots: SearchRoot[];
   onTextChange: (text: string) => void;
   onModeChange: (mode: SearchMode) => void;
   onOptionsChange: (options: ContentOptions) => void;
   onScopeChange: (scope: FileScope) => void;
-  onRootToggle: (path: string) => void;
-  onRootRemove: (path: string) => void;
-  onRootAdd: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
   /**
    * The rest of a recent search that starts with what is typed, drawn after the text; Tab accepts it.
    */
   ghost: string | undefined;
-  isHistoryOpen: boolean;
-  onHistoryToggle: () => void;
   onInputBlur: () => void;
   suggestions: ReactNode;
+  /**
+   * The folders searched, under the field.
+   */
+  folders: ReactNode;
 };
 
 export function SearchBar(props: SearchBarProps) {
@@ -80,6 +76,9 @@ export function SearchBar(props: SearchBarProps) {
     <section aria-label={t('search.region')} className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
         <ModePicker mode={props.mode} onModeChange={props.onModeChange} />
+        <SearchShortcuts />
+      </div>
+      <div className="flex items-center gap-2">
         <SearchField {...props} />
         <Button
           type="button"
@@ -93,13 +92,6 @@ export function SearchBar(props: SearchBarProps) {
         >
           <Funnel aria-hidden />
         </Button>
-        <RootsMenu
-          roots={props.roots}
-          onToggle={props.onRootToggle}
-          onRemove={props.onRootRemove}
-          onAdd={props.onRootAdd}
-        />
-        <SearchShortcuts />
       </div>
       {isScopeShown && (
         <FileScopeFields scope={scope} onScopeChange={onScopeChange} className="grid gap-3 sm:grid-cols-2" />
@@ -109,6 +101,7 @@ export function SearchBar(props: SearchBarProps) {
           <FileScopeChip scope={scope} onOpen={() => setIsScopeShown(true)} onClear={() => onScopeChange(EVERY_FILE)} />
         </div>
       )}
+      {props.folders}
     </section>
   );
 }
@@ -132,7 +125,7 @@ function ModePicker({ mode, onModeChange }: ModePickerProps) {
       value={mode}
       onValueChange={changeMode}
       aria-label={t('search.modes.label')}
-      className="shrink-0"
+      className="mr-auto"
     >
       {SEARCH_MODES.map((option) => {
         const Icon = MODE_ICONS[option];
@@ -141,12 +134,11 @@ function ModePicker({ mode, onModeChange }: ModePickerProps) {
           <ToggleGroupItem
             key={option}
             value={option}
-            aria-label={t(`search.modes.${option}`)}
             title={t(`search.modes.${option}`)}
-            className="group/mode min-w-10 data-[state=on]:bg-selected data-[state=on]:px-3"
+            className="min-w-10 px-3 data-[state=on]:bg-selected"
           >
             <Icon aria-hidden />
-            <span className="hidden group-data-[state=on]/mode:inline">{t(`search.modes.${option}`)}</span>
+            {t(`search.modes.${option}`)}
           </ToggleGroupItem>
         );
       })}
@@ -163,8 +155,6 @@ function SearchField({
   onOptionsChange,
   onKeyDown,
   ghost,
-  isHistoryOpen,
-  onHistoryToggle,
   onInputBlur,
   suggestions,
 }: SearchBarProps) {
@@ -173,17 +163,10 @@ function SearchField({
 
   return (
     <div className="relative min-w-40 flex-1">
-      <Toggle
-        size="sm"
-        title={t('search.history.open')}
-        aria-label={t('search.history.open')}
-        pressed={isHistoryOpen}
-        onMouseDown={(event) => event.preventDefault()}
-        onPressedChange={onHistoryToggle}
-        className="absolute top-1/2 left-1 z-10 h-7 min-w-7 -translate-y-1/2 px-1.5 text-muted-foreground"
-      >
-        <History aria-hidden />
-      </Toggle>
+      <Search
+        aria-hidden
+        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+      />
       <Input
         ref={inputRef}
         type="search"

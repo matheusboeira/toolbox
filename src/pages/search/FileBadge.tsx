@@ -1,40 +1,16 @@
 import { cn } from 'cn';
+import { extensionOf, type FileKind, fileKindOf } from './file-kind.ts';
 
-const BADGE_TONES = {
-  app: 'bg-primary/10 text-primary-ink',
-  document: 'bg-destructive/10 text-destructive',
-  code: 'bg-success/10 text-success',
+export const KIND_TONES: Readonly<Record<FileKind, string>> = {
+  app: 'bg-kind-app/20 text-kind-app',
+  document: 'bg-kind-document/20 text-kind-document',
+  code: 'bg-kind-code/20 text-kind-code',
+  archive: 'bg-kind-archive/20 text-kind-archive',
+  media: 'bg-kind-media/20 text-kind-media',
   other: 'bg-muted text-muted-foreground',
-} as const;
-
-const TONE_BY_EXTENSION: Readonly<Record<string, keyof typeof BADGE_TONES>> = {
-  exe: 'app',
-  lnk: 'app',
-  msi: 'app',
-  bat: 'app',
-  pdf: 'document',
-  doc: 'document',
-  docx: 'document',
-  xls: 'document',
-  xlsx: 'document',
-  ppt: 'document',
-  pptx: 'document',
-  ts: 'code',
-  tsx: 'code',
-  js: 'code',
-  jsx: 'code',
-  rs: 'code',
-  pas: 'code',
-  dpr: 'code',
-  dfm: 'code',
-  py: 'code',
-  cs: 'code',
-  go: 'code',
-  json: 'code',
-  css: 'code',
-  html: 'code',
-  sql: 'code',
 };
+
+const MAX_BADGE_LETTERS = 4;
 
 export type FileBadgeProps = {
   name: string;
@@ -42,19 +18,18 @@ export type FileBadgeProps = {
 };
 
 export function FileBadge({ name, className }: FileBadgeProps) {
-  const extension = name.includes('.') ? (name.split('.').pop()?.toLowerCase() ?? '') : '';
-  const tone = TONE_BY_EXTENSION[extension] ?? 'other';
+  const extension = extensionOf(name);
 
   return (
     <span
       aria-hidden
       className={cn(
-        'grid size-7 shrink-0 place-items-center rounded-md font-medium font-mono text-[0.625rem] uppercase',
-        BADGE_TONES[tone],
+        'grid size-7 shrink-0 place-items-center rounded-md font-mono font-semibold text-[0.625rem] uppercase',
+        KIND_TONES[fileKindOf(name)],
         className,
       )}
     >
-      {extension.slice(0, 4) || 'file'}
+      {extension.slice(0, MAX_BADGE_LETTERS) || 'file'}
     </span>
   );
 }
