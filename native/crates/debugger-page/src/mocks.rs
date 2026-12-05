@@ -3,7 +3,7 @@ use std::{
     time::Duration,
 };
 
-use gpui::{AppContext as _, Context, Entity, Subscription, Window};
+use gpui::{AppContext as _, Context, Entity, FocusHandle, Subscription, Window};
 use gpui_component::{
     WindowExt as _,
     input::{InputEvent, InputState},
@@ -20,6 +20,7 @@ use crate::{
         mock_rule_from, move_rule, response_headers_of, rule_for, stored_rules,
     },
     mock_script::{ScriptCall, run_mock_script},
+    mocks_order::RuleOrder,
     network_actions::can_copy_response,
     network_requests::pretty_body,
     page::DebuggerPage,
@@ -45,6 +46,9 @@ pub struct Mocks {
     pub(crate) awaiting_bodies: HashMap<String, (MockRule, PausedRequest)>,
     pub editor: Option<MockEditor>,
     pub filter_input: Entity<InputState>,
+    pub order: RuleOrder,
+    /// Holds the keys while a rule is being moved with Alt and the arrows.
+    pub list_focus: FocusHandle,
     _filter_changes: Subscription,
 }
 
@@ -68,6 +72,8 @@ impl Mocks {
             awaiting_bodies: HashMap::new(),
             editor: None,
             filter_input,
+            order: RuleOrder::default(),
+            list_focus: cx.focus_handle(),
             _filter_changes: filter_changes,
         }
     }

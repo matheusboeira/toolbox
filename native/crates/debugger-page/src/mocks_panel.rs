@@ -12,7 +12,7 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 use toolbox_i18n::{Param, format_bytes, t, t_with};
-use toolbox_theme::{MONO_FONT, Palette, REM, TINT_LIGHT};
+use toolbox_theme::{MONO_FONT, Palette, REM, TINT_EMPHASIS, TINT_LIGHT};
 
 use crate::{
     files::TEXT_XS,
@@ -139,6 +139,16 @@ impl DebuggerPage {
             .min_h_0()
             .overflow_y_scroll()
             .gap(px(1.))
+            .track_focus(&self.mocks.list_focus)
+            .on_key_down(cx.listener(Self::move_rule_by_key))
+            .on_mouse_up(
+                gpui::MouseButton::Left,
+                cx.listener(|page, _: &gpui::MouseUpEvent, _, cx| page.finish_rule_drag(cx)),
+            )
+            .on_mouse_up_out(
+                gpui::MouseButton::Left,
+                cx.listener(|page, _: &gpui::MouseUpEvent, _, cx| page.cancel_rule_drag(cx)),
+            )
             .when(!self.mocks.is_mocking, |list| list.opacity(DIMMED_OPACITY));
         if shown.is_empty() {
             let key = if self.mocks.rules.is_empty() {
@@ -174,20 +184,32 @@ impl DebuggerPage {
         };
         let (id, opened) = (rule.id.clone(), rule.clone());
         let title: SharedString = rule.url_part.clone().into();
+        let order = &self.mocks.order;
+        let is_drop_target = order.drop_target.as_deref() == Some(rule.id.as_str())
+            && order.dragging.as_deref() != Some(rule.id.as_str());
         div()
             .id(SharedString::from(format!("mock-rule-{}", rule.id)))
             .flex()
             .items_start()
             .gap(px(0.5 * REM))
-            .px(px(0.5 * REM))
+            .pl(px(0.125 * REM))
+            .pr(px(0.5 * REM))
             .py(px(0.375 * REM))
             .rounded(px(ROW_RADIUS))
+            .border_1()
+            .border_color(gpui::transparent_black())
             .cursor_pointer()
             .hover(|row| row.bg(palette.accent))
+            .when(is_drop_target, |row| {
+                row.bg(palette.accent)
+                    .border_color(palette.primary.opacity(TINT_EMPHASIS))
+            })
+            .on_mouse_move(self.rule_drag_listener(&rule.id, cx))
             .tooltip(move |window, cx| Tooltip::new(title.clone()).build(window, cx))
             .on_click(cx.listener(move |page, _: &ClickEvent, window, cx| {
                 page.open_mock(opened.clone(), window, cx)
             }))
+            .child(self.render_rule_grip(&rule.id, palette, cx))
             .child(
                 div()
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())

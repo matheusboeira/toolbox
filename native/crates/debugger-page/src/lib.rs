@@ -19,6 +19,7 @@ mod mock_script;
 mod mock_script_editor;
 mod mocks;
 mod mocks_file;
+mod mocks_order;
 mod mocks_panel;
 mod network;
 mod network_actions;
