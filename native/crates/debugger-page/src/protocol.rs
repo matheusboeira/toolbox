@@ -72,6 +72,9 @@ pub enum Reply {
         choice: CopyChoice,
     },
     Replay,
+    SearchBody {
+        request_id: String,
+    },
     HarBody {
         request_id: String,
     },
@@ -232,6 +235,9 @@ impl DebuggerPage {
                 self.copy_replied((&request_id, choice), Ok(&result), window, cx)
             }
             Reply::Replay => {}
+            Reply::SearchBody { request_id } => {
+                self.search_body_replied(request_id, Some(&result), cx)
+            }
             Reply::HarBody { request_id } => {
                 self.har_body_replied(request_id, Some(&result), window, cx)
             }
@@ -272,6 +278,10 @@ impl DebuggerPage {
             }
             Reply::Replay => {
                 self.replay_refused(message, window, cx);
+                return;
+            }
+            Reply::SearchBody { request_id } => {
+                self.search_body_replied(request_id, None, cx);
                 return;
             }
             _ => {}

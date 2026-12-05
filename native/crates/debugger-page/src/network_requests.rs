@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 use serde_json::Value;
 
@@ -288,14 +288,42 @@ pub fn viewed_requests<'a>(requests: &'a Requests, view: &RequestView) -> Vec<&'
         .collect()
 }
 
+/// `bodies`, when bodies are searched too, holds the response bodies read so far, by request id.
 pub fn text_matches<'a>(
     requests: Vec<&'a NetworkRequest>,
     filter: &str,
+    bodies: Option<&HashMap<String, String>>,
 ) -> Vec<&'a NetworkRequest> {
     let needle = filter.trim().to_lowercase();
+    let holds = |text: &str| text.to_lowercase().contains(&needle);
+    let has_body_match = |request: &NetworkRequest| {
+        bodies.is_some_and(|bodies| {
+            !needle.is_empty()
+                && (bodies
+                    .get(&request.request_id)
+                    .is_some_and(|body| holds(body))
+                    || request.post_data.as_deref().is_some_and(holds))
+        })
+    };
     requests
         .into_iter()
-        .filter(|request| request.url.to_lowercase().contains(&needle))
+        .filter(|request| holds(&request.url) || has_body_match(request))
+        .collect()
+}
+
+/// The requests whose response body is worth reading for a search: finished, with text, not read yet.
+pub fn bodies_to_read<'a>(
+    requests: &[&'a NetworkRequest],
+    known: impl Fn(&str) -> bool,
+) -> Vec<&'a NetworkRequest> {
+    requests
+        .iter()
+        .copied()
+        .filter(|request| {
+            request.has_readable_body()
+                && request.finished_at.is_some()
+                && !known(&request.request_id)
+        })
         .collect()
 }
 
@@ -463,11 +491,31 @@ mod tests {
                 &requests,
                 &view(is_every_type_shown, false, StatusFilter::All),
             );
-            ids(&text_matches(viewed, filter))
+            ids(&text_matches(viewed, filter, None))
         };
 
         assert_eq!(shown("", false), ["users", "teams"]);
         assert_eq!(shown(" LOGO ", true), ["logo"]);
+    }
+
+    #[test]
+    fn finds_a_text_in_the_bodies_only_when_they_are_searched() {
+        let mut posting = sent("sign-in", "Fetch");
+        posting["request"]["postData"] = json!(r#"{"email":"Ana@b.c"}"#);
+        let requests = requests_of(&[
+            (SENT, sent("users", "Fetch")),
+            (SENT, posting),
+            (SENT, sent("teams", "Fetch")),
+        ]);
+        let bodies = HashMap::from([("users".to_owned(), r#"[{"name":"ana"}]"#.to_owned())]);
+        let shown = |filter: &str, bodies: Option<&HashMap<String, String>>| {
+            let viewed = viewed_requests(&requests, &view(false, false, StatusFilter::All));
+            ids(&text_matches(viewed, filter, bodies))
+        };
+
+        assert!(shown("ana", None).is_empty());
+        assert_eq!(shown("ANA", Some(&bodies)), ["users", "sign-in"]);
+        assert_eq!(shown("", Some(&bodies)), ["users", "sign-in", "teams"]);
     }
 
     #[test]

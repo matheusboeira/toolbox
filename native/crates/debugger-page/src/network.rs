@@ -24,6 +24,7 @@ use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
 use crate::{
     files::TEXT_XS,
     network_actions::{ReplayWait, can_copy_response, copy_menu},
+    network_body_search::BodySearch,
     network_export::HarExport,
     network_requests::{
         NetworkRequest, NetworkSpeed, RequestView, Requests, StatusFilter, is_page_load,
@@ -77,6 +78,7 @@ pub struct Network {
     pub(crate) replay_wait: Option<ReplayWait>,
     pub(crate) replayed_ids: HashSet<String>,
     pub(crate) body_editor: Option<Entity<EditorState>>,
+    pub(crate) body_search: BodySearch,
     list: ListState,
     _filter_changes: Subscription,
 }
@@ -108,6 +110,7 @@ impl Network {
             replay_wait: None,
             replayed_ids: HashSet::new(),
             body_editor: None,
+            body_search: BodySearch::default(),
             list: ListState::new(0, ListAlignment::Top, px(LIST_OVERDRAW)),
             _filter_changes: filter_changes,
         }
@@ -124,6 +127,7 @@ impl Network {
         self.requests.clear();
         self.replay_wait = None;
         self.replayed_ids.clear();
+        self.body_search.clear();
         self.close_request();
         self.list.reset(0);
     }
@@ -136,7 +140,7 @@ impl Network {
         self.coloring.clear();
     }
 
-    fn view(&self) -> RequestView {
+    pub(crate) fn view(&self) -> RequestView {
         RequestView {
             is_every_type_shown: self.is_every_type_shown,
             is_toolbox_shown: self.is_toolbox_shown,
@@ -144,9 +148,13 @@ impl Network {
         }
     }
 
+    pub(crate) fn filter_text(&self, cx: &gpui::App) -> String {
+        self.filter_input.read(cx).value().to_string()
+    }
+
     pub(crate) fn shown<'a>(&'a self, cx: &gpui::App) -> Vec<&'a NetworkRequest> {
-        let filter = self.filter_input.read(cx).value().to_string();
-        text_matches(viewed_requests(&self.requests, &self.view()), &filter)
+        let viewed = viewed_requests(&self.requests, &self.view());
+        text_matches(viewed, &self.filter_text(cx), self.body_search.searched())
     }
 }
 
@@ -216,12 +224,16 @@ impl DebuggerPage {
             return false;
         }
         self.notice_replay(method, params, cx);
+        if method == "Network.loadingFinished" {
+            self.read_missing_bodies(cx);
+        }
         self.load_open_bodies(cx);
         cx.notify();
         true
     }
 
     pub(crate) fn reset_network_list(&mut self, cx: &mut Context<Self>) {
+        self.read_missing_bodies(cx);
         let count = self.network.shown(cx).len();
         self.network.list.reset(count);
         cx.notify();
@@ -412,6 +424,7 @@ impl DebuggerPage {
     fn render_type_menu(&self, cx: &mut Context<Self>) -> AnyElement {
         let is_every_type_shown = self.network.is_every_type_shown;
         let is_toolbox_shown = self.network.is_toolbox_shown;
+        let is_body_searched = self.network.body_search.is_on;
         let label = t("debugger.network.types");
         let trigger = Button::new("network-types")
             .outline()
@@ -443,6 +456,8 @@ impl DebuggerPage {
                 };
                 let toolbox_page = page.clone();
                 let toolbox_icon = is_toolbox_shown.then_some(IconName::Check);
+                let body_page = page.clone();
+                let body_icon = is_body_searched.then_some(IconName::Check);
                 div()
                     .flex()
                     .flex_col()
@@ -468,6 +483,17 @@ impl DebuggerPage {
                         )
                         .on_click(move |_, _, cx| {
                             update_page(&toolbox_page, cx, |page, cx| page.toggle_toolbox_shown(cx))
+                        }),
+                    )
+                    .child(
+                        menu_row(
+                            "network-body-search",
+                            body_icon,
+                            t("debugger.network.searchBodies"),
+                            &palette,
+                        )
+                        .on_click(move |_, _, cx| {
+                            update_page(&body_page, cx, |page, cx| page.toggle_body_search(cx))
                         }),
                     )
                     .into_any_element()

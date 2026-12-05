@@ -68,19 +68,32 @@ impl DebuggerPage {
 
     fn export_har(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let requests: Vec<NetworkRequest> = self.network.shown(cx).into_iter().cloned().collect();
-        for request in &requests {
+        let known = &self.network.body_search.bodies;
+        let bodies: HashMap<String, String> = requests
+            .iter()
+            .filter_map(|request| {
+                let body = known.get(&request.request_id)?;
+                Some((request.request_id.clone(), body.clone()))
+            })
+            .collect();
+        let asking: Vec<String> = requests
+            .iter()
+            .filter(|request| !bodies.contains_key(&request.request_id))
+            .map(|request| request.request_id.clone())
+            .collect();
+        for request_id in &asking {
             self.call_in_tab(
                 Reply::HarBody {
-                    request_id: request.request_id.clone(),
+                    request_id: request_id.clone(),
                 },
                 "Network.getResponseBody",
-                json!({ "requestId": request.request_id }),
+                json!({ "requestId": request_id }),
             );
         }
         let export = HarExport {
-            waiting: requests.len(),
+            waiting: asking.len(),
             requests,
-            bodies: HashMap::new(),
+            bodies,
         };
         if export.waiting == 0 {
             self.save_har(export, window, cx);

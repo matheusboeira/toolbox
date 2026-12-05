@@ -15,6 +15,7 @@ mod hover_expression;
 mod inspect;
 mod network;
 mod network_actions;
+mod network_body_search;
 mod network_detail;
 mod network_export;
 mod network_requests;
