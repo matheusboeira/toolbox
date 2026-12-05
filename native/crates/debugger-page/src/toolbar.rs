@@ -36,6 +36,28 @@ const STEP_BUTTONS: [(Step, IconName, &str); 3] = [
     (Step::Out, IconName::ArrowUpFromDot, "Shift+F11"),
 ];
 
+fn separator(palette: &Palette) -> Div {
+    div()
+        .mx(px(0.25 * REM))
+        .w(px(1.))
+        .h(px(SEPARATOR_HEIGHT))
+        .bg(palette.border)
+}
+
+/// Running and paused share one shape, each in its own state color.
+fn status_pill(palette: &Palette) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(0.5 * REM))
+        .h(px(CONTROL_HEIGHT))
+        .max_w(px(STATUS_MAX_WIDTH))
+        .px(px(0.75 * REM))
+        .rounded(px(CONTROL_RADIUS))
+        .text_size(px(TEXT_SM))
+        .text_color(palette.foreground)
+}
+
 fn is_same_browser(browser: Browser, other: Browser) -> bool {
     browser_key(browser) == browser_key(other)
 }
@@ -60,16 +82,14 @@ impl DebuggerPage {
                     .flex()
                     .items_center()
                     .gap(px(BAR_GAP))
-                    .children(self.render_run_status(&palette, cx))
+                    .children(
+                        self.render_run_status(&palette, cx)
+                            .into_iter()
+                            .flat_map(|status| [status, separator(&palette)]),
+                    )
                     .child(self.render_run_controls(cx)),
             )
-            .child(
-                div()
-                    .mx(px(0.25 * REM))
-                    .w(px(1.))
-                    .h(px(SEPARATOR_HEIGHT))
-                    .bg(palette.border),
-            )
+            .child(separator(&palette))
             .child(shortcuts_help())
     }
 
@@ -108,12 +128,8 @@ impl DebuggerPage {
         }
         let Some(top) = self.frames.as_ref().and_then(|frames| frames.first()) else {
             return Some(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(0.5 * REM))
-                    .text_size(px(TEXT_SM))
-                    .text_color(palette.muted_foreground)
+                status_pill(palette)
+                    .bg(palette.running.opacity(TINT_STRONG))
                     .child(div().size(px(DOT_SIZE)).rounded_full().bg(palette.running))
                     .child(t("debugger.status.running")),
             );
@@ -129,16 +145,8 @@ impl DebuggerPage {
 
         Some(
             div().child(
-                div()
+                status_pill(palette)
                     .id("run-status")
-                    .flex()
-                    .items_center()
-                    .gap(px(0.5 * REM))
-                    .h(px(CONTROL_HEIGHT))
-                    .max_w(px(STATUS_MAX_WIDTH))
-                    .px(px(0.75 * REM))
-                    .rounded(px(CONTROL_RADIUS))
-                    .text_size(px(TEXT_SM))
                     .bg(palette.paused.opacity(TINT_STRONG))
                     .hover(|pill| pill.bg(palette.paused.opacity(TINT_EMPHASIS)))
                     .tooltip(move |window, cx| Tooltip::new(reveal.clone()).build(window, cx))

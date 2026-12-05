@@ -1,10 +1,12 @@
 use gpui::{
     AnyElement, ClickEvent, Context, Div, Entity, FontWeight, InteractiveElement as _,
     IntoElement as _, KeyDownEvent, ParentElement as _, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled as _, div, prelude::FluentBuilder as _, px, relative,
+    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
+    relative,
 };
 use gpui_component::{
     Icon, Sizable as _,
+    button::{Button, ButtonVariants as _},
     input::{Input, InputState},
     tooltip::Tooltip,
 };
@@ -36,6 +38,8 @@ const WATCH_PATH: &str = "watch";
 const RUNNING_INSPECTION_SHARE: f32 = 0.5;
 const PAUSED_BREAKPOINTS_SHARE: f32 = 0.3;
 const BREAKPOINTS_MIN_HEIGHT: f32 = 5. * REM;
+const ACTION_ICON_SIZE: f32 = 0.875 * REM;
+const WATCH_INPUT_RADIUS: f32 = 0.25 * REM;
 
 /// A foldable section's title row; its open or closed state is kept by `id`.
 pub(crate) struct Heading<'id> {
@@ -116,8 +120,8 @@ impl DebuggerPage {
                             .max_h(relative(RUNNING_INSPECTION_SHARE))
                     }
                 })
-                .child(lead)
                 .child(self.render_watch(palette, cx))
+                .child(lead)
                 .children(self.render_scopes(palette, cx)),
             div()
                 .id("breakpoints-area")
@@ -295,13 +299,21 @@ impl DebuggerPage {
 
     /// Values are evaluated again on every pause and frame change; while running there is no frame to evaluate in.
     fn render_watch(&self, palette: &Palette, cx: &mut Context<Self>) -> Div {
+        let add = Button::new("add-watch")
+            .ghost()
+            .xsmall()
+            .icon(Icon::new(IconName::Plus).size(px(ACTION_ICON_SIZE)))
+            .tooltip(t("debugger.watch.add"))
+            .on_click(
+                cx.listener(|page, _: &ClickEvent, window, cx| page.show_watch_input(window, cx)),
+            );
         let section = self.render_section(
             Heading {
                 id: "watch",
                 title: t("debugger.watch.title"),
                 count: Some(self.watches.len()),
             },
-            Vec::new(),
+            vec![add.into_any_element()],
             cx,
         );
         if !self.is_section_open("watch") {
@@ -345,11 +357,41 @@ impl DebuggerPage {
             })
             .collect();
 
-        section.children(elements).child(
-            div()
-                .font_family(MONO_FONT)
-                .child(Input::new(&self.watch_input).small()),
-        )
+        section
+            .children(elements)
+            .when(self.is_watch_input_shown, |section| {
+                section.child(
+                    div()
+                        .font_family(MONO_FONT)
+                        .on_key_down(cx.listener(|page, event: &KeyDownEvent, window, cx| {
+                            if event.keystroke.key == "escape" {
+                                page.hide_watch_input(window, cx);
+                            }
+                        }))
+                        .child(
+                            Input::new(&self.watch_input)
+                                .small()
+                                .rounded(px(WATCH_INPUT_RADIUS)),
+                        ),
+                )
+            })
+    }
+
+    fn show_watch_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.is_section_open("watch") {
+            self.toggle_section("watch", cx);
+        }
+        self.is_watch_input_shown = true;
+        self.watch_input
+            .update(cx, |input, cx| input.focus(window, cx));
+        cx.notify();
+    }
+
+    pub(crate) fn hide_watch_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.is_watch_input_shown = false;
+        self.watch_input
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        cx.notify();
     }
 
     fn render_watch_remove(

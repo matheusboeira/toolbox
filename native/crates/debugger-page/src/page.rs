@@ -79,6 +79,7 @@ pub struct DebuggerPage {
     pub(crate) rule_editing: Option<RuleEditing>,
     pub(crate) rule_input: Entity<InputState>,
     pub(crate) is_confirming_remove_all: bool,
+    pub(crate) is_watch_input_shown: bool,
     pub(crate) inspection: Inspection,
     pub(crate) console: Console,
     pub(crate) network: Network,
@@ -169,6 +170,7 @@ impl DebuggerPage {
             rule_editing: None,
             rule_input,
             is_confirming_remove_all: false,
+            is_watch_input_shown: false,
             inspection: Inspection::default(),
             console,
             network,
@@ -208,12 +210,15 @@ impl DebuggerPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !matches!(event, InputEvent::PressEnter { .. }) {
-            return;
-        }
         let text = input.read(cx).value().to_string();
-        self.add_watch(&text, cx);
-        input.update(cx, |input, cx| input.set_value("", window, cx));
+        match event {
+            InputEvent::PressEnter { .. } => {
+                self.add_watch(&text, cx);
+                self.hide_watch_input(window, cx);
+            }
+            InputEvent::Blur if text.trim().is_empty() => self.hide_watch_input(window, cx),
+            _ => {}
+        }
     }
 
     pub(crate) fn change_browser(&mut self, browser: Browser, cx: &mut Context<Self>) {

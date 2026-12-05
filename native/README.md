@@ -112,9 +112,12 @@ tabs (preview, pin, back / forward, close), breakpoints placed on the original l
 next line with code, toggled on or off with Shift+click), the paused line, resume / pause / step over / into / out
 by original line (F5, F10, F11, Shift+F11) with `node_modules` blackboxed, and the shortcuts help.
 
-Part 2 adds the debug column: the call stack (library frames folded, a click selects the frame, opens its line and
-loads its scopes), the scopes' variables opened level by level, and the watched expressions (kept between runs,
-evaluated on every pause and frame change without side effects). Sections fold, and stay folded between runs.
+Part 2 adds the debug column: the watched expressions first (kept between runs, evaluated on every pause and frame
+change without side effects, added through the "+" of their heading, Enter adds, Escape cancels), then the call
+stack (library frames folded, a click selects the frame, opens its line and loads its scopes) and the scopes'
+variables opened level by level. Sections fold, and stay folded between runs. The run status sits in a pill, green
+while running and yellow while paused, set off from the run controls by a separator; unlike the web UI, which lists
+the stack first and always shows the watch field.
 
 The breakpoint list sits at the foot of the column: grouped by file with the line's text, a box turns each on or
 off, a click opens its line, the right-click menu sets a condition or a logpoint (written in place, Enter or leaving
