@@ -1,35 +1,33 @@
-import { createHighlighterCore } from 'shiki/core';
-import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
-import { type BundledLanguage, bundledLanguages } from 'shiki/langs';
-import { bundledThemes } from 'shiki/themes';
+import { Parser } from 'web-tree-sitter';
+import parserWasm from 'web-tree-sitter/web-tree-sitter.wasm?url';
 import type { SyntaxToken } from '@/lib/highlight.ts';
+import { createHighlighter } from '@/lib/syntax-highlighter.ts';
+import type { SyntaxLanguage } from '@/lib/syntax-language.ts';
 
-const SYNTAX_THEMES = { light: 'github-light-default', dark: 'github-dark-default' } as const;
+const GRAMMAR_URLS = import.meta.glob<string>('../../lib/grammars/*.wasm', { query: '?url', import: 'default' });
 
-const highlighter = createHighlighterCore({
-  themes: [bundledThemes[SYNTAX_THEMES.light](), bundledThemes[SYNTAX_THEMES.dark]()],
-  langs: [],
-  engine: createJavaScriptRegexEngine({ forgiving: true }),
-});
+const QUERIES = import.meta.glob<string>('../../lib/grammars/*.scm', { query: '?raw', import: 'default' });
 
-async function colorLines({ code, language }: SyntaxRequest): Promise<SyntaxToken[][]> {
-  const loaded = await highlighter;
-
-  await loaded.loadLanguage(bundledLanguages[language]);
-
-  const { tokens } = loaded.codeToTokens(code, { lang: language, themes: SYNTAX_THEMES, defaultColor: false });
-
-  return tokens.map((line) => line.map((token) => ({ content: token.content, style: token.htmlStyle })));
+function grammarFile<File>(files: Record<string, () => Promise<File>>, language: SyntaxLanguage, extension: string) {
+  const file = files[`../../lib/grammars/${language}.${extension}`];
+  if (file === undefined) throw new Error(`No ${extension} file for ${language}`);
+  return file();
 }
 
-self.addEventListener('message', (event: MessageEvent<SyntaxRequest>) => {
-  const { id } = event.data;
+const colorLines = createHighlighter({
+  initialize: () => Parser.init({ locateFile: () => parserWasm }),
+  grammar: (language) => grammarFile(GRAMMAR_URLS, language, 'wasm'),
+  query: (language) => grammarFile(QUERIES, language, 'scm'),
+});
 
-  colorLines(event.data)
+self.addEventListener('message', (event: MessageEvent<SyntaxRequest>) => {
+  const { id, code, language } = event.data;
+
+  colorLines(code, language)
     .then((lines) => self.postMessage({ id, lines } satisfies SyntaxResponse))
     .catch(() => self.postMessage({ id, lines: undefined } satisfies SyntaxResponse));
 });
 
-export type SyntaxRequest = { id: string; code: string; language: BundledLanguage };
+export type SyntaxRequest = { id: string; code: string; language: SyntaxLanguage };
 
 export type SyntaxResponse = { id: string; lines: SyntaxToken[][] | undefined };

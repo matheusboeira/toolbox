@@ -19,7 +19,8 @@ same code style. Its colors are its own: the VS Code theme (below). Where this f
 - Search uses ripgrep's own crates: `ignore` (parallel walk, skips hidden files and what `.gitignore` lists, in a git
   repository or not) and `grep-searcher` / `grep-regex` (the line searcher, binary detection).
 - UI: React 19 + TypeScript (`strict`) + Vite, with the React Compiler on. shadcn/ui (Radix, `radix-nova` style),
-  Tailwind CSS v4, lucide-react, sonner for toasts, virtua for long lists, Shiki for syntax colors.
+  Tailwind CSS v4, lucide-react, sonner for toasts, virtua for long lists, tree-sitter (`web-tree-sitter`) for syntax
+  colors.
 - Tools: Biome (lint + format), `tsc` (type-check only), Vitest, `cargo test` and `cargo clippy`.
 
 ## Commands
@@ -50,6 +51,7 @@ src/                       # The UI
 ├── components/            #   app-wide building blocks; ui/ holds shadcn's
 ├── i18n/                  #   pt-BR.json and the typed t()
 ├── lib/                   #   framework-free helpers (theme, format, highlight, app-pages)
+│   └── grammars/          #     tree-sitter grammars: <language>.wasm and its highlight query <language>.scm
 └── pages/<page>/          #   one folder per utility, lazily loaded
 src-tauri/src/             # The Rust side
 ├── lib.rs                 #   builder: plugins, managed state, the command list
@@ -126,8 +128,11 @@ toast.
   pause in typing before handing the text on, so the page never debounces it again.
 - Every menu, list or popover that opens from a control opens below it, 8 px away (`mt-2`, or Radix `sideOffset`
   adding up to 8 px with the component's own shift), never over the selected item.
-- Syntax colors are Shiki's GitHub themes (`--shiki-light` / `--shiki-dark`), the one exception to theme tokens.
-  They are computed in `syntax-worker.ts`, never on the main thread, and only for the first `MAX_COLORED_LINES`.
+- Syntax colors are GitHub's light and dark themes (`--syntax-light` / `--syntax-dark`), the one exception to theme
+  tokens, mapped from tree-sitter capture names in `syntax-colors.ts`. They are computed in `syntax-worker.ts`, never
+  on the main thread. A new language is a grammar and its `highlights.scm` in `src/lib/grammars/` and its extensions in
+  `syntax-language.ts`. Most grammars ship a `.wasm` in their npm package. Pascal (Isopod/tree-sitter-pascal) and XML
+  (tree-sitter-grammars/tree-sitter-xml) are built with `tree-sitter build --wasm`.
 
 ## Tests
 
