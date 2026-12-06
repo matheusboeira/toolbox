@@ -161,8 +161,10 @@ pub(crate) fn body_text(result: &Value) -> Option<String> {
 
 impl DebuggerPage {
     /// The cache stays off while anything is intercepted, or a cached copy would skip the interception.
-    pub(crate) fn apply_mock_patterns(&mut self) {
-        let patterns = mock_patterns(self.mocks.in_force());
+    /// Each `Fetch.enable` replaces the patterns before it, so the edited scripts and the mock rules go together.
+    pub(crate) fn apply_fetch_patterns(&mut self) {
+        let mut patterns = mock_patterns(self.mocks.in_force());
+        patterns.extend(self.line_edits.fetch_patterns());
         let is_intercepting = !patterns.is_empty();
         self.call_in_tab(
             Reply::Ignored,
@@ -337,7 +339,7 @@ impl DebuggerPage {
     ) {
         change(&mut self.mocks.rules);
         let _ = cx.store_mut().set(RULES_KEY, &self.mocks.rules);
-        self.apply_mock_patterns();
+        self.apply_fetch_patterns();
         cx.notify();
     }
 
@@ -356,7 +358,7 @@ impl DebuggerPage {
     pub(crate) fn change_mocking(&mut self, is_mocking: bool, cx: &mut Context<Self>) {
         self.mocks.is_mocking = is_mocking;
         let _ = cx.store_mut().set(IS_MOCKING_KEY, &is_mocking.to_string());
-        self.apply_mock_patterns();
+        self.apply_fetch_patterns();
         cx.notify();
     }
 

@@ -218,6 +218,9 @@ impl DebuggerPage {
     ) -> bool {
         let is_reload =
             method == "Network.requestWillBeSent" && is_page_load(params, self.tab_id.as_deref());
+        if is_reload {
+            self.line_edits.is_reload_pending = false;
+        }
         if is_reload && !self.network.is_kept_on_load {
             self.network.clear();
         }

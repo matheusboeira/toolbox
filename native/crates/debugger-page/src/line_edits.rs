@@ -1,0 +1,372 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+use serde_json::{Value, json};
+
+use crate::{
+    file_hunks::file_hunks,
+    line_edit::{
+        GeneratedRegion, LineEdit, LineRange, generated_regions, is_verbatim, range_label,
+        region_text, saved_lines_of, whole_lines,
+    },
+    mock_rules::exact_url_pattern,
+    scripts::{Source, source_lines},
+    served_script::{map_with_mappings, served_script},
+    source_map::Mapping,
+};
+
+pub(crate) const HTTP_OK: u64 = 200;
+
+/// A script as the server built it, with the map it came with: the base every edit of it is laid over.
+pub(crate) struct BuiltScript {
+    pub text: String,
+    pub lines: Vec<String>,
+    pub mappings: Vec<Mapping>,
+    pub map_url: Option<String>,
+    pub map_text: Option<String>,
+}
+
+impl BuiltScript {
+    pub fn new(
+        text: String,
+        mappings: Vec<Mapping>,
+        map: (Option<String>, Option<String>),
+    ) -> Self {
+        Self {
+            lines: text.split('\n').map(str::to_owned).collect(),
+            text,
+            mappings,
+            map_url: map.0,
+            map_text: map.1,
+        }
+    }
+
+    fn served_urls(&self, script_url: &str) -> Vec<String> {
+        [Some(script_url.to_owned()), self.map_url.clone()]
+            .into_iter()
+            .flatten()
+            .collect()
+    }
+}
+
+/// `original` is the file as the server sent it when the edit was made; only that file takes `served` in its place.
+pub(crate) struct Override {
+    pub original: String,
+    pub served: String,
+}
+
+/// The whole file as typed, waiting for its script as built when this is the script's first edit.
+pub(crate) struct PendingEdit {
+    pub source_url: String,
+    pub text: String,
+    pub script_text: Option<String>,
+}
+
+/// Edits are not run in place: the browser no longer swaps a running script's code, so the edited script is served
+/// in place of the original on the page's next load.
+#[derive(Default)]
+pub(crate) struct LineEdits {
+    pub edits: Vec<LineEdit>,
+    pub is_reload_pending: bool,
+    pub built_scripts: HashMap<String, BuiltScript>,
+    /// The lines of each edited original file as built, before any edit was laid over them.
+    pub built_lines: HashMap<String, Vec<String>>,
+    pub map_urls: HashMap<String, String>,
+    pub overrides: HashMap<String, Override>,
+    pub pending: Option<PendingEdit>,
+}
+
+/// The edits of a typed file, all served at once: `next` is every edit kept, `shown` what the code view lays over
+/// the file's lines, earlier edits typed back as built included.
+pub(crate) struct FileEdit {
+    pub next: Vec<LineEdit>,
+    pub shown: Vec<LineEdit>,
+}
+
+impl LineEdits {
+    pub fn built_source_lines(&mut self, source: &Source) -> Vec<String> {
+        self.built_lines
+            .entry(source.url.clone())
+            .or_insert_with(|| source.lines.clone())
+            .clone()
+    }
+
+    pub fn fetch_patterns(&self) -> Vec<Value> {
+        self.overrides
+            .keys()
+            .map(|url| json!({ "urlPattern": exact_url_pattern(url), "requestStage": "Response" }))
+            .collect()
+    }
+
+    /// Serves the script with its edits, or as built when none is left.
+    pub fn serve(&mut self, script_url: &str) {
+        let Some(built) = self.built_scripts.get(script_url) else {
+            return;
+        };
+        let own: Vec<LineEdit> = self
+            .edits
+            .iter()
+            .filter(|edit| edit.script_url == script_url)
+            .cloned()
+            .collect();
+        if own.is_empty() {
+            for url in built.served_urls(script_url) {
+                self.overrides.remove(&url);
+            }
+            return;
+        }
+        let served = served_script(&built.lines, &built.mappings, &own);
+        let script = Override {
+            original: built.text.clone(),
+            served: served.text,
+        };
+        if let (Some(map_url), Some(map_text)) = (&built.map_url, &built.map_text) {
+            let map = Override {
+                original: map_text.clone(),
+                served: map_with_mappings(map_text, &served.mappings),
+            };
+            self.overrides.insert(map_url.clone(), map);
+        }
+        self.overrides.insert(script_url.to_owned(), script);
+    }
+
+    /// The server sent something other than the file the edits were made on, so they no longer fit it. Hands back
+    /// the script whose edits were dropped.
+    pub fn drop_stale(&mut self, url: &str) -> Option<String> {
+        let script_url = self
+            .built_scripts
+            .iter()
+            .find(|(script, built)| *script == url || built.map_url.as_deref() == Some(url))
+            .map(|(script, _)| script.clone())?;
+        let built = self.built_scripts.remove(&script_url)?;
+        for edit in self
+            .edits
+            .iter()
+            .filter(|edit| edit.script_url == script_url)
+        {
+            self.built_lines.remove(&edit.source_url);
+        }
+        self.edits.retain(|edit| edit.script_url != script_url);
+        for served in built.served_urls(&script_url) {
+            self.overrides.remove(&served);
+        }
+        Some(script_url)
+    }
+
+    /// A script loaded without an edit was built anew.
+    pub fn note_script(&mut self, script_url: &str, map_url: Option<String>) {
+        if !self.overrides.contains_key(script_url) {
+            self.built_scripts.remove(script_url);
+        }
+        if let Some(map_url) = map_url {
+            self.map_urls.insert(script_url.to_owned(), map_url);
+        }
+    }
+
+    /// Reloaded sources come back as built: the edits served with their script are laid over them again, and the
+    /// edits of a script that loaded without them are gone.
+    pub fn sources_loaded(
+        &mut self,
+        batch: &HashSet<String>,
+        sources: &mut BTreeMap<String, Source>,
+    ) {
+        let overrides = &self.overrides;
+        let is_kept = |edit: &LineEdit| {
+            !batch.contains(&edit.source_url) || overrides.contains_key(&edit.script_url)
+        };
+        let served: Vec<LineEdit> = self
+            .edits
+            .iter()
+            .filter(|edit| batch.contains(&edit.source_url) && is_kept(edit))
+            .cloned()
+            .collect();
+        self.edits.retain(is_kept);
+        for url in batch {
+            if !served.iter().any(|edit| &edit.source_url == url) {
+                self.built_lines.remove(url);
+            }
+        }
+        crate::line_edit::with_edited_lines(sources, &served);
+    }
+}
+
+/// Only code the compiler left as written takes an edit as written.
+fn regions_of(
+    source: &Source,
+    built: &BuiltScript,
+    ranges: &[LineRange],
+    source_lines: &[String],
+) -> Vec<Option<GeneratedRegion>> {
+    let regions = match source.source_index {
+        None => ranges
+            .iter()
+            .map(|&range| Some(whole_lines(&built.lines, range)))
+            .collect(),
+        Some(index) => generated_regions(&built.mappings, index, ranges, &built.lines),
+    };
+    regions
+        .into_iter()
+        .zip(ranges)
+        .map(|(region, range)| {
+            let region = region?;
+            let compiled = source_lines.get(range.first..=range.last)?.join("\n");
+            is_verbatim(&compiled, &region_text(&built.lines, region)).then_some(region)
+        })
+        .collect()
+}
+
+/// Each stretch the typed file changes becomes a block edit, all or none: a stretch the compiler rewrote refuses the
+/// whole file, named by its lines. Earlier edits no stretch touches were typed back as built.
+pub(crate) fn file_edit(
+    (source, built, script_url): (&Source, &BuiltScript, &str),
+    compiled: &[String],
+    all: &[LineEdit],
+    text: &str,
+) -> Result<FileEdit, String> {
+    let earlier: Vec<LineEdit> = all
+        .iter()
+        .filter(|edit| edit.source_url == source.url)
+        .cloned()
+        .collect();
+    let hunks = file_hunks(compiled, &source_lines(text), &earlier);
+    let ranges: Vec<LineRange> = hunks.iter().map(|hunk| hunk.range).collect();
+    let regions = regions_of(source, built, &ranges, compiled);
+    let refused: Vec<String> = ranges
+        .iter()
+        .zip(&regions)
+        .filter(|(_, region)| region.is_none())
+        .map(|(range, _)| range_label(*range))
+        .collect();
+    if !refused.is_empty() {
+        return Err(refused.join(", "));
+    }
+    let edits = hunks
+        .iter()
+        .zip(regions.into_iter().flatten())
+        .map(|(hunk, region)| {
+            let compiled_lines = compiled[hunk.range.first..=hunk.range.last].to_vec();
+            LineEdit {
+                source_url: source.url.clone(),
+                script_url: script_url.to_owned(),
+                first_line: hunk.range.first,
+                saved_lines: saved_lines_of(&earlier, &source.url, hunk.range, &compiled_lines),
+                compiled_lines,
+                text: hunk.text.clone(),
+                region,
+            }
+        });
+    let typed_back = earlier
+        .iter()
+        .filter(|edit| !ranges.iter().any(|&range| edit.overlaps(range)))
+        .map(LineEdit::typed_back);
+    let shown: Vec<LineEdit> = edits.chain(typed_back).collect();
+    let next = all
+        .iter()
+        .filter(|edit| edit.source_url != source.url)
+        .chain(shown.iter().filter(|edit| !edit.is_settled()))
+        .cloned()
+        .collect();
+    Ok(FileEdit { next, shown })
+}
+
+/// Every edit of the files typed back as built, which undoes them.
+pub(crate) fn restored_files(all: &[LineEdit], source_urls: &HashSet<String>) -> FileEdit {
+    let restored: Vec<LineEdit> = all
+        .iter()
+        .filter(|edit| source_urls.contains(&edit.source_url))
+        .map(LineEdit::typed_back)
+        .collect();
+    let next = all
+        .iter()
+        .filter(|edit| !source_urls.contains(&edit.source_url))
+        .chain(restored.iter().filter(|edit| !edit.is_settled()))
+        .cloned()
+        .collect();
+    FileEdit {
+        next,
+        shown: restored,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::source_map::decode_mappings;
+
+    const SCRIPT_URL: &str = "http://h/src/app.ts";
+
+    fn strings(lines: &[&str]) -> Vec<String> {
+        lines.iter().map(|line| (*line).to_owned()).collect()
+    }
+
+    /// `app.ts` built line for line, with an import the compiler rewrote on its first line.
+    fn fixture() -> (Source, BuiltScript) {
+        let source = Source {
+            url: "http://h/src/app.ts?orig".to_owned(),
+            script_id: "1".to_owned(),
+            source_index: Some(0),
+            lines: strings(&["import { a } from './a';", "const x = 1;", "run(x);"]),
+        };
+        let built = BuiltScript::new(
+            "import { a } from \"/src/a.ts\";\nconst x = 1;\nrun(x);".to_owned(),
+            decode_mappings("AAAA;AACA;AACA"),
+            (None, None),
+        );
+        (source, built)
+    }
+
+    #[test]
+    fn turns_a_typed_file_into_served_edits() {
+        let (source, built) = fixture();
+        let compiled = source.lines.clone();
+        let typed = "import { a } from './a';\nconst x = 2;\nrun(x);";
+        let edit = file_edit((&source, &built, SCRIPT_URL), &compiled, &[], typed).unwrap();
+        assert_eq!(edit.next.len(), 1);
+        assert_eq!(edit.next[0].first_line, 1);
+        assert_eq!(edit.next[0].text, "const x = 2;");
+
+        let mut edits = LineEdits {
+            edits: edit.next,
+            ..LineEdits::default()
+        };
+        edits.built_scripts.insert(SCRIPT_URL.to_owned(), built);
+        edits.serve(SCRIPT_URL);
+        assert_eq!(
+            edits.overrides[SCRIPT_URL].served,
+            "import { a } from \"/src/a.ts\";\nconst x = 2;\nrun(x);"
+        );
+        assert_eq!(edits.fetch_patterns().len(), 1);
+    }
+
+    #[test]
+    fn refuses_a_file_whose_change_the_compiler_rewrote() {
+        let (source, built) = fixture();
+        let typed = "import { b } from './a';\nconst x = 1;\nrun(x);";
+        let refused = file_edit((&source, &built, SCRIPT_URL), &source.lines, &[], typed);
+        assert_eq!(refused.err().as_deref(), Some("1"));
+    }
+
+    #[test]
+    fn drops_the_edits_of_a_script_the_server_changed() {
+        let (source, built) = fixture();
+        let typed = "import { a } from './a';\nconst x = 2;\nrun(x);";
+        let edit = file_edit((&source, &built, SCRIPT_URL), &source.lines, &[], typed).unwrap();
+        let mut edits = LineEdits {
+            edits: edit.next,
+            ..LineEdits::default()
+        };
+        edits.built_scripts.insert(SCRIPT_URL.to_owned(), built);
+        edits.serve(SCRIPT_URL);
+        assert_eq!(edits.drop_stale(SCRIPT_URL).as_deref(), Some(SCRIPT_URL));
+        assert!(edits.edits.is_empty() && edits.overrides.is_empty());
+    }
+
+    #[test]
+    fn undoes_every_edit_of_a_file() {
+        let (source, built) = fixture();
+        let typed = "import { a } from './a';\nconst x = 2;\nrun(x);";
+        let edit = file_edit((&source, &built, SCRIPT_URL), &source.lines, &[], typed).unwrap();
+        let restored = restored_files(&edit.next, &HashSet::from([source.url.clone()]));
+        assert!(restored.next.is_empty());
+        assert_eq!(restored.shown[0].text, "const x = 1;");
+    }
+}

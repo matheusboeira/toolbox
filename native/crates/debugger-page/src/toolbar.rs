@@ -57,6 +57,16 @@ fn status_pill(palette: &Palette) -> Div {
         .text_color(palette.foreground)
 }
 
+/// Edits run only once the page loads again, so the reload is offered until it does.
+fn render_reload_button(cx: &mut Context<DebuggerPage>) -> Button {
+    Button::new("reload-page")
+        .primary()
+        .icon(Icon::new(IconName::RefreshCw))
+        .label(t("debugger.lineEdit.reloadAction"))
+        .tooltip(t("debugger.lineEdit.reloadPending"))
+        .on_click(cx.listener(|page, _: &ClickEvent, _, _| page.reload_page()))
+}
+
 fn is_same_browser(browser: Browser, other: Browser) -> bool {
     browser_key(browser) == browser_key(other)
 }
@@ -72,6 +82,9 @@ impl DebuggerPage {
                 .child(self.render_target_menu(&palette, cx))
                 .when(self.tab_id.is_some(), |bar| {
                     bar.child(self.render_project_folder_menu(&palette, cx))
+                })
+                .when(self.line_edits.is_reload_pending, |bar| {
+                    bar.child(render_reload_button(cx))
                 }),
             Status::Disconnected | Status::Connecting => self.render_browser_choice(&palette, cx),
         };

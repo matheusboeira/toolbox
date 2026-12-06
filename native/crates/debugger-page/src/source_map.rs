@@ -83,10 +83,6 @@ pub fn decode_mappings(mappings: &str) -> Vec<Mapping> {
     decoded
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the line edits UI wires it in, next")
-)]
 fn encode_value(value: i64) -> String {
     let mut rest = if value < 0 {
         (-value << 1) | 1
@@ -110,10 +106,6 @@ fn encode_value(value: i64) -> String {
 }
 
 /// The reverse of `decode_mappings`, sorted by generated position first.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the line edits UI wires it in, next")
-)]
 pub fn encode_mappings(mappings: &[Mapping]) -> String {
     let mut sorted = mappings.to_vec();
     sorted.sort_by_key(|mapping| (mapping.generated_line, mapping.generated_column));
@@ -198,10 +190,6 @@ pub fn byte_at_utf16(text: &str, utf16: u32) -> usize {
     text.len()
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the line edits UI wires it in, next")
-)]
 pub fn utf16_length(text: &str) -> u32 {
     text.encode_utf16().count() as u32
 }
@@ -215,32 +203,6 @@ pub fn inline_source_map(url: &str) -> Option<String> {
     let rest = url.strip_prefix(INLINE_PREFIX)?;
     let (_, encoded) = rest.split_once(BASE64_MARK)?;
     String::from_utf8(decode_base64(encoded)?).ok()
-}
-
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the line edits UI wires it in, next")
-)]
-pub(crate) fn encode_base64(bytes: &[u8]) -> String {
-    let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let buffer = chunk
-            .iter()
-            .enumerate()
-            .fold(0_u32, |buffer, (index, &byte)| {
-                buffer | u32::from(byte) << (16 - 8 * index)
-            });
-        for digit in 0..4 {
-            let is_padding = digit > chunk.len();
-            let value = (buffer >> (18 - 6 * digit)) & 0x3f;
-            encoded.push(if is_padding {
-                '='
-            } else {
-                BASE64_DIGITS[value as usize] as char
-            });
-        }
-    }
-    encoded
 }
 
 pub(crate) fn decode_base64(encoded: &str) -> Option<Vec<u8>> {
@@ -298,15 +260,6 @@ mod tests {
             encode_mappings(&decode_mappings("gBAAgB,CAAD")),
             "gBAAgB,CAAD"
         );
-    }
-
-    #[test]
-    fn encodes_base64_with_padding() {
-        for text in ["", "a", "ab", "abc", "ação = 1;"] {
-            let encoded = encode_base64(text.as_bytes());
-            assert_eq!(decode_base64(&encoded).unwrap(), text.as_bytes());
-        }
-        assert_eq!(encode_base64(b"ab"), "YWI=");
     }
 
     #[test]

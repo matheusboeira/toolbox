@@ -50,6 +50,8 @@ gpui_kit_assets::icon_assets!(
         Info,
         ListFilter,
         LocateFixed,
+        Lock,
+        LockOpen,
         Maximize2,
         Minimize,
         Minimize2,

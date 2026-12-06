@@ -257,7 +257,7 @@ pub fn mock_patterns(rules: &[MockRule]) -> Vec<Value> {
 }
 
 /// `*` and `?` are the browser's wildcards in a pattern, and `\` escapes them.
-fn exact_url_pattern(text: &str) -> String {
+pub(crate) fn exact_url_pattern(text: &str) -> String {
     text.chars()
         .flat_map(|char| {
             let escape = matches!(char, '\\' | '*' | '?').then_some('\\');

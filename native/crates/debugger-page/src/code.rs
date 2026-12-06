@@ -2,9 +2,9 @@ use std::ops::Range;
 
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, HighlightStyle, InteractiveElement as _,
-    InteractiveText, IntoElement, ListHorizontalSizingBehavior, MouseButton, ParentElement as _,
-    ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _, StyledText, div,
-    prelude::FluentBuilder as _, px, uniform_list,
+    InteractiveText, IntoElement, ListHorizontalSizingBehavior, MouseButton, MouseDownEvent,
+    ParentElement as _, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
+    StyledText, div, prelude::FluentBuilder as _, px, uniform_list,
 };
 use gpui_component::{
     Disableable as _, Icon, Sizable as _,
@@ -22,6 +22,7 @@ use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TINT_EMPHASIS, 
 use crate::{
     breakpoints::Breakpoint,
     files::{PANEL_HEADER_HEIGHT, TEXT_XS, panel_card},
+    line_edit::is_line_changed,
     open_files::FileTab,
     page::DebuggerPage,
     scripts::Source,
@@ -33,6 +34,8 @@ const GUTTER_WIDTH: f32 = 4. * REM;
 const DOT_SIZE: f32 = 0.5 * REM;
 const RULE_DOT_RADIUS: f32 = 2.;
 const PAUSED_BAR_WIDTH: f32 = 2.;
+const EDITED_BAR_WIDTH: f32 = 3.;
+const EDITED_BAR_INSET: f32 = 0.25 * REM;
 const PATH_HEADER_HEIGHT: f32 = 2.25 * REM;
 const TAB_MAX_WIDTH: f32 = 14. * REM;
 const TEXT_SM: f32 = 0.875 * REM;
@@ -65,14 +68,24 @@ impl DebuggerPage {
         let shown = self.shown_source().cloned();
         self.ensure_colors(cx);
         self.follow_reveal(shown.as_ref());
+        let is_editor_shown = self.file_editor.as_ref().map(|editor| &editor.source_url)
+            == shown.as_ref().map(|source| &source.url);
+        if !is_editor_shown {
+            self.file_editor = None;
+        }
         let body = match &shown {
             Some(source) => div()
                 .flex()
                 .flex_col()
                 .flex_1()
                 .min_h_0()
-                .child(self.render_path(&source.url, &palette))
-                .child(self.render_lines(source.lines.len(), cx)),
+                .child(self.render_path(source, &palette, cx))
+                .child(match &self.file_editor {
+                    Some(editor) => self
+                        .render_file_editor(editor, &palette, cx)
+                        .into_any_element(),
+                    None => self.render_lines(source.lines.len(), cx),
+                }),
             None => div()
                 .flex()
                 .flex_1()
@@ -300,8 +313,8 @@ impl DebuggerPage {
     }
 
     /// Folders give way before the file name when the header is narrow; the full URL stays in the tooltip.
-    fn render_path(&self, url: &str, palette: &Palette) -> Div {
-        let path = path_of(url);
+    fn render_path(&self, source: &Source, palette: &Palette, cx: &mut Context<Self>) -> Div {
+        let path = path_of(&source.url);
         let path = path.trim_start_matches('/');
         let cut = path.rfind('/').map_or(0, |at| at + 1);
         let (folder, name) = path.split_at(cut);
@@ -310,9 +323,11 @@ impl DebuggerPage {
             .flex()
             .flex_shrink_0()
             .items_center()
+            .gap(px(0.5 * REM))
             .min_h(px(PATH_HEADER_HEIGHT))
             .min_w_0()
-            .px(px(REM))
+            .pl(px(REM))
+            .pr(px(0.5 * REM))
             .border_b_1()
             .border_color(palette.border)
             .text_size(px(TEXT_SM))
@@ -324,6 +339,7 @@ impl DebuggerPage {
                     .child(folder.to_owned()),
             )
             .child(div().flex_shrink_0().child(name.to_owned()))
+            .child(self.render_source_actions(source, palette, cx))
     }
 
     fn render_lines(&self, count: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -381,7 +397,9 @@ impl DebuggerPage {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let source = self.shown_source()?;
-        let text = source.lines.get(index)?;
+        // shortcut: lines an edit adds show on its last row, joined by spaces, since the rows share one height; give
+        // rows their own height if added lines need to read as lines. A space keeps the color ranges' byte offsets.
+        let text = source.lines.get(index)?.replace('\n', " ");
         let line = index as u32;
         let breakpoint = self.breakpoint_at(&source.url, line);
         let dot = breakpoint.map_or(Dot::None, |breakpoint| {
@@ -409,6 +427,7 @@ impl DebuggerPage {
         );
         let url = source.url.clone();
         let group: SharedString = format!("gutter-{index}").into();
+        let is_changed = is_line_changed(&self.line_edits.edits, &source.url, index);
 
         Some(
             div()
@@ -417,6 +436,10 @@ impl DebuggerPage {
                 .h(px(LINE_HEIGHT))
                 .line_height(px(LINE_HEIGHT))
                 .pr(px(REM))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |page, _: &MouseDownEvent, _, _| page.pointed_line = index),
+                )
                 .when(is_marked, |row| row.bg(palette.selected))
                 .when(is_paused, |row| {
                     row.relative()
@@ -434,6 +457,7 @@ impl DebuggerPage {
                 .child(
                     div()
                         .id(("gutter", index))
+                        .relative()
                         .group(group.clone())
                         .flex()
                         .flex_shrink_0()
@@ -449,6 +473,17 @@ impl DebuggerPage {
                         .on_click(cx.listener(move |page, event: &ClickEvent, window, cx| {
                             page.click_gutter(&url, line, event.modifiers().shift, window, cx)
                         }))
+                        .when(is_changed, |gutter| {
+                            gutter.child(
+                                div()
+                                    .absolute()
+                                    .top_0()
+                                    .bottom_0()
+                                    .right(px(EDITED_BAR_INSET))
+                                    .w(px(EDITED_BAR_WIDTH))
+                                    .bg(palette.edited),
+                            )
+                        })
                         .child(gutter_dot(dot, has_rule, group, palette))
                         .child((index + 1).to_string()),
                 )
@@ -456,7 +491,7 @@ impl DebuggerPage {
                     div()
                         .id(("code-hover", self.hover_generation))
                         .whitespace_nowrap()
-                        .child(self.hoverable_text((&source.url, index), text, palette, cx)),
+                        .child(self.hoverable_text((&source.url, index), &text, palette, cx)),
                 )
                 .into_any_element(),
         )

@@ -10,21 +10,15 @@ mod copy_formats;
 mod disk_files;
 mod disk_hits;
 mod edit_value;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the line edits UI wires it in, next")
-)]
+mod file_editor;
 mod file_hunks;
 mod file_rows;
 mod files;
 mod har;
 mod hover_expression;
 mod inspect;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the line edits UI wires it in, next")
-)]
 mod line_edit;
+mod line_edits;
 mod mock_editor;
 mod mock_rules;
 mod mock_script;
@@ -46,11 +40,8 @@ mod project_folder_menu;
 mod protocol;
 mod quick_open;
 mod quick_open_dialog;
+mod script_edits;
 mod scripts;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the line edits UI wires it in, next")
-)]
 mod served_script;
 mod session;
 mod shortcuts;

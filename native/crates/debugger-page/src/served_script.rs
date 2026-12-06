@@ -1,8 +1,7 @@
 use crate::{
     line_edit::{GeneratedRegion, LineEdit, region_text},
-    source_map::{
-        Mapping, byte_at_utf16, decode_base64, encode_base64, encode_mappings, utf16_length,
-    },
+    mock_rules::base64_of,
+    source_map::{Mapping, byte_at_utf16, decode_base64, encode_mappings, utf16_length},
 };
 
 const INLINE_MAP_STARTS: [&str; 2] = ["//# sourceMappingURL=", "//@ sourceMappingURL="];
@@ -182,7 +181,7 @@ fn with_inline_mappings(text: String, mappings: &str) -> String {
     else {
         return text;
     };
-    let encoded = encode_base64(map_with_mappings(&map_text, mappings).as_bytes());
+    let encoded = base64_of(&map_with_mappings(&map_text, mappings));
     format!("{}{encoded}{}", &text[..start], &text[end..])
 }
 
@@ -294,11 +293,7 @@ mod tests {
 
     #[test]
     fn rewrites_an_inline_source_map() {
-        let map = encode_base64(
-            json!({ "mappings": encode_mappings(&mappings()) })
-                .to_string()
-                .as_bytes(),
-        );
+        let map = base64_of(&json!({ "mappings": encode_mappings(&mappings()) }).to_string());
         let mut lines = built();
         lines.push(format!(
             "//# sourceMappingURL=data:application/json;base64,{map}"

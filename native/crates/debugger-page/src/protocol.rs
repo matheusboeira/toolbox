@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use gpui::{Context, Window};
 use gpui_component::{
     WindowExt as _,
@@ -12,6 +14,7 @@ use crate::{
     breakpoints::{self, BREAKPOINTS_ACTIVE_KEY, BREAKPOINTS_KEY, Breakpoint, RuleEditing},
     edit_value::{EditRequest, ValueEditing},
     inspect::{Inspection, scopes_of},
+    line_edits::LineEdits,
     network::BodyPart,
     network_actions::CopyChoice,
     network_requests::NetworkSpeed,
@@ -30,6 +33,7 @@ use crate::{
 pub const LAST_ORIGIN_KEY: &str = "toolbox.debugger.lastOrigin";
 const LIBRARY_PATTERNS: [&str; 1] = ["/node_modules/"];
 const DEVTOOLS_SCHEME: &str = "devtools://";
+const DATA_SCHEME: &str = "data:";
 
 /// What an answer from the browser is for, by the id of the command it answers.
 pub enum Reply {
@@ -88,6 +92,12 @@ pub enum Reply {
     MockTestBody {
         request_id: String,
     },
+    BuiltScript,
+    BuiltMap,
+    OverrideBody {
+        request_id: String,
+        url: String,
+    },
 }
 
 impl DebuggerPage {
@@ -136,6 +146,8 @@ impl DebuggerPage {
         self.inspection = Inspection::default();
         self.console.clear();
         self.network.clear();
+        self.line_edits = LineEdits::default();
+        self.file_editor = None;
     }
 
     fn call(&mut self, reply: Reply, method: &str, params: Value) {
@@ -263,6 +275,14 @@ impl DebuggerPage {
             Reply::MockTestBody { request_id } => {
                 self.mock_test_body_replied(&request_id, Some(&result), cx)
             }
+            Reply::BuiltScript => self.built_script_replied(Some(&result), window, cx),
+            Reply::BuiltMap => {
+                let text = result["result"]["value"].as_str().map(str::to_owned);
+                self.built_map_replied(text, window, cx)
+            }
+            Reply::OverrideBody { request_id, url } => {
+                self.override_body_replied((&request_id, &url), Some(&result), window, cx)
+            }
         }
     }
 
@@ -322,6 +342,18 @@ impl DebuggerPage {
                 self.mock_test_body_replied(&request_id, None, cx);
                 return;
             }
+            Reply::BuiltScript => {
+                self.built_script_replied(None, window, cx);
+                return;
+            }
+            Reply::BuiltMap => {
+                self.built_map_replied(None, window, cx);
+                return;
+            }
+            Reply::OverrideBody { request_id, .. } => {
+                self.continue_request(&request_id);
+                return;
+            }
             _ => {}
         }
         let note = Notification::new()
@@ -357,7 +389,7 @@ impl DebuggerPage {
         self.session_id = result["sessionId"].as_str().map(str::to_owned);
         self.call_in_tab(Reply::Ignored, "Network.enable", json!({}));
         self.apply_speed();
-        self.apply_mock_patterns();
+        self.apply_fetch_patterns();
         self.call_in_tab(Reply::Ignored, "Runtime.enable", json!({}));
         self.call_in_tab(Reply::Ignored, "Log.enable", json!({}));
         self.call_in_tab(Reply::Ignored, "Debugger.enable", json!({}));
@@ -379,6 +411,7 @@ impl DebuggerPage {
     fn event(&mut self, method: &str, params: &Value, window: &mut Window, cx: &mut Context<Self>) {
         if self.receive_network(method, params, cx)
             || self.receive_console(method, params, cx)
+            || self.receive_overrides(method, params)
             || self.receive_mocks(method, params, cx)
         {
             return;
@@ -406,20 +439,30 @@ impl DebuggerPage {
         let map_url = params["sourceMapURL"].as_str().unwrap_or_default();
         self.scripts
             .insert(script_id.clone(), LoadedScript::new(&script_id, url));
-        if url.is_empty() || map_url.is_empty() {
+        if url.is_empty() {
             return;
         }
+        let external_map = (!map_url.is_empty() && !map_url.starts_with(DATA_SCHEME))
+            .then(|| resolve_source(map_url, None, url));
+        self.line_edits.note_script(url, external_map.clone());
         if let Some(text) = inline_source_map(map_url) {
             self.read_map(&script_id, &text, window, cx);
             return;
         }
-        let marked = format!("{}#{TOOLBOX_FRAGMENT}", resolve_source(map_url, None, url));
+        if let Some(map_url) = external_map {
+            self.fetch_in_page(Reply::SourceMap { script_id }, &map_url);
+        }
+    }
+
+    /// Fetched by the page itself, so the request carries its cookies; marked so the network list leaves it out.
+    pub(crate) fn fetch_in_page(&mut self, reply: Reply, url: &str) {
+        let marked = format!("{url}#{TOOLBOX_FRAGMENT}");
         let expression = format!(
             "fetch({}).then((response) => (response.ok ? response.text() : ''))",
             json!(marked)
         );
         self.call_in_tab(
-            Reply::SourceMap { script_id },
+            reply,
             "Runtime.evaluate",
             json!({ "expression": expression, "awaitPromise": true, "returnByValue": true }),
         );
@@ -456,10 +499,12 @@ impl DebuggerPage {
 
     fn add_sources(&mut self, sources: Vec<Source>) {
         self.code_search.mark_stale();
+        let batch: HashSet<String> = sources.iter().map(|source| source.url.clone()).collect();
         for source in sources {
             self.colors.remove(&source.url);
             self.sources.insert(source.url.clone(), source);
         }
+        self.line_edits.sources_loaded(&batch, &mut self.sources);
     }
 
     fn frame_of(&self, call_frame: &Value) -> Frame {

@@ -188,8 +188,15 @@ page has not loaded), and one picked opens from disk until the page loads its ow
 in its own app. Search in code (Ctrl+Shift+F) adds the folder's files the page has not loaded, marked with the same
 disk icon, and a hit in one opens it from disk at its line.
 
+Files the page loaded can be edited. The lock in the code header opens the whole file in an editor at the last line
+clicked; Ctrl+Enter applies, Escape leaves without applying. The browser no longer swaps a running script's code, so
+the edit is served in place of the script on the next load ("Recarregar para aplicar" in the toolbar), through
+`Fetch` at the response stage, alongside the mocks, and only while the server still sends the file the edit was made
+on. Lines the compiler rewrote (imports, types, JSX) refuse the edit, named by their numbers. Edited lines are marked
+in the gutter, and the header counts them, undoes them all and copies the file.
+
 Known gaps: no double click to edit; a function's value starts with its source instead of empty; mock scripts are not syntax colored, and their closing brace sits at the bottom of the field rather than right
 after the code (gpui-component is built with its JSON grammar only); the network tab's slowed button
-is gray, not the web's blue tint; the logs' and network filter fields run on every key instead of after a pause; no column handles or side panels; search in code's lines are not syntax colored; Ctrl+P folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
+is gray, not the web's blue tint; the logs' and network filter fields run on every key instead of after a pause; no column handles or side panels; search in code's lines are not syntax colored; the file editor is not syntax colored either (same JSON-only build); lines an edit adds show on its last row, joined by spaces, since the code view's rows share one height; edits are not kept between runs yet; Ctrl+P folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not
 connect, in the Tauri app too; Chrome works. Shift+click, Ctrl+W and Alt+arrows were not driven in the window.

@@ -1,0 +1,320 @@
+use gpui::{
+    AppContext as _, ClickEvent, ClipboardItem, Context, Div, Entity, InteractiveElement as _,
+    KeyDownEvent, ParentElement as _, Styled as _, Subscription, Window, div,
+    prelude::FluentBuilder as _, px,
+};
+use gpui_component::{
+    Disableable as _, Icon, Selectable as _, Sizable as _, WindowExt as _,
+    button::{Button, ButtonVariants as _},
+    input::{Editor, EditorState, InputEvent, Position},
+    kbd::Kbd,
+    notification::{Notification, NotificationType},
+};
+use gpui_kit_assets::IconName;
+use toolbox_i18n::{Param, t, t_with};
+use toolbox_theme::{CONTROL_RADIUS, MONO_FONT, Palette, REM};
+
+use crate::{
+    files::TEXT_XS,
+    line_edit::{LineRange, edited_line_count, range_text},
+    page::DebuggerPage,
+    scripts::Source,
+};
+
+const ICON_SIZE: f32 = 0.875 * REM;
+const ACTIONS_GAP: f32 = 0.25 * REM;
+/// The height of a small button, which the edit count's box matches.
+const ACTION_HEIGHT: f32 = 1.5 * REM;
+const EDIT_DOT_SIZE: f32 = 0.5 * REM;
+const FLOATING_INSET: f32 = REM;
+const EDITOR_LANGUAGES: [(&str, &str); 6] = [
+    ("js", "javascript"),
+    ("mjs", "javascript"),
+    ("cjs", "javascript"),
+    ("jsx", "javascript"),
+    ("mts", "typescript"),
+    ("cts", "typescript"),
+];
+
+/// The whole file, open in an editor over the code view until it is applied or cancelled.
+pub(crate) struct FileEditor {
+    pub source_url: String,
+    pub state: Entity<EditorState>,
+    _entries: Subscription,
+}
+
+/// The editor's own name for the file's language, or the extension itself, which it takes for most.
+fn editor_language(url: &str) -> String {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let extension = path
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase())
+        .unwrap_or_default();
+    EDITOR_LANGUAGES
+        .iter()
+        .find(|(known, _)| *known == extension)
+        .map_or(extension, |(_, language)| (*language).to_owned())
+}
+
+/// Read-only files are those the page did not load, read from the project folder.
+pub(crate) fn is_read_only(source: &Source) -> bool {
+    source.script_id.is_empty()
+}
+
+/// The text each edit lays over its lines may hold more or fewer lines, so the editor's row of a source line counts
+/// the edits above it as typed.
+fn editor_row(source: &Source, page: &DebuggerPage, line: usize) -> u32 {
+    if line == 0 {
+        return 0;
+    }
+    let above = LineRange {
+        first: 0,
+        last: line.min(source.lines.len()) - 1,
+    };
+    range_text(&source.lines, &page.line_edits.edits, &source.url, above)
+        .split('\n')
+        .count() as u32
+}
+
+impl DebuggerPage {
+    /// Opens where the last line was clicked.
+    pub(crate) fn open_file_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(source) = self
+            .shown_source()
+            .filter(|source| !is_read_only(source))
+            .cloned()
+        else {
+            return;
+        };
+        let whole = LineRange {
+            first: 0,
+            last: source.lines.len().saturating_sub(1),
+        };
+        let text = range_text(&source.lines, &self.line_edits.edits, &source.url, whole);
+        let row = editor_row(&source, self, self.pointed_line);
+        let language = editor_language(&source.url);
+        let state = cx.new(|cx| {
+            EditorState::new(window, cx)
+                .language(language)
+                .soft_wrap(false)
+                .folding(false)
+        });
+        state.update(cx, |state, cx| {
+            state.set_value(text, window, cx);
+            state.set_cursor_position(Position::new(row, 0), window, cx);
+        });
+        let entries = cx.subscribe_in(&state, window, |page, _, event: &InputEvent, window, cx| {
+            if matches!(
+                event,
+                InputEvent::PressEnter {
+                    secondary: true,
+                    ..
+                }
+            ) {
+                page.apply_file_editor(window, cx);
+            }
+        });
+        self.file_editor = Some(FileEditor {
+            source_url: source.url,
+            state,
+            _entries: entries,
+        });
+        cx.notify();
+    }
+
+    fn apply_file_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(editor) = &self.file_editor else {
+            return;
+        };
+        let url = editor.source_url.clone();
+        let text = editor.state.read(cx).value().to_string();
+        self.submit_file_edit(&url, text, window, cx);
+    }
+
+    pub(crate) fn close_file_editor(&mut self, cx: &mut Context<Self>) {
+        self.file_editor = None;
+        cx.notify();
+    }
+
+    fn copy_file(&self, source: &Source, window: &mut Window, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(ClipboardItem::new_string(source.lines.join("\n")));
+        let note = Notification::new()
+            .with_type(NotificationType::Success)
+            .message(t("debugger.lineEdit.copied"));
+        window.push_notification(note, cx);
+    }
+
+    /// The header's edit count, undo, copy and lock act on the shown file.
+    pub(crate) fn render_source_actions(
+        &self,
+        source: &Source,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let edit_count = edited_line_count(&self.line_edits.edits, &source.url);
+        let copied = source.clone();
+        div()
+            .ml_auto()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap(px(ACTIONS_GAP))
+            .when_some((edit_count > 0).then_some(edit_count), |actions, count| {
+                actions.child(self.render_edit_count(&source.url, count, palette, cx))
+            })
+            .child(
+                Button::new("copy-file")
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(IconName::Copy).size(px(ICON_SIZE)))
+                    .tooltip(t("debugger.lineEdit.copyTitle"))
+                    .on_click(cx.listener(move |page, _: &ClickEvent, window, cx| {
+                        page.copy_file(&copied, window, cx)
+                    })),
+            )
+            .child(self.render_edit_lock(source, cx))
+    }
+
+    fn render_edit_count(
+        &self,
+        url: &str,
+        count: usize,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let url = url.to_owned();
+        let count_label = t_with("debugger.lineEdit.count", &[("count", Param::from(count))]);
+        div()
+            .flex()
+            .items_center()
+            .gap(px(ACTIONS_GAP))
+            .h(px(ACTION_HEIGHT))
+            .pl(px(0.5 * REM))
+            .pr(px(0.125 * REM))
+            .rounded(px(CONTROL_RADIUS))
+            .border_1()
+            .border_color(palette.border)
+            .child(
+                div()
+                    .size(px(EDIT_DOT_SIZE))
+                    .rounded(px(2.))
+                    .bg(palette.edited),
+            )
+            .child(count_label)
+            .child(
+                Button::new("restore-file")
+                    .ghost()
+                    .xsmall()
+                    .icon(Icon::new(IconName::RotateCcw).size(px(ICON_SIZE)))
+                    .label(t("debugger.lineEdit.undo"))
+                    .tooltip(t("debugger.lineEdit.restoreAll"))
+                    .on_click(cx.listener(move |page, _: &ClickEvent, window, cx| {
+                        page.restore_file(&url, window, cx)
+                    })),
+            )
+    }
+
+    /// Locking again leaves the editor without applying, as Escape does.
+    fn render_edit_lock(&self, source: &Source, cx: &mut Context<Self>) -> Button {
+        let is_unlocked = self
+            .file_editor
+            .as_ref()
+            .is_some_and(|editor| editor.source_url == source.url);
+        let label = t(match (is_read_only(source), is_unlocked) {
+            (true, _) => "debugger.lineEdit.readOnly",
+            (false, true) => "debugger.lineEdit.lock",
+            (false, false) => "debugger.lineEdit.unlock",
+        });
+        let icon = if is_unlocked {
+            IconName::LockOpen
+        } else {
+            IconName::Lock
+        };
+        Button::new("edit-lock")
+            .ghost()
+            .small()
+            .icon(Icon::new(icon).size(px(ICON_SIZE)))
+            .selected(is_unlocked)
+            .disabled(is_read_only(source))
+            .tooltip(label)
+            .on_click(cx.listener(move |page, _: &ClickEvent, window, cx| {
+                if is_unlocked {
+                    page.close_file_editor(cx);
+                } else {
+                    page.open_file_editor(window, cx);
+                }
+            }))
+    }
+
+    pub(crate) fn render_file_editor(
+        &self,
+        editor: &FileEditor,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let actions = div()
+            .absolute()
+            .right(px(FLOATING_INSET))
+            .bottom(px(FLOATING_INSET))
+            .flex()
+            .gap(px(ACTIONS_GAP))
+            .p(px(ACTIONS_GAP))
+            .rounded(px(CONTROL_RADIUS))
+            .border_1()
+            .border_color(palette.border)
+            .bg(palette.popover)
+            .shadow_md()
+            .child(
+                Button::new("apply-file-edit")
+                    .primary()
+                    .xsmall()
+                    .icon(Icon::new(IconName::Check).size(px(ICON_SIZE)))
+                    .label(t("debugger.lineEdit.apply"))
+                    .child(Kbd::label("Ctrl+Enter"))
+                    .on_click(cx.listener(|page, _: &ClickEvent, window, cx| {
+                        page.apply_file_editor(window, cx)
+                    })),
+            )
+            .child(
+                Button::new("cancel-file-edit")
+                    .ghost()
+                    .xsmall()
+                    .label(t("debugger.lineEdit.cancel"))
+                    .child(Kbd::label("Esc"))
+                    .on_click(
+                        cx.listener(|page, _: &ClickEvent, _, cx| page.close_file_editor(cx)),
+                    ),
+            );
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .on_key_down(cx.listener(|page, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape" {
+                    page.close_file_editor(cx);
+                }
+            }))
+            .child(
+                Editor::new(&editor.state)
+                    .flex_1()
+                    .appearance(false)
+                    .font_family(MONO_FONT)
+                    .text_size(px(TEXT_XS)),
+            )
+            .child(actions)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_the_editor_language_by_the_file_extension() {
+        assert_eq!(editor_language("http://h/src/App.tsx?t=1"), "tsx");
+        assert_eq!(editor_language("http://h/src/main.MJS"), "javascript");
+        assert_eq!(editor_language("http://h/src/README"), "");
+    }
+}
