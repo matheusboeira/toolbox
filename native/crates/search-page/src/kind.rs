@@ -1,5 +1,6 @@
 use gpui::Hsla;
 use gpui_kit_assets::IconName;
+use toolbox_core::file_kind;
 use toolbox_theme::Palette;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -12,81 +13,12 @@ pub enum FileKind {
     Other,
 }
 
-/// The same lists as `file_kind.rs`, where an extension in two lists (a .bat is a program and a script) takes the
-/// first kind here, plus archives and media, which the Rust search does not search by.
+/// `file_kind.rs`'s lists, where an extension in two lists (a .bat is a program and a script) takes the first kind
+/// here, plus archives and media, which the Rust search does not search by.
 const EXTENSIONS: &[(FileKind, &[&str])] = &[
-    (
-        FileKind::App,
-        &["exe", "lnk", "msi", "bat", "cmd", "ps1", "appref-ms", "url"],
-    ),
-    (
-        FileKind::Document,
-        &[
-            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "rtf", "txt", "md",
-            "csv", "epub",
-        ],
-    ),
-    (
-        FileKind::Code,
-        &[
-            "ts",
-            "tsx",
-            "js",
-            "jsx",
-            "mjs",
-            "cjs",
-            "json",
-            "jsonc",
-            "css",
-            "scss",
-            "html",
-            "vue",
-            "svelte",
-            "rs",
-            "toml",
-            "go",
-            "py",
-            "rb",
-            "php",
-            "java",
-            "kt",
-            "kts",
-            "cs",
-            "fs",
-            "vb",
-            "c",
-            "h",
-            "cpp",
-            "hpp",
-            "cc",
-            "swift",
-            "dart",
-            "lua",
-            "sql",
-            "sh",
-            "psm1",
-            "yml",
-            "yaml",
-            "xml",
-            "ini",
-            "cfg",
-            "conf",
-            "env",
-            "gradle",
-            "pas",
-            "dpr",
-            "dpk",
-            "dfm",
-            "dproj",
-            "groupproj",
-            "inc",
-            "lpr",
-            "lfm",
-            "log",
-            "gitignore",
-            "nsh",
-        ],
-    ),
+    (FileKind::App, file_kind::APP_EXTENSIONS),
+    (FileKind::Document, file_kind::DOCUMENT_EXTENSIONS),
+    (FileKind::Code, file_kind::CODE_EXTENSIONS),
     (
         FileKind::Archive,
         &[

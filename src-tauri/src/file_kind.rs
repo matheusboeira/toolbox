@@ -11,14 +11,14 @@ pub enum FileKind {
     Code,
 }
 
-const APP_EXTENSIONS: &[&str] = &["exe", "lnk", "msi", "bat", "cmd", "ps1", "appref-ms", "url"];
+pub const APP_EXTENSIONS: &[&str] = &["exe", "lnk", "msi", "bat", "cmd", "ps1", "appref-ms", "url"];
 
-const DOCUMENT_EXTENSIONS: &[&str] = &[
+pub const DOCUMENT_EXTENSIONS: &[&str] = &[
     "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "rtf", "txt", "md", "csv",
     "epub",
 ];
 
-const CODE_EXTENSIONS: &[&str] = &[
+pub const CODE_EXTENSIONS: &[&str] = &[
     "ts",
     "tsx",
     "js",

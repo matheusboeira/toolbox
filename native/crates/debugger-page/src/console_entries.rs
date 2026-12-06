@@ -250,15 +250,14 @@ pub fn entry_of(method: &str, params: &Value, id: u64) -> Option<LogEntry> {
     })
 }
 
-/// Tells whether the newest entries pushed older ones out.
+/// The older entries the newest ones pushed out.
 pub fn add_entries(
     entries: &mut Vec<Rc<LogEntry>>,
     added: impl IntoIterator<Item = LogEntry>,
-) -> bool {
+) -> Vec<Rc<LogEntry>> {
     entries.extend(added.into_iter().map(Rc::new));
     let overflow = entries.len().saturating_sub(MAX_LOG_ENTRIES);
-    entries.drain(..overflow);
-    overflow > 0
+    entries.drain(..overflow).collect()
 }
 
 fn is_level_shown(level: LogLevel, groups: &[LevelGroup]) -> bool {
@@ -409,12 +408,12 @@ mod tests {
             (0..MAX_LOG_ENTRIES as u64).map(|id| entry(id, LogLevel::Log, "a")),
         );
 
-        let has_dropped = add_entries(
+        let dropped = add_entries(
             &mut entries,
             [entry(MAX_LOG_ENTRIES as u64, LogLevel::Log, "b")],
         );
 
-        assert!(has_dropped);
+        assert_eq!(dropped.len(), 1);
         assert_eq!(entries[0].id, 1);
         let mixed = [
             entry(0, LogLevel::Error, "Boom"),

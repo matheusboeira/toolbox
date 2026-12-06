@@ -1,9 +1,9 @@
-use std::{cell::Cell, ops::Range, rc::Rc};
+use std::{cell::Cell, ops::Range, rc::Rc, time::Duration};
 
 use gpui::{
     AnyElement, AppContext as _, ClickEvent, Context, Div, Entity, FontWeight,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled as _, StyledText, Subscription, Window, div,
+    StatefulInteractiveElement as _, Styled as _, StyledText, Subscription, Task, Window, div,
     prelude::FluentBuilder as _, px,
 };
 use gpui_component::{
@@ -33,6 +33,8 @@ use crate::{
     target_menu::{MENU_GAP, menu_row},
 };
 
+/// The pause in typing before the body is checked for broken JSON.
+const BODY_CHECK_DELAY: Duration = Duration::from_millis(250);
 const MAX_SHOWN_MATCHES: usize = 5;
 const METHOD_WIDTH: f32 = 6.5 * REM;
 const MATCH_METHOD_WIDTH: f32 = 2.75 * REM;
@@ -64,6 +66,7 @@ pub struct MockEditor {
     pub body_error_line: Rc<Cell<Option<usize>>>,
     pub is_expanded: bool,
     pub is_confirming_remove: bool,
+    body_check: Option<Task<()>>,
     _changes: Vec<Subscription>,
 }
 
@@ -117,9 +120,21 @@ impl MockEditor {
             else {
                 return;
             };
-            editor
-                .body_error_line
-                .set(json_error_line(&body.read(cx).value()));
+            let text = body.read(cx).value();
+            editor.body_check = Some(cx.spawn(async move |page, cx| {
+                cx.background_executor().timer(BODY_CHECK_DELAY).await;
+                let line = cx
+                    .background_executor()
+                    .spawn(async move { json_error_line(&text) })
+                    .await;
+                page.update(cx, |page, cx| {
+                    if let Some(editor) = page.mocks.editor.as_ref() {
+                        editor.body_error_line.set(line);
+                    }
+                    cx.notify();
+                })
+                .ok();
+            }));
             cx.notify();
         });
         let changes = vec![
@@ -146,6 +161,7 @@ impl MockEditor {
             body,
             is_expanded: false,
             is_confirming_remove: false,
+            body_check: None,
             _changes: changes,
         }
     }
@@ -161,6 +177,15 @@ impl MockEditor {
     }
 
     pub fn draft(&self, cx: &gpui::App) -> MockRule {
+        MockRule {
+            body: self.body.read(cx).value().to_string(),
+            script: self.script.read(cx).value().to_string(),
+            ..self.draft_head(cx)
+        }
+    }
+
+    /// The draft without its body and script, which are the large part.
+    fn draft_head(&self, cx: &gpui::App) -> MockRule {
         let text = |input: &Entity<InputState>| input.read(cx).value().to_string();
         let headers = self
             .headers
@@ -176,11 +201,11 @@ impl MockEditor {
             status: self.status(cx).unwrap_or(self.rule.status),
             delay_milliseconds: text(&self.delay_input).trim().parse().unwrap_or_default(),
             headers,
-            body: self.body.read(cx).value().to_string(),
+            body: String::new(),
             body_mode: self.body_mode,
-            script: self.script.read(cx).value().to_string(),
+            script: String::new(),
             is_calling_api: self.is_calling_api,
-            ..self.rule.clone()
+            ..self.rule.without_bodies()
         }
     }
 
@@ -265,15 +290,11 @@ pub(crate) fn editor_of(page: &mut DebuggerPage) -> Option<&mut MockEditor> {
 impl DebuggerPage {
     /// The most recent first, as the user is most likely looking for what the page just did.
     pub(crate) fn matching_requests(&self, rule: &MockRule) -> Vec<&NetworkRequest> {
-        let as_on = MockRule {
-            is_on: true,
-            ..rule.clone()
-        };
         let mut matches: Vec<&NetworkRequest> = self
             .network
             .requests
             .iter()
-            .filter(|request| does_rule_match(&as_on, &request.method, &request.url))
+            .filter(|request| does_rule_match(rule, &request.method, &request.url))
             .collect();
         matches.reverse();
         matches
@@ -285,7 +306,7 @@ impl DebuggerPage {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> Div {
-        let draft = editor.draft(cx);
+        let draft = editor.draft_head(cx);
         let fields = div()
             .id("mock-editor-fields")
             .flex()

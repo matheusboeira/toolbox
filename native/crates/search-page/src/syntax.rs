@@ -12,6 +12,8 @@ static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(two_face::syntax::extra_new
 
 /// The web UI's `MAX_TEXTMATE_LINES`: past it, the lines keep the text color.
 pub const MAX_COLORED_LINES: usize = 15_000;
+/// A longer line (a minified bundle) keeps the text color: the grammar's regexes would take seconds over it.
+pub const MAX_COLORED_LINE_BYTES: usize = 10_000;
 
 /// Extensions the grammars do not list, spelled as one they do, as `syntax-language.ts` maps them.
 const EXTENSION_ALIASES: &[(&str, &str)] = &[
@@ -98,33 +100,65 @@ pub fn syntax_for(file_name: &str) -> Option<&'static SyntaxReference> {
 
 /// Colors the first `MAX_COLORED_LINES` lines; a line the grammar fails on, and every one after it, stays plain.
 pub fn color_lines(syntax: &SyntaxReference, lines: &[String]) -> Vec<LineColors> {
-    let mut parser = ParseState::new(syntax);
-    let mut stack = ScopeStack::new();
-    let mut kinds = HashMap::<Scope, Option<SyntaxKind>>::new();
-    let mut colored = Vec::with_capacity(lines.len().min(MAX_COLORED_LINES));
+    let end = lines.len().min(MAX_COLORED_LINES);
+    LineColorer::new(syntax).color(&lines[..end])
+}
 
-    for line in lines.iter().take(MAX_COLORED_LINES) {
-        let Ok(operations) = parser.parse_line(&format!("{line}\n"), &SYNTAXES) else {
-            break;
+/// Colors a file a piece at a time, carrying the grammar's state from one piece to the next.
+pub struct LineColorer {
+    parser: ParseState,
+    stack: ScopeStack,
+    kinds: HashMap<Scope, Option<SyntaxKind>>,
+    is_broken: bool,
+}
+
+impl LineColorer {
+    pub fn new(syntax: &SyntaxReference) -> Self {
+        Self {
+            parser: ParseState::new(syntax),
+            stack: ScopeStack::new(),
+            kinds: HashMap::new(),
+            is_broken: false,
+        }
+    }
+
+    /// The lines that follow the ones colored before. Once the grammar fails on a line, nothing more is colored.
+    pub fn color(&mut self, lines: &[String]) -> Vec<LineColors> {
+        let mut colored = Vec::with_capacity(lines.len());
+        for line in lines {
+            if self.is_broken {
+                break;
+            }
+            colored.push(self.color_line(line));
+        }
+        colored
+    }
+
+    fn color_line(&mut self, line: &str) -> LineColors {
+        if line.len() > MAX_COLORED_LINE_BYTES {
+            return LineColors::new();
+        }
+        let Ok(operations) = self.parser.parse_line(&format!("{line}\n"), &SYNTAXES) else {
+            self.is_broken = true;
+            return LineColors::new();
         };
         let mut runs = LineColors::new();
         let mut start = 0;
         for (offset, operation) in operations {
-            push_run(
-                &mut runs,
-                start..offset.min(line.len()),
-                kind_of(&stack, &mut kinds),
-            );
+            let kind = kind_of(&self.stack, &mut self.kinds);
+            push_run(&mut runs, start..offset.min(line.len()), kind);
             start = offset.min(line.len());
-            if stack.apply(&operation).is_err() {
+            if self.stack.apply(&operation).is_err() {
                 break;
             }
         }
-        push_run(&mut runs, start..line.len(), kind_of(&stack, &mut kinds));
-        colored.push(runs);
+        push_run(
+            &mut runs,
+            start..line.len(),
+            kind_of(&self.stack, &mut self.kinds),
+        );
+        runs
     }
-
-    colored
 }
 
 fn kind_of(
@@ -187,6 +221,30 @@ mod tests {
                 .iter()
                 .any(|(text, kind)| text.contains("begin") && *kind == SyntaxKind::Keyword)
         );
+    }
+
+    #[test]
+    fn colors_in_pieces_as_in_one_go() {
+        let syntax = syntax_for("main.rs").expect("a grammar for Rust");
+        let lines = [
+            "/* a".to_owned(),
+            "b */".to_owned(),
+            "let x = 1;".to_owned(),
+        ];
+        let mut colorer = LineColorer::new(syntax);
+        let mut pieces = colorer.color(&lines[..1]);
+        pieces.extend(colorer.color(&lines[1..]));
+
+        assert_eq!(pieces, color_lines(syntax, &lines));
+        assert_eq!(pieces[1], [(0..4, SyntaxKind::Comment)]);
+    }
+
+    #[test]
+    fn leaves_a_very_long_line_plain() {
+        let syntax = syntax_for("main.rs").expect("a grammar for Rust");
+        let line = "let x = 1;".repeat(MAX_COLORED_LINE_BYTES);
+
+        assert!(color_lines(syntax, &[line])[0].is_empty());
     }
 
     #[test]

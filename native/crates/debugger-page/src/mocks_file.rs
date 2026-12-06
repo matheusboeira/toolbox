@@ -7,13 +7,14 @@ use gpui::{
 use gpui_component::{
     Icon, Sizable as _, WindowExt as _,
     button::Button,
-    notification::{Notification, NotificationType},
+    notification::Notification,
     popover::{Popover, PopoverState},
 };
 use gpui_kit_assets::IconName;
 use toolbox_i18n::{Param, t, t_with};
 use toolbox_theme::{ActivePalette as _, REM};
 
+use crate::protocol::failure;
 use crate::{
     mock_rules::{exported_rules, imported_rules},
     mocks::new_rule_id,
@@ -157,7 +158,7 @@ fn notify_exported(
         let note = match written {
             Ok(path) => Notification::success(path.display().to_string())
                 .title(t("debugger.mocks.file.exported")),
-            Err(message) => failure("debugger.mocks.file.exportFailed", message),
+            Err(message) => failure(t("debugger.mocks.file.exportFailed"), message),
         };
         window.push_notification(note, cx);
     })
@@ -175,16 +176,9 @@ fn notify_imported(
                 "debugger.mocks.file.imported",
                 &[("count", Param::Number(count as i64))],
             )),
-            Err(message) => failure("debugger.mocks.file.importFailed", message),
+            Err(message) => failure(t("debugger.mocks.file.importFailed"), message),
         };
         window.push_notification(note, cx);
     })
     .ok();
-}
-
-fn failure(key: &str, message: String) -> Notification {
-    Notification::new()
-        .with_type(NotificationType::Error)
-        .title(t(key))
-        .message(message)
 }

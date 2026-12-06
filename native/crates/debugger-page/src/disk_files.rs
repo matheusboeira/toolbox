@@ -1,14 +1,12 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{Context, Window};
-use gpui_component::{
-    WindowExt as _,
-    notification::{Notification, NotificationType},
-};
+use gpui_component::WindowExt as _;
 use search_page::open_file;
 use toolbox_core::{open::Openers, preview::Preview};
 use toolbox_i18n::t;
 
+use crate::protocol::failure;
 use crate::{page::DebuggerPage, project_folder::disk_path_of, scripts::Source};
 
 impl DebuggerPage {
@@ -41,7 +39,7 @@ impl DebuggerPage {
         });
         cx.spawn_in(window, async move |page, cx| {
             let (path, preview) = read.await;
-            let failure = match preview {
+            let problem = match preview {
                 Ok(Preview::Text { lines, .. }) => {
                     page.update(cx, |page, cx| page.show_disk_source(url, lines, line, cx))
                         .ok();
@@ -55,9 +53,9 @@ impl DebuggerPage {
                     .map(|message| ("search.goToFile.openFailed", message)),
                 Err(error) => Some(("debugger.codeSearch.readFailed", error.to_string())),
             };
-            if let Some((key, message)) = failure {
+            if let Some((key, message)) = problem {
                 page.update_in(cx, |_, window, cx| {
-                    window.push_notification(read_failure(key, message), cx)
+                    window.push_notification(failure(t(key), message), cx)
                 })
                 .ok();
             }
@@ -95,7 +93,7 @@ impl DebuggerPage {
             url: url.clone(),
             script_id: String::new(),
             source_index: None,
-            lines,
+            lines: lines.into(),
         };
         self.disk_sources.insert(url.clone(), source);
         self.open_source(&url, line, cx);
@@ -106,11 +104,4 @@ fn open_in_its_app(path: &Path) -> Result<(), String> {
     let openers = Openers::detect();
     let opener = openers.for_path(path).into_iter().next();
     opener.map_or(Ok(()), |opener| openers.open(opener.id, path, None))
-}
-
-fn read_failure(key: &str, message: String) -> Notification {
-    Notification::new()
-        .with_type(NotificationType::Error)
-        .title(t(key))
-        .message(message)
 }

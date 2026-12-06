@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use toolbox_i18n::{Param, t, t_with};
 use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TINT_LIGHT};
 
+use crate::urls::file_name;
 use crate::{
     console_entries::{
         LevelGroup, LogEntry, LogLevel, LogPlace, add_entries, entry_of, history_step,
@@ -29,7 +30,6 @@ use crate::{
     protocol::Reply,
     scripts::SourceLine,
     target_menu::{MENU_GAP, menu_row},
-    urls::path_of,
 };
 
 const LIST_OVERDRAW: f32 = 10. * REM;
@@ -126,10 +126,12 @@ impl DebuggerPage {
             .iter()
             .filter(|entry| is_log_shown(entry, &filter, &self.console.groups))
             .count();
-        if add_entries(&mut self.console.entries, added) {
-            self.reset_console_list(cx);
-            return;
-        }
+        let dropped_shown = add_entries(&mut self.console.entries, added)
+            .iter()
+            .filter(|entry| is_log_shown(entry, &filter, &self.console.groups))
+            .count();
+        // Spliced rather than reset, which would lose the scroll position.
+        self.console.list.splice(0..dropped_shown, 0);
         let count = self.console.list.item_count();
         self.console.list.splice(count..count, shown_count);
         cx.notify();
@@ -515,14 +517,6 @@ fn render_log_entry(
         .child(div().flex_1().min_w_0().child(entry.text.clone()))
         .children(render_entry_place(entry, source, page, &palette))
         .into_any_element()
-}
-
-fn file_name(url: &str) -> String {
-    let path = path_of(url);
-    path.rsplit('/')
-        .find(|part| !part.is_empty())
-        .unwrap_or(&path)
-        .to_owned()
 }
 
 /// A file the page lists opens at its line; any other place only says where the message came from.

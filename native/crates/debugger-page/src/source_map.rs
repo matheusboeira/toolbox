@@ -30,11 +30,20 @@ pub struct RawSourceMap {
     pub mappings: String,
 }
 
+const NOT_A_DIGIT: u8 = u8::MAX;
+const DIGIT_VALUES: [u8; 256] = {
+    let mut values = [NOT_A_DIGIT; 256];
+    let mut index = 0;
+    while index < BASE64_DIGITS.len() {
+        values[BASE64_DIGITS[index] as usize] = index as u8;
+        index += 1;
+    }
+    values
+};
+
 fn digit_of(byte: u8) -> Option<i64> {
-    BASE64_DIGITS
-        .iter()
-        .position(|&digit| digit == byte)
-        .map(|index| index as i64)
+    let value = DIGIT_VALUES[byte as usize];
+    (value != NOT_A_DIGIT).then_some(i64::from(value))
 }
 
 fn decode_segment(segment: &str) -> Vec<i64> {
@@ -142,16 +151,16 @@ pub fn encode_mappings(mappings: &[Mapping]) -> String {
     encoded
 }
 
-/// The mapping the generated position falls in: the last one starting at or before it on its line.
+/// The mapping the generated position falls in: the last one starting at or before it on its line. `mappings` are in
+/// generated line order, as `decode_mappings` gives them.
 pub fn original_position(mappings: &[Mapping], line: u32, column: u32) -> Option<Mapping> {
-    let on_line = || {
-        mappings
-            .iter()
-            .filter(|mapping| mapping.generated_line == line)
-    };
-    on_line()
+    let start = mappings.partition_point(|mapping| mapping.generated_line < line);
+    let end = mappings.partition_point(|mapping| mapping.generated_line <= line);
+    let on_line = &mappings[start..end];
+    on_line
+        .iter()
         .rfind(|mapping| mapping.generated_column <= column)
-        .or_else(|| on_line().next())
+        .or_else(|| on_line.first())
         .copied()
 }
 

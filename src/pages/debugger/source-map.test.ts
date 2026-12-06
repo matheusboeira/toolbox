@@ -76,5 +76,6 @@ describe('source map files', () => {
     expect(resolveSource('/src/App.tsx', '', 'http://localhost:9090/src/App.tsx')).toBe(
       'http://localhost:9090/src/App.tsx',
     );
+    expect(resolveSource('App.tsx', '/src', 'http://localhost:9090/main.js')).toBe('http://localhost:9090/src/App.tsx');
   });
 });

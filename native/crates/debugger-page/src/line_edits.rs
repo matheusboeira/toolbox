@@ -12,15 +12,13 @@ use crate::{
         GeneratedRegion, LineEdit, LineRange, edit_at, edited_line_count, generated_regions,
         is_verbatim, range_label, region_text, saved_lines_of, whole_lines, without_overlapping,
     },
-    mock_rules::exact_url_pattern,
+    mock_rules::{base64_of, exact_url_pattern},
     scripts::{Source, source_lines},
     served_script::{map_with_mappings, served_script},
     source_map::Mapping,
     stored_edits::WrittenParts,
     urls::path_of,
 };
-
-pub(crate) const HTTP_OK: u64 = 200;
 
 /// A script as the server built it, with the map it came with: the base every edit of it is laid over.
 pub(crate) struct BuiltScript {
@@ -54,10 +52,51 @@ impl BuiltScript {
     }
 }
 
-/// `original` is the file as the server sent it when the edit was made; only that file takes `served` in its place.
+/// Only the file the server sent when the edit was made (the built script, or its map) takes `served` in its place.
+/// `served` is base64 already, as the browser takes it, so a reload encodes nothing.
 pub(crate) struct Override {
-    pub original: String,
-    pub served: String,
+    pub built: Arc<BuiltScript>,
+    pub is_map: bool,
+    pub served: Arc<str>,
+}
+
+impl Override {
+    pub fn original(&self) -> &str {
+        if self.is_map {
+            return self.built.map_text.as_deref().unwrap_or_default();
+        }
+        &self.built.text
+    }
+}
+
+/// What one script's served copy is built from, in the background: a large bundle takes seconds.
+pub(crate) struct Serving {
+    pub script_url: String,
+    built: Arc<BuiltScript>,
+    own: Vec<LineEdit>,
+}
+
+impl Serving {
+    pub fn overrides(&self) -> Vec<(String, Override)> {
+        let served = served_script(&self.built.lines, &self.built.mappings, &self.own);
+        let mut overrides = vec![(
+            self.script_url.clone(),
+            Override {
+                built: Arc::clone(&self.built),
+                is_map: false,
+                served: base64_of(&served.text).into(),
+            },
+        )];
+        if let (Some(map_url), Some(map_text)) = (&self.built.map_url, &self.built.map_text) {
+            let map = Override {
+                built: Arc::clone(&self.built),
+                is_map: true,
+                served: base64_of(&map_with_mappings(map_text, &served.mappings)).into(),
+            };
+            overrides.push((map_url.clone(), map));
+        }
+        overrides
+    }
 }
 
 /// The whole file as typed, waiting for its script as built when this is the script's first edit.
@@ -78,6 +117,8 @@ pub(crate) struct LineEdits {
     pub built_lines: HashMap<String, Vec<String>>,
     pub map_urls: HashMap<String, String>,
     pub overrides: HashMap<String, Override>,
+    /// The served copies being built, one per script: a newer edit drops the older build.
+    pub serving: HashMap<String, Task<()>>,
     pub pending: Option<PendingEdit>,
     /// The page's origin, which names where its edits are kept.
     pub origin: Option<String>,
@@ -97,7 +138,7 @@ impl LineEdits {
     pub fn built_source_lines(&mut self, source: &Source) -> Vec<String> {
         self.built_lines
             .entry(source.url.clone())
-            .or_insert_with(|| source.lines.clone())
+            .or_insert_with(|| source.lines.to_vec())
             .clone()
     }
 
@@ -108,11 +149,9 @@ impl LineEdits {
             .collect()
     }
 
-    /// Serves the script with its edits, or as built when none is left.
-    pub fn serve(&mut self, script_url: &str) {
-        let Some(built) = self.built_scripts.get(script_url) else {
-            return;
-        };
+    /// Serves the script as built when no edit is left, at once; else hands back what to build its served copy from.
+    pub fn serving(&mut self, script_url: &str) -> Option<Serving> {
+        let built = self.built_scripts.get(script_url)?;
         let own: Vec<LineEdit> = self
             .edits
             .iter()
@@ -123,21 +162,20 @@ impl LineEdits {
             for url in built.served_urls(script_url) {
                 self.overrides.remove(&url);
             }
-            return;
+            return None;
         }
-        let served = served_script(&built.lines, &built.mappings, &own);
-        let script = Override {
-            original: built.text.clone(),
-            served: served.text,
-        };
-        if let (Some(map_url), Some(map_text)) = (&built.map_url, &built.map_text) {
-            let map = Override {
-                original: map_text.clone(),
-                served: map_with_mappings(map_text, &served.mappings),
-            };
-            self.overrides.insert(map_url.clone(), map);
+        Some(Serving {
+            script_url: script_url.to_owned(),
+            built: Arc::clone(built),
+            own,
+        })
+    }
+
+    #[cfg(test)]
+    pub fn serve(&mut self, script_url: &str) {
+        if let Some(serving) = self.serving(script_url) {
+            self.overrides.extend(serving.overrides());
         }
-        self.overrides.insert(script_url.to_owned(), script);
     }
 
     /// The server sent something other than the file the edits were made on, so they no longer fit it. Hands back
@@ -157,6 +195,7 @@ impl LineEdits {
             self.built_lines.remove(&edit.source_url);
         }
         self.edits.retain(|edit| edit.script_url != script_url);
+        self.serving.remove(&script_url);
         for served in built.served_urls(&script_url) {
             self.overrides.remove(&served);
         }
@@ -174,29 +213,42 @@ impl LineEdits {
     }
 
     /// Reloaded sources come back as built: the edits served with their script are laid over them again, and the
-    /// edits of a script that loaded without them are gone.
+    /// edits of a script that loaded without them are gone. `batch` names each source's script: a source brought by
+    /// another script (a hot update, `?t=` changed) is a new build its edits no longer fit.
     pub fn sources_loaded(
         &mut self,
-        batch: &HashSet<String>,
+        batch: &HashMap<String, String>,
         sources: &mut BTreeMap<String, Source>,
     ) {
         let overrides = &self.overrides;
-        let is_kept = |edit: &LineEdit| {
-            !batch.contains(&edit.source_url) || overrides.contains_key(&edit.script_url)
+        let is_kept = |edit: &LineEdit| match batch.get(&edit.source_url) {
+            None => true,
+            Some(script_url) => {
+                *script_url == edit.script_url && overrides.contains_key(&edit.script_url)
+            }
         };
         let served: Vec<LineEdit> = self
             .edits
             .iter()
-            .filter(|edit| batch.contains(&edit.source_url) && is_kept(edit))
+            .filter(|edit| batch.contains_key(&edit.source_url) && is_kept(edit))
             .cloned()
             .collect();
         self.edits.retain(is_kept);
-        for url in batch {
+        for url in batch.keys() {
             if !served.iter().any(|edit| &edit.source_url == url) {
                 self.built_lines.remove(url);
             }
         }
-        crate::line_edit::with_edited_lines(sources, &served);
+        // A script without a map is read back from the browser as served, with its edits in it already.
+        let overlaid: Vec<LineEdit> = served
+            .into_iter()
+            .filter(|edit| {
+                sources
+                    .get(&edit.source_url)
+                    .is_some_and(|source| source.source_index.is_some())
+            })
+            .collect();
+        crate::line_edit::with_edited_lines(sources, &overlaid);
     }
 }
 
@@ -371,6 +423,11 @@ mod tests {
 
     const SCRIPT_URL: &str = "http://h/src/app.ts";
 
+    fn served_text(edits: &LineEdits) -> String {
+        let served = crate::source_map::decode_base64(&edits.overrides[SCRIPT_URL].served);
+        String::from_utf8(served.expect("base64")).expect("text")
+    }
+
     fn strings(lines: &[&str]) -> Vec<String> {
         lines.iter().map(|line| (*line).to_owned()).collect()
     }
@@ -381,7 +438,7 @@ mod tests {
             url: "http://h/src/app.ts?orig".to_owned(),
             script_id: "1".to_owned(),
             source_index: Some(0),
-            lines: strings(&["import { a } from './a';", "const x = 1;", "run(x);"]),
+            lines: strings(&["import { a } from './a';", "const x = 1;", "run(x);"]).into(),
         };
         let built = BuiltScript::new(
             "import { a } from \"/src/a.ts\";\nconst x = 1;\nrun(x);".to_owned(),
@@ -410,10 +467,43 @@ mod tests {
             .insert(SCRIPT_URL.to_owned(), Arc::new(built));
         edits.serve(SCRIPT_URL);
         assert_eq!(
-            edits.overrides[SCRIPT_URL].served,
+            served_text(&edits),
             "import { a } from \"/src/a.ts\";\nconst x = 2;\nrun(x);"
         );
         assert_eq!(edits.fetch_patterns().len(), 1);
+    }
+
+    #[test]
+    fn shows_a_served_script_without_a_map_as_the_browser_has_it() {
+        let (mut source, built) = fixture();
+        source.url = SCRIPT_URL.to_owned();
+        source.source_index = None;
+        let typed = "import { a } from './a';\nconst x = 1;\nconst y = 2;\nrun(x);";
+        let edit = file_edit((&source, &built, SCRIPT_URL), &source.lines, &[], typed).unwrap();
+        let mut edits = LineEdits {
+            edits: edit.next,
+            ..LineEdits::default()
+        };
+        edits
+            .built_scripts
+            .insert(SCRIPT_URL.to_owned(), Arc::new(built));
+        edits.serve(SCRIPT_URL);
+        let served = served_text(&edits);
+        let reloaded = Source {
+            lines: crate::scripts::source_lines(&served),
+            ..source
+        };
+        let mut sources = BTreeMap::from([(SCRIPT_URL.to_owned(), reloaded)]);
+
+        let batch = HashMap::from([(SCRIPT_URL.to_owned(), SCRIPT_URL.to_owned())]);
+        edits.sources_loaded(&batch, &mut sources);
+
+        assert_eq!(sources[SCRIPT_URL].lines.join("\n"), served);
+        assert_eq!(edits.edits.len(), 1);
+
+        let updated = HashMap::from([(SCRIPT_URL.to_owned(), format!("{SCRIPT_URL}?t=2"))]);
+        edits.sources_loaded(&updated, &mut sources);
+        assert!(edits.edits.is_empty());
     }
 
     #[test]

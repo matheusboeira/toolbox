@@ -70,7 +70,7 @@ mod tests {
             url: app.to_owned(),
             script_id: "1".to_owned(),
             source_index: Some(0),
-            lines: vec!["a".to_owned(), "  b();".to_owned()],
+            lines: vec!["a".to_owned(), "  b();".to_owned()].into(),
         };
         let sources = BTreeMap::from([(app.to_owned(), source)]);
         let breakpoints = [

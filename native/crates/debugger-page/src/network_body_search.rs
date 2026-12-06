@@ -18,6 +18,8 @@ const MAX_BODIES_PER_PASS: usize = 100;
 pub struct BodySearch {
     pub is_on: bool,
     pub bodies: HashMap<String, String>,
+    /// The same bodies lowercased once, so a search does not lowercase them again on every frame.
+    lowered: HashMap<String, String>,
     asked: HashSet<String>,
     waiting: usize,
 }
@@ -25,12 +27,13 @@ pub struct BodySearch {
 impl BodySearch {
     pub fn clear(&mut self) {
         self.bodies.clear();
+        self.lowered.clear();
         self.asked.clear();
         self.waiting = 0;
     }
 
     pub fn searched(&self) -> Option<&HashMap<String, String>> {
-        self.is_on.then_some(&self.bodies)
+        self.is_on.then_some(&self.lowered)
     }
 }
 
@@ -77,6 +80,9 @@ impl DebuggerPage {
             .and_then(|result| result["body"].as_str())
             .unwrap_or_default();
         let search = &mut self.network.body_search;
+        search
+            .lowered
+            .insert(request_id.clone(), body.to_lowercase());
         search.bodies.insert(request_id, body.to_owned());
         search.waiting = search.waiting.saturating_sub(1);
         if search.waiting == 0 {

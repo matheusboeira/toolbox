@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use gpui::{Context, Window};
 use gpui_component::{
@@ -15,6 +15,7 @@ use crate::{
     edit_value::{EditRequest, ValueEditing},
     inspect::{Inspection, scopes_of},
     line_edits::LineEdits,
+    mock_rules::MockHeader,
     network::BodyPart,
     network_actions::CopyChoice,
     network_requests::NetworkSpeed,
@@ -22,7 +23,7 @@ use crate::{
     open_files::Place,
     page::{DebuggerPage, Frame, Status, TargetTab},
     scripts::{LoadedScript, Source, source_lines},
-    session::{self, Incoming, parse_incoming},
+    session::{self, Incoming},
     side_tabs::SideTab,
     source_map::{inline_source_map, parse_source_map},
     stepping::{PauseReason, PausedAt, Step, StepStart, should_step_again},
@@ -97,6 +98,7 @@ pub enum Reply {
     OverrideBody {
         request_id: String,
         url: String,
+        headers: Vec<MockHeader>,
     },
 }
 
@@ -135,12 +137,21 @@ impl DebuggerPage {
         cx.notify();
     }
 
-    pub(crate) fn reset_page(&mut self) {
+    /// A reload brings its scripts again: the old ones and their decoded maps go. Placed breakpoints stay, the
+    /// browser keeps them by URL.
+    fn forget_scripts(&mut self) {
         self.scripts.clear();
         self.sources.clear();
+        self.colors.clear();
+        self.coloring = None;
         self.code_search.mark_stale();
+    }
+
+    pub(crate) fn reset_page(&mut self) {
+        self.forget_scripts();
         self.placed.clear();
         self.placing.clear();
+        self.outdated_placing.clear();
         self.step_start = None;
         self.frames = None;
         self.inspection = Inspection::default();
@@ -186,6 +197,8 @@ impl DebuggerPage {
             );
         }
         self.reset_page();
+        self.pending
+            .retain(|_, reply| matches!(reply, Reply::Targets { .. }));
         self.tab_id = Some(target_id.to_owned());
         let target = json!({ "targetId": target_id });
         self.call(
@@ -197,16 +210,23 @@ impl DebuggerPage {
         cx.notify();
     }
 
-    pub(crate) fn receive(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        match parse_incoming(text) {
+    /// Tells whether the page may look different, so a load's stream of unseen events draws nothing.
+    pub(crate) fn receive(
+        &mut self,
+        incoming: Incoming,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        match Some(incoming) {
             Some(Incoming::Answer { id, result }) => {
                 let Some(reply) = self.pending.remove(&id) else {
-                    return;
+                    return false;
                 };
                 match result {
                     Ok(result) => self.replied(reply, result, window, cx),
                     Err(message) => self.refused(reply, &message, window, cx),
                 }
+                true
             }
             Some(Incoming::Event {
                 method,
@@ -215,8 +235,33 @@ impl DebuggerPage {
             }) if session_id.is_some() && session_id == self.session_id => {
                 self.event(&method, &params, window, cx)
             }
-            _ => {}
+            Some(Incoming::Event { method, params, .. }) if self.is_tab_lost(&method, &params) => {
+                self.tab_lost();
+                true
+            }
+            _ => false,
         }
+    }
+
+    /// Closing or crashing the debugged tab is told on the browser's own session, naming the tab or its session.
+    fn is_tab_lost(&self, method: &str, params: &Value) -> bool {
+        let is_ours = |value: &Value, ours: &Option<String>| {
+            ours.is_some() && value.as_str() == ours.as_deref()
+        };
+        match method {
+            "Target.detachedFromTarget" => is_ours(&params["sessionId"], &self.session_id),
+            "Target.targetCrashed" | "Target.targetDestroyed" => {
+                is_ours(&params["targetId"], &self.tab_id)
+            }
+            _ => false,
+        }
+    }
+
+    fn tab_lost(&mut self) {
+        self.reset_page();
+        self.session_id = None;
+        self.tab_id = None;
+        self.refresh_tabs(false);
     }
 
     fn replied(
@@ -243,10 +288,12 @@ impl DebuggerPage {
                     .as_str()
                     .unwrap_or_default()
                     .to_owned();
-                self.read_map(&script_id, &text, window, cx);
+                self.read_map(&script_id, move || Some(text), window, cx);
             }
             Reply::ScriptSource { script_id } => self.read_script_source(&script_id, &result),
-            Reply::Placed { key, line } => self.placed_breakpoint(&key, line, &result, cx),
+            Reply::Placed { key, line } => {
+                self.placed_breakpoint((&key, line), &result, window, cx)
+            }
             Reply::Children { path } => self.children_loaded(path, &result),
             Reply::Watch {
                 expression,
@@ -285,8 +332,12 @@ impl DebuggerPage {
                 let text = result["result"]["value"].as_str().map(str::to_owned);
                 self.built_map_replied(text, window, cx)
             }
-            Reply::OverrideBody { request_id, url } => {
-                self.override_body_replied((&request_id, &url), Some(&result), window, cx)
+            Reply::OverrideBody {
+                request_id,
+                url,
+                headers,
+            } => {
+                self.override_body_replied((&request_id, &url, headers), Some(&result), window, cx)
             }
         }
     }
@@ -413,13 +464,21 @@ impl DebuggerPage {
         self.place_waiting(window, cx);
     }
 
-    fn event(&mut self, method: &str, params: &Value, window: &mut Window, cx: &mut Context<Self>) {
-        if self.receive_network(method, params, cx)
-            || self.receive_console(method, params, cx)
+    fn event(
+        &mut self,
+        method: &str,
+        params: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if let Some(is_changed) = self.receive_network(method, params, cx) {
+            return is_changed;
+        }
+        if self.receive_console(method, params, cx)
             || self.receive_overrides(method, params)
             || self.receive_mocks(method, params, cx)
         {
-            return;
+            return true;
         }
         match method {
             "Debugger.scriptParsed" => self.load_script(params, window, cx),
@@ -433,9 +492,14 @@ impl DebuggerPage {
                 self.inspection = Inspection::default();
                 self.update_command_placeholder(window, cx);
             }
-            "Runtime.executionContextsCleared" => self.clear_console(cx),
-            _ => {}
+            "Inspector.targetCrashed" | "Inspector.detached" => self.tab_lost(),
+            "Runtime.executionContextsCleared" => {
+                self.clear_console(cx);
+                self.forget_scripts();
+            }
+            _ => return false,
         }
+        true
     }
 
     fn load_script(&mut self, params: &Value, window: &mut Window, cx: &mut Context<Self>) {
@@ -450,8 +514,9 @@ impl DebuggerPage {
         let external_map = (!map_url.is_empty() && !map_url.starts_with(DATA_SCHEME))
             .then(|| resolve_source(map_url, None, url));
         self.line_edits.note_script(url, external_map.clone());
-        if let Some(text) = inline_source_map(map_url) {
-            self.read_map(&script_id, &text, window, cx);
+        if map_url.starts_with(DATA_SCHEME) {
+            let map_url = map_url.to_owned();
+            self.read_map(&script_id, move || inline_source_map(&map_url), window, cx);
             return;
         }
         if let Some(map_url) = external_map {
@@ -473,20 +538,51 @@ impl DebuggerPage {
         );
     }
 
+    /// Decoded in the background: a large bundle's map takes long enough to freeze the window.
     fn read_map(
         &mut self,
         script_id: &str,
-        text: &str,
+        text_of: impl FnOnce() -> Option<String> + Send + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (Some(script), Some(map)) = (self.scripts.get_mut(script_id), parse_source_map(text))
-        else {
+        let Some(mut script) = self.scripts.get(script_id).cloned() else {
             return;
         };
-        let sources = script.read_map(map);
+        cx.spawn_in(window, async move |page, cx| {
+            let read = cx
+                .background_executor()
+                .spawn(async move {
+                    let sources = script.read_map(parse_source_map(&text_of()?)?);
+                    Some((script, sources))
+                })
+                .await;
+            let Some((script, sources)) = read else {
+                return;
+            };
+            page.update_in(cx, |page, window, cx| {
+                page.map_read(script, sources, window, cx)
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// A script the page dropped while its map was read stays dropped.
+    fn map_read(
+        &mut self,
+        script: LoadedScript,
+        sources: Vec<Source>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(known) = self.scripts.get_mut(&script.script_id) else {
+            return;
+        };
+        *known = script;
         self.add_sources(sources);
         self.place_waiting(window, cx);
+        cx.notify();
     }
 
     fn read_script_source(&mut self, script_id: &str, result: &Value) {
@@ -504,7 +600,17 @@ impl DebuggerPage {
 
     fn add_sources(&mut self, sources: Vec<Source>) {
         self.code_search.mark_stale();
-        let batch: HashSet<String> = sources.iter().map(|source| source.url.clone()).collect();
+        let batch: HashMap<String, String> = sources
+            .iter()
+            .map(|source| {
+                let script_url = self
+                    .scripts
+                    .get(&source.script_id)
+                    .map(|script| script.url.clone())
+                    .unwrap_or_default();
+                (source.url.clone(), script_url)
+            })
+            .collect();
         for source in sources {
             self.colors.remove(&source.url);
             self.sources.insert(source.url.clone(), source);
@@ -558,7 +664,8 @@ impl DebuggerPage {
         let reason = params["reason"].as_str().unwrap_or_default();
         self.pause_reason = PauseReason::of(reason, has_hit_breakpoint, self.last_step.take());
         if let Some(top) = frames.first() {
-            self.ensure_generated_source(&top.script_id.clone());
+            let (script_id, shown_url) = (top.script_id.clone(), top.source_url.clone());
+            self.ensure_generated_source(&script_id, &shown_url);
             self.open_files = self.open_files.follow(Place {
                 url: top.source_url.clone(),
                 line: Some(top.line),
@@ -589,11 +696,12 @@ impl DebuggerPage {
         true
     }
 
-    fn ensure_generated_source(&mut self, script_id: &str) {
+    /// A mapped script is read too when the pause is on a line its map does not cover.
+    fn ensure_generated_source(&mut self, script_id: &str, shown_url: &str) {
         let Some(script) = self.scripts.get(script_id) else {
             return;
         };
-        if script.mappings.is_some() || self.sources.contains_key(&script.url) {
+        if shown_url != script.url || self.sources.contains_key(&script.url) {
             return;
         }
         self.call_in_tab(
@@ -696,6 +804,9 @@ impl DebuggerPage {
     }
 
     fn unplace(&mut self, key: &str) {
+        if self.placing.contains(key) {
+            self.outdated_placing.insert(key.to_owned());
+        }
         if let Some(breakpoint_id) = self.placed.remove(key) {
             self.call_in_tab(
                 Reply::Ignored,
@@ -748,6 +859,13 @@ impl DebuggerPage {
             self.save_breakpoints(breakpoints::removed(&self.breakpoints, &key), cx);
             return;
         };
+        let landed_key = breakpoints::key_of(&breakpoint.source_url, target.line);
+        let is_known =
+            |known: &str| self.placed.contains_key(known) || self.placing.contains(known);
+        if breakpoints::lands_on_known(&key, &landed_key, is_known) {
+            self.save_breakpoints(breakpoints::moved(&self.breakpoints, &key, target.line), cx);
+            return;
+        }
         let mut params = json!({
             "urlRegex": target.url_regex,
             "lineNumber": target.line_number,
@@ -767,16 +885,41 @@ impl DebuggerPage {
         );
     }
 
-    fn placed_breakpoint(&mut self, key: &str, line: u32, result: &Value, cx: &mut Context<Self>) {
+    /// In a script without a map, the browser may move the breakpoint to the next line with code: it says where.
+    fn placed_breakpoint(
+        &mut self,
+        (key, line): (&str, u32),
+        result: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.placing.remove(key);
-        let Some(asked) = self.breakpoints.iter().find(|kept| kept.key() == key) else {
-            return;
-        };
-        let placed_key = breakpoints::key_of(&asked.source_url, line);
         let breakpoint_id = result["breakpointId"]
             .as_str()
             .unwrap_or_default()
             .to_owned();
+        let asked = self.breakpoints.iter().find(|kept| kept.key() == key);
+        if self.outdated_placing.remove(key) || asked.is_none() {
+            self.call_in_tab(
+                Reply::Ignored,
+                "Debugger.removeBreakpoint",
+                json!({ "breakpointId": breakpoint_id }),
+            );
+            self.place_waiting(window, cx);
+            return;
+        }
+        let Some(asked) = asked else {
+            return;
+        };
+        let is_unmapped = self
+            .sources
+            .get(&asked.source_url)
+            .is_some_and(|source| source.source_index.is_none());
+        let landed = result["locations"][0]["lineNumber"].as_u64();
+        let line = landed
+            .filter(|_| is_unmapped)
+            .map_or(line, |landed| landed as u32);
+        let placed_key = breakpoints::key_of(&asked.source_url, line);
         self.placed.insert(placed_key, breakpoint_id);
         self.save_breakpoints(breakpoints::moved(&self.breakpoints, key, line), cx);
     }
@@ -794,17 +937,20 @@ fn local_tab<'tabs>(
         .or(first)
 }
 
+pub fn failure(title: String, message: String) -> Notification {
+    Notification::new()
+        .with_type(NotificationType::Error)
+        .title(title)
+        .message(message)
+}
+
 pub fn notify_failure(
     title: String,
     code: &str,
     window: &mut Window,
     cx: &mut Context<DebuggerPage>,
 ) {
-    let note = Notification::new()
-        .with_type(NotificationType::Error)
-        .title(title)
-        .message(error_text(code));
-    window.push_notification(note, cx);
+    window.push_notification(failure(title, error_text(code)), cx);
 }
 
 #[cfg(test)]

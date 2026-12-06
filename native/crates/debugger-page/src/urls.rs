@@ -68,9 +68,24 @@ pub fn is_local(url: &str) -> bool {
     host_of(url).is_some_and(|host| LOCAL_HOSTS.contains(&host))
 }
 
+/// The last part of the URL's path, or the path itself when it has none.
+pub fn file_name(url: &str) -> String {
+    let path = path_of(url);
+    path.rsplit('/')
+        .find(|part| !part.is_empty())
+        .unwrap_or(&path)
+        .to_owned()
+}
+
 /// A source named in a map, as a full URL beside the script it came with.
 pub fn resolve_source(source: &str, source_root: Option<&str>, script_url: &str) -> String {
-    let joined = format!("{}{source}", source_root.unwrap_or_default());
+    let root = source_root.unwrap_or_default();
+    let separator = if root.is_empty() || root.ends_with('/') {
+        ""
+    } else {
+        "/"
+    };
+    let joined = format!("{root}{separator}{source}");
     if joined.contains(SCHEME_END) {
         return joined;
     }
@@ -164,6 +179,10 @@ mod tests {
         assert_eq!(
             resolve_source("webpack://x/a.ts", None, script),
             "webpack://x/a.ts"
+        );
+        assert_eq!(
+            resolve_source("a.ts", Some("/src"), script),
+            "http://localhost:5173/src/a.ts"
         );
     }
 

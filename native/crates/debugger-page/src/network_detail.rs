@@ -2,8 +2,9 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, ClickEvent, ClipboardItem, Context, Div, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
-    Window, div, prelude::FluentBuilder as _, px,
+    KeyDownEvent, ListHorizontalSizingBehavior, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
+    uniform_list,
 };
 use gpui_component::{
     Disableable as _, Icon, Sizable as _, WindowExt as _,
@@ -17,7 +18,7 @@ use toolbox_i18n::{Param, format_bytes, t, t_with};
 use toolbox_theme::{MONO_FONT, Palette, REM};
 
 use crate::{
-    code::syntax_text,
+    code::{LINE_HEIGHT, syntax_text},
     network::{Body, BodyPart, Neighbors},
     network_requests::{NetworkRequest, pretty_body},
     page::DebuggerPage,
@@ -25,6 +26,7 @@ use crate::{
 };
 
 const MAX_SHOWN_BODY_LINES: usize = 2000;
+const MAX_BODY_HEIGHT: f32 = 24. * REM;
 const JSON_SYNTAX: &str = "body.json";
 const BADGE_RADIUS: f32 = 0.375 * REM;
 const BODY_RADIUS: f32 = 0.375 * REM;
@@ -246,8 +248,8 @@ impl DebuggerPage {
             .child(div().truncate().child(title));
         let (header, content) = match body {
             Body::Text(text) if !text.raw.is_empty() => (
-                header.child(copy_button(part, text.raw.clone(), cx)),
-                render_body_text(&text, part, palette).into_any_element(),
+                header.child(copy_button(part, Rc::clone(&text), cx)),
+                render_body_text(text, part, palette).into_any_element(),
             ),
             other => (
                 header,
@@ -312,7 +314,8 @@ fn body_note_key(body: &Body) -> &'static str {
     }
 }
 
-fn copy_button(part: BodyPart, text: String, cx: &mut Context<DebuggerPage>) -> Button {
+/// The body is copied on click, not on every frame the button is drawn.
+fn copy_button(part: BodyPart, text: Rc<BodyText>, cx: &mut Context<DebuggerPage>) -> Button {
     let id = match part {
         BodyPart::Posted => "copy-posted",
         BodyPart::Response => "copy-response",
@@ -323,40 +326,47 @@ fn copy_button(part: BodyPart, text: String, cx: &mut Context<DebuggerPage>) -> 
         .icon(Icon::new(IconName::Copy))
         .label(t("debugger.network.copy"))
         .on_click(cx.listener(move |_, _: &ClickEvent, window, cx| {
-            cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+            cx.write_to_clipboard(ClipboardItem::new_string(text.raw.clone()));
             window.push_notification(Notification::success(t("debugger.network.copied")), cx);
         }))
 }
 
-fn render_body_text(text: &BodyText, part: BodyPart, palette: &Palette) -> Div {
+/// Only the lines in view are drawn: the box scrolls on its own, up to `MAX_BODY_HEIGHT`.
+fn render_body_text(text: Rc<BodyText>, part: BodyPart, palette: &Palette) -> Div {
     let id = match part {
         BodyPart::Posted => "posted-lines",
         BodyPart::Response => "response-lines",
     };
-    let lines = text.lines.iter().enumerate().map(|(index, line)| {
-        let colors = text.colors.get(index).map_or(&[][..], Vec::as_slice);
-        div()
-            .whitespace_nowrap()
-            .child(syntax_text(line, colors, palette))
-    });
+    let palette = *palette;
+    let height = (text.lines.len() as f32 * LINE_HEIGHT).min(MAX_BODY_HEIGHT);
+    let is_cut = text.is_cut;
+    let lines = uniform_list(id, text.lines.len(), move |range, _, _| {
+        range
+            .map(|index| {
+                let colors = text.colors.get(index).map_or(&[][..], Vec::as_slice);
+                div()
+                    .h(px(LINE_HEIGHT))
+                    .whitespace_nowrap()
+                    .child(syntax_text(&text.lines[index], colors, &palette))
+            })
+            .collect()
+    })
+    .h(px(height))
+    .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained);
     div()
         .flex()
         .flex_col()
         .child(
             div()
-                .id(id)
-                .flex()
-                .flex_col()
-                .overflow_x_scroll()
                 .p(px(0.5 * REM))
                 .rounded(px(BODY_RADIUS))
                 .border_1()
                 .border_color(palette.border)
                 .bg(palette.background)
                 .font_family(MONO_FONT)
-                .children(lines),
+                .child(lines),
         )
-        .when(text.is_cut, |body| {
+        .when(is_cut, |body| {
             body.child(
                 div()
                     .pt(px(0.25 * REM))

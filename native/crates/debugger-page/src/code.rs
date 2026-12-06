@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
 
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, HighlightStyle, InteractiveElement as _,
@@ -15,11 +15,12 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use search_page::{
     expand_tabs,
-    syntax::{SyntaxKind, color_lines, syntax_for},
+    syntax::{LineColorer, LineColors, MAX_COLORED_LINES, SyntaxKind, syntax_for},
 };
 use toolbox_i18n::{Param, t, t_with};
 use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TINT_EMPHASIS, TINT_STRONG};
 
+use crate::urls::file_name;
 use crate::{
     breakpoints::Breakpoint,
     files::{PANEL_HEADER_HEIGHT, TEXT_XS, panel_card},
@@ -41,6 +42,8 @@ const PATH_HEADER_HEIGHT: f32 = 2.25 * REM;
 const TAB_MAX_WIDTH: f32 = 14. * REM;
 const TEXT_SM: f32 = 0.875 * REM;
 const CLOSE_ICON_SIZE: f32 = 0.75 * REM;
+/// Lines colored before the view shows them, so a long file shows its top colors at once.
+const COLORED_PIECE_LINES: usize = 500;
 
 /// How a gutter dot reads: a breakpoint on, one turned off, or none (shown on hover).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -48,15 +51,6 @@ enum Dot {
     On,
     Off,
     None,
-}
-
-fn file_name(url: &str) -> String {
-    let path = path_of(url);
-    path.rsplit('/')
-        .next()
-        .filter(|name| !name.is_empty())
-        .unwrap_or(&path)
-        .to_owned()
 }
 
 fn syntax_path(url: &str) -> &str {
@@ -145,23 +139,59 @@ impl DebuggerPage {
         }
         let url = source.url.clone();
         let lines = source.lines.clone();
-        let path = syntax_path(&url).to_owned();
-        let coloring = cx.background_executor().spawn(async move {
-            syntax_for(&path)
-                .map(|syntax| color_lines(syntax, &lines))
-                .unwrap_or_default()
-        });
+        if let Some((unfinished, _)) = self.coloring.take() {
+            self.colors.remove(&unfinished);
+        }
         let colored_url = url.clone();
         let task = cx.spawn(async move |page, cx| {
-            let colors = coloring.await;
-            page.update(cx, |page, cx| {
-                page.colors.insert(colored_url, colors);
-                page.coloring = None;
-                cx.notify();
-            })
-            .ok();
+            let mut colorer = syntax_for(syntax_path(&colored_url)).map(LineColorer::new);
+            let end = lines.len().min(MAX_COLORED_LINES);
+            let mut start = 0;
+            loop {
+                let piece_end = end.min(start + COLORED_PIECE_LINES);
+                let piece = Arc::clone(&lines);
+                let (back, colors) = cx
+                    .background_executor()
+                    .spawn(async move {
+                        let colors = colorer
+                            .as_mut()
+                            .map(|colorer| colorer.color(&piece[start..piece_end]))
+                            .unwrap_or_default();
+                        (colorer, colors)
+                    })
+                    .await;
+                colorer = back;
+                // Fewer lines than asked: no grammar, or it failed on a line. The rest stays plain.
+                let is_last = piece_end == end || colors.len() < piece_end - start;
+                let is_kept = page.update(cx, |page, cx| {
+                    page.colored_piece(&colored_url, start, colors, cx)
+                });
+                if is_last || !is_kept.unwrap_or_default() {
+                    page.update(cx, |page, _| page.coloring = None).ok();
+                    return;
+                }
+                start = piece_end;
+            }
         });
         self.coloring = Some((url, task));
+    }
+
+    /// Tells whether to go on: a file loaded again meanwhile dropped its colors, and is colored again from the top.
+    fn colored_piece(
+        &mut self,
+        url: &str,
+        start: usize,
+        colors: Vec<LineColors>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        cx.notify();
+        let known = self.colors.entry(url.to_owned()).or_default();
+        if known.len() != start {
+            self.colors.remove(url);
+            return false;
+        }
+        known.extend(colors);
+        true
     }
 
     fn render_tab_bar(&self, palette: &Palette, cx: &mut Context<Self>) -> Option<Div> {

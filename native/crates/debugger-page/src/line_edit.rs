@@ -40,6 +40,14 @@ pub struct LineEdit {
 }
 
 impl LineEdit {
+    /// What the app writes: at least one line, and a region that does not end before it starts. A file edited by
+    /// hand may hold anything.
+    pub fn is_well_formed(&self) -> bool {
+        let region = &self.region;
+        !self.compiled_lines.is_empty()
+            && (region.start_line, region.start_column) <= (region.end_line, region.end_column)
+    }
+
     pub fn range(&self) -> LineRange {
         LineRange {
             first: self.first_line,
@@ -348,11 +356,13 @@ pub fn with_edited_lines(sources: &mut BTreeMap<String, Source>, edits: &[LineEd
         let Some(source) = sources.get_mut(&edit.source_url) else {
             continue;
         };
+        let mut lines = source.lines.to_vec();
         for (row, edited) in edit.edited_rows().into_iter().enumerate() {
-            if let Some(line) = source.lines.get_mut(edit.first_line + row) {
+            if let Some(line) = lines.get_mut(edit.first_line + row) {
                 *line = edited.unwrap_or_default();
             }
         }
+        source.lines = lines.into();
     }
 }
 
@@ -592,11 +602,11 @@ mod tests {
             url: "app.ts".to_owned(),
             script_id: "1".to_owned(),
             source_index: Some(0),
-            lines: strings(&["a", "b", "c", "d"]),
+            lines: strings(&["a", "b", "c", "d"]).into(),
         };
         let mut sources = BTreeMap::from([(source.url.clone(), source)]);
         with_edited_lines(&mut sources, &[edit(1, &["b", "c"], "B")]);
-        assert_eq!(sources["app.ts"].lines, ["a", "B", "", "d"]);
+        assert_eq!(*sources["app.ts"].lines, ["a", "B", "", "d"]);
     }
 
     #[test]

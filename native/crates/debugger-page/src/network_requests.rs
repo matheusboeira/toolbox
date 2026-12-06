@@ -171,6 +171,17 @@ fn sent_request(params: &Value) -> NetworkRequest {
     }
 }
 
+/// The events that change a request; the rest (`dataReceived`, `*ExtraInfo`…) leave the list as it was.
+pub fn is_shown_change(method: &str) -> bool {
+    matches!(
+        method,
+        "Network.requestWillBeSent"
+            | "Network.responseReceived"
+            | "Network.loadingFinished"
+            | "Network.loadingFailed"
+    )
+}
+
 fn update(request: &mut NetworkRequest, method: &str, params: &Value) {
     match method {
         "Network.responseReceived" => {
@@ -288,7 +299,19 @@ pub fn viewed_requests<'a>(requests: &'a Requests, view: &RequestView) -> Vec<&'
         .collect()
 }
 
-/// `bodies`, when bodies are searched too, holds the response bodies read so far, by request id.
+/// How the shown list changed since it was drawn: `(dropped, added)` when only the oldest left and new ones came
+/// at the end, else `None` and the list is drawn anew.
+pub fn list_change(previous: &[String], next: &[String]) -> Option<(usize, usize)> {
+    let dropped = match next.first() {
+        Some(first) if !previous.is_empty() => previous.iter().position(|id| id == first)?,
+        _ => previous.len(),
+    };
+    let kept = &previous[dropped..];
+    let is_kept = next.len() >= kept.len() && next[..kept.len()] == *kept;
+    is_kept.then(|| (dropped, next.len() - kept.len()))
+}
+
+/// `bodies`, when bodies are searched too, holds the response bodies read so far, lowercased, by request id.
 pub fn text_matches<'a>(
     requests: Vec<&'a NetworkRequest>,
     filter: &str,
@@ -301,7 +324,7 @@ pub fn text_matches<'a>(
             !needle.is_empty()
                 && (bodies
                     .get(&request.request_id)
-                    .is_some_and(|body| holds(body))
+                    .is_some_and(|body| body.contains(&needle))
                     || request.post_data.as_deref().is_some_and(holds))
         })
     };
@@ -499,6 +522,24 @@ mod tests {
     }
 
     #[test]
+    fn tells_how_the_shown_list_changed() {
+        let ids =
+            |list: &[&str]| -> Vec<String> { list.iter().map(|id| (*id).to_owned()).collect() };
+
+        assert_eq!(list_change(&[], &ids(&["a", "b"])), Some((0, 2)));
+        assert_eq!(
+            list_change(&ids(&["a", "b"]), &ids(&["a", "b", "c"])),
+            Some((0, 1))
+        );
+        assert_eq!(
+            list_change(&ids(&["a", "b"]), &ids(&["b", "c"])),
+            Some((1, 1))
+        );
+        assert_eq!(list_change(&ids(&["a", "b"]), &[]), Some((2, 0)));
+        assert_eq!(list_change(&ids(&["a", "b", "c"]), &ids(&["a", "c"])), None);
+    }
+
+    #[test]
     fn finds_a_text_in_the_bodies_only_when_they_are_searched() {
         let mut posting = sent("sign-in", "Fetch");
         posting["request"]["postData"] = json!(r#"{"email":"Ana@b.c"}"#);
@@ -508,6 +549,7 @@ mod tests {
             (SENT, sent("teams", "Fetch")),
         ]);
         let bodies = HashMap::from([("users".to_owned(), r#"[{"name":"ana"}]"#.to_owned())]);
+        assert!(bodies.values().all(|body| *body == body.to_lowercase()));
         let shown = |filter: &str, bodies: Option<&HashMap<String, String>>| {
             let viewed = viewed_requests(&requests, &view(false, false, StatusFilter::All));
             ids(&text_matches(viewed, filter, bodies))

@@ -60,10 +60,11 @@ impl Store {
         if let Some(folder) = self.path.parent() {
             fs::create_dir_all(folder)?;
         }
-        fs::write(
-            &self.path,
-            serde_json::to_string_pretty(&self.values).map_err(io::Error::other)?,
-        )
+        let text = serde_json::to_string_pretty(&self.values).map_err(io::Error::other)?;
+        let written = self.path.with_extension("tmp");
+        fs::write(&written, text)?;
+        // Renamed over the old file, so a crash mid-write keeps the old values instead of an empty file.
+        fs::rename(written, &self.path)
     }
 }
 

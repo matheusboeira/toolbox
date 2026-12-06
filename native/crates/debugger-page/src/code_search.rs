@@ -27,6 +27,7 @@ use crate::{
     disk_hits::disk_hits,
     page::DebuggerPage,
     project_folder::project_path,
+    scripts::Source,
     source_search::{
         HitRow, SourceHit, SourceHits, SourceQuery, SourceSearch, hit_rows, scope_matcher,
         search_sources, text_pattern,
@@ -64,6 +65,7 @@ pub struct CodeSearch {
     is_stale: bool,
     collapsed_urls: HashSet<String>,
     debounce: Option<Task<()>>,
+    searching: Option<Task<()>>,
     scroll: UniformListScrollHandle,
     disk: SearchState,
     disk_query: Option<DiskQuery>,
@@ -95,6 +97,7 @@ impl CodeSearch {
             is_stale: true,
             collapsed_urls: HashSet::new(),
             debounce: None,
+            searching: None,
             scroll: UniformListScrollHandle::new(),
             disk: SearchState::default(),
             disk_query: None,
@@ -104,33 +107,51 @@ impl CodeSearch {
         }
     }
 
-    /// The page's files changed: search them again at the next render.
+    /// The page's files changed: search them again at the next render with the search panel shown.
     pub fn mark_stale(&mut self) {
         self.is_stale = true;
     }
 }
 
 impl DebuggerPage {
-    /// `None` while there is no query, so nothing counts zero results before a search has run. The page's files are
-    /// searched here, the project folder's in the background, for the files the page has not loaded.
+    /// `None` while there is no query, so nothing counts zero results before a search has run. Both the page's
+    /// files and the project folder's are searched in the background; files that load meanwhile wait for the search
+    /// running to end, so a load of many scripts searches a few times, not once per script.
     pub(crate) fn refresh_code_search(&mut self, cx: &mut Context<Self>) {
         self.follow_disk_search(cx);
-        if !self.code_search.is_stale {
+        let search = &mut self.code_search;
+        if !search.is_stale || search.searching.is_some() {
             return;
         }
-        self.code_search.is_stale = false;
-        let search = &self.code_search;
-        let query = SourceQuery {
-            text: &search.query,
-            options: search.options,
-            scope: &search.scope,
-        };
-        let result = (!search.query.trim().is_empty()).then(|| {
-            let mut result = search_sources(self.sources.values(), &query);
-            self.add_disk_hits(&mut result);
-            result
-        });
-        self.code_search.result = result;
+        search.is_stale = false;
+        if search.query.trim().is_empty() {
+            search.result = None;
+            return;
+        }
+        let (text, options, scope) = (search.query.clone(), search.options, search.scope.clone());
+        let sources: Vec<Source> = self.sources.values().cloned().collect();
+        search.searching = Some(cx.spawn(async move |page, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let query = SourceQuery {
+                        text: &text,
+                        options,
+                        scope: &scope,
+                    };
+                    search_sources(sources.iter(), &query)
+                })
+                .await;
+            page.update(cx, |page, cx| page.searched_code(result, cx))
+                .ok();
+        }));
+    }
+
+    fn searched_code(&mut self, mut result: SourceSearch, cx: &mut Context<Self>) {
+        self.add_disk_hits(&mut result);
+        self.code_search.result = Some(result);
+        self.code_search.searching = None;
+        cx.notify();
     }
 
     fn add_disk_hits(&self, result: &mut SourceSearch) {

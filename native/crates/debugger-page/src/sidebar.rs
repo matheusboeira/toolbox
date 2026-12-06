@@ -14,6 +14,7 @@ use gpui_kit_assets::IconName;
 use toolbox_i18n::{Param, t, t_with};
 use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
 
+use crate::files::chevron;
 use crate::{
     edit_value::{ValueEditing, initial_edit_text, is_editable_scope},
     files::{TEXT_XS, panel_card},
@@ -26,7 +27,6 @@ use crate::{
 
 const SIDEBAR_WIDTH: f32 = 18. * REM;
 const ROW_RADIUS: f32 = 0.375 * REM;
-const CHEVRON_SIZE: f32 = 0.875 * REM;
 const SMALL_ICON_SIZE: f32 = 0.75 * REM;
 const NESTING_INDENT: f32 = 0.75 * REM;
 /// A long name leaves the rest of the row to its value.
@@ -35,6 +35,8 @@ const SCOPE_KINDS: [&str; 8] = [
     "local", "closure", "block", "script", "catch", "with", "module", "eval",
 ];
 const WATCH_PATH: &str = "watch";
+/// Past this, a scope stops drawing rows: each is a plain element, built every frame.
+const MAX_SHOWN_VARIABLE_ROWS: usize = 500;
 const RUNNING_INSPECTION_SHARE: f32 = 0.5;
 const PAUSED_BREAKPOINTS_SHARE: f32 = 0.3;
 const BREAKPOINTS_MIN_HEIGHT: f32 = 5. * REM;
@@ -59,23 +61,14 @@ fn scope_title(kind: &str) -> String {
     kind.to_owned()
 }
 
-fn chevron(is_open: bool) -> Icon {
-    let icon = if is_open {
-        IconName::ChevronDown
-    } else {
-        IconName::ChevronRight
-    };
-    Icon::new(icon).size(px(CHEVRON_SIZE)).flex_shrink_0()
-}
-
 impl DebuggerPage {
     /// Breakpoints stay at the foot. While running, the watched expressions take only their height and the
     /// breakpoints the rest; while paused, the stack and variables fill the space above them.
     ///
     /// shortcut: the split between the two has no drag handle, add one when its fixed share gets in the way.
     ///
-    /// shortcut: rows are plain elements, not a virtual list, fine for the few hundred properties of a scope, switch
-    /// to a `uniform_list` if huge objects are opened often.
+    /// shortcut: rows are plain elements, not a virtual list, so a scope shows `MAX_SHOWN_VARIABLE_ROWS` at most;
+    /// group long arrays in ranges, as DevTools does, if the rows past it are needed.
     pub(crate) fn render_sidebar(&self, cx: &mut Context<Self>) -> Div {
         let palette = *cx.palette();
         panel_card(&palette)
@@ -452,9 +445,18 @@ impl DebuggerPage {
                     }),
                 };
                 let rows = variable_rows(&parent, variables, &self.inspection.tree());
-                section.children(rows.iter().enumerate().map(|(row_index, row)| {
-                    self.render_variable_row(&path, row_index, row, palette, cx)
-                }))
+                let shown = rows.iter().take(MAX_SHOWN_VARIABLE_ROWS).enumerate();
+                let cut_note = (rows.len() > MAX_SHOWN_VARIABLE_ROWS).then(|| {
+                    div().text_color(palette.muted_foreground).child(t_with(
+                        "debugger.variables.rowsCut",
+                        &[("count", Param::Number(MAX_SHOWN_VARIABLE_ROWS as i64))],
+                    ))
+                });
+                section
+                    .children(shown.map(|(row_index, row)| {
+                        self.render_variable_row(&path, row_index, row, palette, cx)
+                    }))
+                    .children(cut_note)
             })
             .collect()
     }

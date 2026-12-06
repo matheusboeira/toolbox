@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Instant, UNIX_EPOCH};
 
-use grep_matcher::Matcher;
+use grep_matcher::{LineTerminator, Matcher};
 use grep_regex::{RegexMatcher, RegexMatcherBuilder};
 use grep_searcher::sinks::Lossy;
 use grep_searcher::{BinaryDetection, Searcher, SearcherBuilder};
@@ -224,6 +224,7 @@ fn content_matcher(query: &ContentQuery) -> Result<RegexMatcher, String> {
         .word(query.is_whole_word)
         .fixed_strings(!query.is_regex)
         .line_terminator(Some(b'\n'))
+        .crlf(true)
         .build(&query.pattern)
         .map_err(|_| "invalid-pattern".to_owned())
 }
@@ -309,7 +310,27 @@ fn found_file(entry: &DirEntry, hits: Vec<LineHit>) -> FoundFile {
     }
 }
 
+/// A root inside another is walked by that one already: walking both would list its files twice.
+fn outermost_roots(roots: &[String]) -> Vec<&String> {
+    let normalized = |root: &str| root.trim_end_matches(['\\', '/']).to_lowercase();
+    let is_inside = |root: &str, other: &str| {
+        let (root, other) = (normalized(root), normalized(other));
+        root.starts_with(&format!("{other}\\")) || root.starts_with(&format!("{other}/"))
+    };
+    let mut kept: Vec<&String> = Vec::new();
+    for root in roots {
+        let is_known = kept
+            .iter()
+            .any(|known| normalized(known) == normalized(root));
+        if !is_known && !roots.iter().any(|other| is_inside(root, other)) {
+            kept.push(root);
+        }
+    }
+    kept
+}
+
 fn walker(roots: &[String], filter: &str) -> Result<Option<WalkBuilder>, String> {
+    let roots = outermost_roots(roots);
     let Some((first, rest)) = roots.split_first() else {
         return Ok(None);
     };
@@ -341,6 +362,12 @@ fn file_filter(root: &str, filter: &str) -> Result<ignore::overrides::Override, 
         .filter(|glob| !glob.is_empty())
     {
         builder.add(glob).map_err(|_| "invalid-filter".to_owned())?;
+        // A glob naming a folder (`src/components`) takes the files inside it too.
+        if !glob.starts_with('!') {
+            builder
+                .add(&format!("{}/**", glob.trim_end_matches('/')))
+                .map_err(|_| "invalid-filter".to_owned())?;
+        }
     }
 
     builder.build().map_err(|_| "invalid-filter".to_owned())
@@ -374,6 +401,7 @@ fn walk_with_searcher(
     builder.build_parallel().run(|| {
         let mut searcher = SearcherBuilder::new()
             .binary_detection(BinaryDetection::quit(b'\x00'))
+            .line_terminator(LineTerminator::crlf())
             .line_number(true)
             .build();
         let visit = &visit;
@@ -561,6 +589,39 @@ mod tests {
 
         query.filter = "!*.pas".to_owned();
         assert_eq!(content_names(&query), ["useEngine.ts"]);
+    }
+
+    #[test]
+    fn the_filter_takes_the_files_of_a_named_folder() {
+        let folder = project();
+        let components = folder.path().join("src").join("components");
+        fs::create_dir_all(&components).unwrap();
+        fs::write(components.join("Engine.ts"), "useEngine").unwrap();
+        let mut query = content_query(&folder, "useengine");
+
+        query.filter = "src/components".to_owned();
+        assert_eq!(content_names(&query), ["Engine.ts"]);
+    }
+
+    #[test]
+    fn a_line_end_matches_before_a_windows_line_break() {
+        let folder = project();
+        let mut query = content_query(&folder, "UseEngineNow;$");
+
+        query.is_regex = true;
+        assert_eq!(content_names(&query), ["Unit1.pas"]);
+    }
+
+    #[test]
+    fn a_root_inside_another_is_walked_once() {
+        let folder = project();
+        let mut query = content_query(&folder, "useengine");
+        let root = query.roots[0].clone();
+        query.roots = vec![format!("{root}\\"), root.clone(), root.to_uppercase()];
+
+        assert_eq!(content_names(&query), ["Unit1.pas", "useEngine.ts"]);
+        let nested = [format!("{root}\\node_modules"), root.clone()];
+        assert_eq!(outermost_roots(&nested), [&root]);
     }
 
     #[test]

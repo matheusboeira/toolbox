@@ -105,8 +105,20 @@ pub fn byte_ranges(text: &str, utf16_ranges: &[[u32; 2]]) -> Vec<Range<usize>> {
 /// The width of a tab, the web UI's `TAB_SIZE`: GPUI draws a tab as one narrow glyph.
 pub const TAB_SIZE: usize = 4;
 
-/// The text with its tabs as spaces, and the byte ranges moved to match.
+/// Past this, a line is shown cut: a minified line of megabytes would take the frame to lay out.
+pub const MAX_SHOWN_LINE_BYTES: usize = 10_000;
+
+/// The text with its tabs as spaces, cut at `MAX_SHOWN_LINE_BYTES`, and the byte ranges moved to match.
 pub fn expand_tabs(text: &str, ranges: &[Range<usize>]) -> (String, Vec<Range<usize>>) {
+    let text = &text[..text.floor_char_boundary(MAX_SHOWN_LINE_BYTES.min(text.len()))];
+    if !text.contains('\t') {
+        let end = text.len();
+        let ranges = ranges
+            .iter()
+            .map(|range| range.start.min(end)..range.end.min(end))
+            .collect();
+        return (text.to_owned(), ranges);
+    }
     let mut expanded = String::with_capacity(text.len());
     let mut offsets = Vec::with_capacity(text.len() + 1);
     for character in text.chars() {
@@ -137,6 +149,15 @@ mod tests {
     use toolbox_core::search::LineHit;
 
     use super::*;
+
+    #[test]
+    fn cuts_a_very_long_line() {
+        let line = "ã".repeat(MAX_SHOWN_LINE_BYTES);
+        let (shown, ranges) = expand_tabs(&line, &[0..2, 0..line.len()]);
+
+        assert!(shown.len() <= MAX_SHOWN_LINE_BYTES);
+        assert_eq!(ranges, [0..2, 0..shown.len()]);
+    }
 
     fn file(path: &str, lines: &[u64]) -> FoundFile {
         FoundFile {

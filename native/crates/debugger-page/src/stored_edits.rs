@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, HashMap, HashSet},
     io,
     path::Path,
@@ -74,16 +75,19 @@ fn part_file(part: &str, kind: &str) -> String {
     format!("{part}-{kind}")
 }
 
-fn part_texts(part: &str, built: &BuiltScript) -> Vec<(String, String)> {
+fn part_texts<'built>(part: &str, built: &'built BuiltScript) -> Vec<(String, Cow<'built, str>)> {
     let mut texts = vec![
-        (part_file(part, "script"), built.text.clone()),
+        (
+            part_file(part, "script"),
+            Cow::Borrowed(built.text.as_str()),
+        ),
         (
             part_file(part, "mappings"),
-            encode_mappings(&built.mappings),
+            Cow::Owned(encode_mappings(&built.mappings)),
         ),
     ];
     if let Some(map_text) = &built.map_text {
-        texts.push((part_file(part, "map"), map_text.clone()));
+        texts.push((part_file(part, "map"), Cow::Borrowed(map_text.as_str())));
     }
     texts
 }
@@ -133,13 +137,16 @@ pub(crate) fn stored_edits(
     })
 }
 
-/// Anything but the current version, from an older Toolbox or a damaged file, is left alone.
-pub(crate) fn parsed_stored_edits(text: &str) -> Option<StoredEdits> {
-    let value: Value = serde_json::from_str(text).ok()?;
+/// Another version, from an older Toolbox, is left alone. A damaged file is an error, so the user hears of it.
+pub(crate) fn parsed_stored_edits(text: &str) -> io::Result<Option<StoredEdits>> {
+    let damaged = |error| io::Error::new(io::ErrorKind::InvalidData, error);
+    let value: Value = serde_json::from_str(text).map_err(damaged)?;
     if value["version"].as_u64() != Some(STORED_VERSION) {
-        return None;
+        return Ok(None);
     }
-    serde_json::from_value(value).ok()
+    let mut stored: StoredEdits = serde_json::from_value(value).map_err(damaged)?;
+    stored.edits.retain(LineEdit::is_well_formed);
+    Ok(Some(stored))
 }
 
 /// The parts first, so the stored edits never name a part not written yet; then the parts no edit needs any more go.
@@ -197,9 +204,10 @@ fn read_built(folder: &Path, script: &StoredScript) -> io::Result<BuiltScript> {
 }
 
 pub(crate) fn read_kept(folder: &Path, origin: &str) -> io::Result<Option<RestoredEdits>> {
-    let Some(stored) =
-        edit_store::read(folder, origin)?.and_then(|text| parsed_stored_edits(&text))
-    else {
+    let Some(text) = edit_store::read(folder, origin)? else {
+        return Ok(None);
+    };
+    let Some(stored) = parsed_stored_edits(&text)? else {
         return Ok(None);
     };
     let builts = stored
@@ -300,8 +308,34 @@ mod tests {
 
     #[test]
     fn leaves_other_versions_alone() {
-        assert!(parsed_stored_edits(r#"{"version":1,"edits":[]}"#).is_none());
-        assert!(parsed_stored_edits("not json").is_none());
+        assert!(
+            parsed_stored_edits(r#"{"version":1,"edits":[]}"#)
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn reports_a_damaged_file() {
+        assert!(parsed_stored_edits("not json").is_err());
+    }
+
+    #[test]
+    fn leaves_out_an_edit_written_by_hand_wrong() {
+        let region = r#"{"startLine":0,"startColumn":0,"endLine":0,"endColumn":1}"#;
+        let edit = |compiled: &str| {
+            format!(
+                r#"{{"sourceUrl":"a","scriptUrl":"b","firstLine":0,"compiledLines":{compiled},"savedLines":[],"text":"x","region":{region}}}"#
+            )
+        };
+        let text = format!(
+            r#"{{"version":{STORED_VERSION},"edits":[{},{}],"scripts":[],"sourceLines":[]}}"#,
+            edit("[]"),
+            edit(r#"["y"]"#)
+        );
+
+        let stored = parsed_stored_edits(&text).unwrap().unwrap();
+        assert_eq!(stored.edits.len(), 1);
     }
 
     #[test]

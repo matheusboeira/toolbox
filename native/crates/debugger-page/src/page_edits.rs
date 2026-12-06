@@ -16,6 +16,7 @@ use toolbox_i18n::{Param, t, t_with};
 use toolbox_storage::AppStore as _;
 use toolbox_theme::{ActivePalette as _, REM};
 
+use crate::protocol::failure;
 use crate::{
     files::FilesPanel,
     line_edit::{LineEdit, with_edited_lines},
@@ -32,13 +33,6 @@ const DOT_SIZE: f32 = 0.5 * REM;
 
 fn edits_folder(cx: &App) -> PathBuf {
     cx.store().folder().join(EDITS_FOLDER)
-}
-
-fn failure(key: &str, message: String) -> Notification {
-    Notification::new()
-        .with_type(NotificationType::Error)
-        .title(t(key))
-        .message(message)
 }
 
 pub(crate) fn stored_is_editing_on(cx: &App) -> bool {
@@ -87,7 +81,7 @@ impl DebuggerPage {
             if let Err(error) = write.await {
                 page.update_in(cx, |_, window, cx| {
                     window.push_notification(
-                        failure("debugger.storedEdits.keepFailed", error.to_string()),
+                        failure(t("debugger.storedEdits.keepFailed"), error.to_string()),
                         cx,
                     )
                 })
@@ -122,7 +116,7 @@ impl DebuggerPage {
                     Ok(Some(restored)) if is_current => page.serve_restored(restored, cx),
                     Ok(_) => {}
                     Err(error) => window.push_notification(
-                        failure("debugger.storedEdits.readFailed", error.to_string()),
+                        failure(t("debugger.storedEdits.readFailed"), error.to_string()),
                         cx,
                     ),
                 }
@@ -132,26 +126,36 @@ impl DebuggerPage {
         .detach();
     }
 
+    /// A file edited while the kept edits were read keeps its new edits: the kept ones of that file are left out.
     fn serve_restored(&mut self, restored: RestoredEdits, cx: &mut Context<Self>) {
+        let line_edits = &mut self.line_edits;
+        let edited: HashSet<String> = line_edits
+            .edits
+            .iter()
+            .map(|edit| edit.script_url.clone())
+            .collect();
         let mut script_urls = Vec::new();
-        if let Ok(mut written) = self.line_edits.written_parts.lock() {
+        if let Ok(mut written) = line_edits.written_parts.lock() {
             for (url, part, built) in restored.builts {
+                if edited.contains(&url) {
+                    continue;
+                }
                 written.insert(part, built.clone());
-                self.line_edits.built_scripts.insert(url.clone(), built);
+                line_edits.built_scripts.insert(url.clone(), built);
                 script_urls.push(url);
             }
         }
-        self.line_edits
-            .built_lines
-            .extend(restored.stored.source_lines);
-        let edits = restored.stored.edits;
-        self.apply_edit(
-            FileEdit {
-                next: edits.clone(),
-                shown: edits,
-            },
-            &script_urls,
-        );
+        for (url, lines) in restored.stored.source_lines {
+            line_edits.built_lines.entry(url).or_insert(lines);
+        }
+        let shown: Vec<LineEdit> = restored
+            .stored
+            .edits
+            .into_iter()
+            .filter(|edit| !edited.contains(&edit.script_url))
+            .collect();
+        let next = [shown.clone(), line_edits.edits.clone()].concat();
+        self.apply_edit(FileEdit { next, shown }, &script_urls, cx);
         cx.notify();
     }
 
@@ -191,6 +195,7 @@ impl DebuggerPage {
         self.line_edits.built_scripts.clear();
         self.line_edits.built_lines.clear();
         self.line_edits.overrides.clear();
+        self.line_edits.serving.clear();
         self.file_editor = None;
         self.apply_fetch_patterns();
         with_edited_lines(&mut self.sources, &typed);

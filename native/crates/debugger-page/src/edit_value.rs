@@ -2,11 +2,11 @@ use gpui::{Context, Entity, Window};
 use gpui_component::{
     WindowExt as _,
     input::{InputEvent, InputState},
-    notification::{Notification, NotificationType},
 };
 use serde_json::{Value, json};
 use toolbox_i18n::t;
 
+use crate::protocol::failure;
 use crate::{page::DebuggerPage, protocol::Reply, variables::Owner};
 
 /// The browser changes only these scope kinds in place.
@@ -206,11 +206,7 @@ impl DebuggerPage {
 }
 
 fn notify_edit_failure(message: String, window: &mut Window, cx: &mut Context<DebuggerPage>) {
-    let note = Notification::new()
-        .with_type(NotificationType::Error)
-        .title(t("debugger.variables.editFailed"))
-        .message(message);
-    window.push_notification(note, cx);
+    window.push_notification(failure(t("debugger.variables.editFailed"), message), cx);
 }
 
 #[cfg(test)]

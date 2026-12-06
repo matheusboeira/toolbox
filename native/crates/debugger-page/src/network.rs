@@ -1,8 +1,8 @@
-use std::{collections::HashSet, rc::Rc};
+use std::{cell::RefCell, collections::HashSet, rc::Rc};
 
 use gpui::{
-    Anchor, AnyElement, AppContext as _, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight,
-    InteractiveElement as _, IntoElement, ListAlignment, ListState, ParentElement as _,
+    Anchor, AnyElement, AppContext as _, ClickEvent, Context, Div, Entity, FocusHandle, FollowMode,
+    FontWeight, InteractiveElement as _, IntoElement, ListAlignment, ListState, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Task, WeakEntity,
     Window, div, list, prelude::FluentBuilder as _, px,
 };
@@ -28,7 +28,7 @@ use crate::{
     network_export::HarExport,
     network_requests::{
         NetworkRequest, NetworkSpeed, RequestView, Requests, StatusFilter, is_page_load,
-        request_name, request_path, text_matches, viewed_requests,
+        is_shown_change, list_change, request_name, request_path, text_matches, viewed_requests,
     },
     page::DebuggerPage,
     protocol::Reply,
@@ -79,6 +79,8 @@ pub struct Network {
     pub(crate) body_editor: Option<Entity<EditorState>>,
     pub(crate) body_search: BodySearch,
     list: ListState,
+    /// The ids the list was last drawn with, to tell new requests at the end from a list to draw anew.
+    listed_ids: RefCell<Vec<String>>,
     _filter_changes: Subscription,
 }
 
@@ -110,7 +112,8 @@ impl Network {
             replayed_ids: HashSet::new(),
             body_editor: None,
             body_search: BodySearch::default(),
-            list: ListState::new(0, ListAlignment::Top, px(LIST_OVERDRAW)),
+            list: tail_list(),
+            listed_ids: RefCell::default(),
             _filter_changes: filter_changes,
         }
     }
@@ -129,6 +132,7 @@ impl Network {
         self.body_search.clear();
         self.close_request();
         self.list.reset(0);
+        self.listed_ids.borrow_mut().clear();
     }
 
     pub(crate) fn close_request(&mut self) {
@@ -209,13 +213,14 @@ fn request_row(request: &NetworkRequest, is_replayed: bool, is_mocked: bool) -> 
 }
 
 impl DebuggerPage {
-    /// Tells whether the event was the network's. A load of the page empties the list, unless it is kept.
+    /// `None` when the event is not the network's, else whether the list may look different. A load of the page
+    /// empties the list, unless it is kept.
     pub(crate) fn receive_network(
         &mut self,
         method: &str,
         params: &Value,
         cx: &mut Context<Self>,
-    ) -> bool {
+    ) -> Option<bool> {
         let is_reload =
             method == "Network.requestWillBeSent" && is_page_load(params, self.tab_id.as_deref());
         if is_reload {
@@ -225,7 +230,10 @@ impl DebuggerPage {
             self.network.clear();
         }
         if !self.network.requests.apply(method, params) {
-            return false;
+            return None;
+        }
+        if !is_shown_change(method) {
+            return Some(false);
         }
         self.notice_replay(method, params, cx);
         if method == "Network.loadingFinished" {
@@ -233,25 +241,30 @@ impl DebuggerPage {
         }
         self.load_open_bodies(cx);
         cx.notify();
-        true
+        Some(true)
     }
 
     pub(crate) fn reset_network_list(&mut self, cx: &mut Context<Self>) {
         self.read_missing_bodies(cx);
-        let count = self.network.shown(cx).len();
-        self.network.list.reset(count);
+        self.network.list.reset(0);
+        self.network.listed_ids.borrow_mut().clear();
         cx.notify();
     }
 
-    /// New requests join the end of the list, so it keeps its place; anything else draws it again.
-    fn sync_network_list(&self, count: usize) {
+    /// New requests join the end of the list and the oldest leave its top, so it keeps its place; anything else
+    /// draws it again.
+    fn sync_network_list(&self, ids: Vec<String>) {
         let list = &self.network.list;
-        let known = list.item_count();
-        if count > known {
-            list.splice(known..known, count - known);
-        } else if count < known {
-            list.reset(count);
+        let mut listed = self.network.listed_ids.borrow_mut();
+        match list_change(&listed, &ids) {
+            Some((dropped, added)) => {
+                list.splice(0..dropped, 0);
+                let end = list.item_count();
+                list.splice(end..end, added);
+            }
+            None => list.reset(ids.len()),
         }
+        *listed = ids;
     }
 
     pub(crate) fn open_request(
@@ -388,24 +401,29 @@ impl DebuggerPage {
             let neighbors = neighbors_of(&shown, &request.request_id);
             return content.child(self.render_network_detail(request, neighbors, palette, cx));
         }
-        let rows: Vec<RequestRow> = shown
+        let ids: Vec<String> = shown
             .iter()
-            .map(|request| {
-                let is_replayed = self.network.replayed_ids.contains(&request.request_id);
-                let is_mocked = self.mocks.mocked_ids.contains(&request.request_id);
-                request_row(request, is_replayed, is_mocked)
-            })
+            .map(|request| request.request_id.clone())
             .collect();
         let bytes: u64 = shown
             .iter()
             .map(|request| request.encoded_bytes.unwrap_or_default())
             .sum();
-        self.sync_network_list(rows.len());
+        let ids = Rc::new(ids);
+        self.sync_network_list(ids.to_vec());
         content
             .child(self.render_network_bar(cx))
             .child(self.render_status_filter(palette, cx))
-            .child(self.render_request_list(rows, palette, cx))
+            .child(self.render_request_list(ids, palette, cx))
             .child(self.render_network_footer((shown.len(), bytes), palette, cx))
+    }
+
+    /// Built only for the rows the list draws.
+    fn request_row_of(&self, request_id: &str) -> Option<RequestRow> {
+        let request = self.network.requests.get(request_id)?;
+        let is_replayed = self.network.replayed_ids.contains(request_id);
+        let is_mocked = self.mocks.mocked_ids.contains(request_id);
+        Some(request_row(request, is_replayed, is_mocked))
     }
 
     fn render_network_bar(&self, cx: &mut Context<Self>) -> Div {
@@ -549,11 +567,11 @@ impl DebuggerPage {
     /// Follows new requests at the end until the user scrolls up to read.
     fn render_request_list(
         &self,
-        rows: Vec<RequestRow>,
+        ids: Rc<Vec<String>>,
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if rows.is_empty() {
+        if ids.is_empty() {
             let key = if self.network.requests.is_empty() {
                 "debugger.network.empty"
             } else {
@@ -566,12 +584,17 @@ impl DebuggerPage {
                 .child(t(key))
                 .into_any_element();
         }
-        let rows = Rc::new(rows);
         let page = cx.entity().downgrade();
         let list_state = self.network.list.clone();
-        list(list_state, move |index, _, app| match rows.get(index) {
-            Some(row) => render_request_row(row, &page, app),
-            None => div().into_any_element(),
+        list(list_state, move |index, _, app| {
+            let row = ids
+                .get(index)
+                .zip(page.upgrade())
+                .and_then(|(id, page)| page.read(app).request_row_of(id));
+            match row {
+                Some(row) => render_request_row(&row, &page, app),
+                None => div().into_any_element(),
+            }
         })
         .flex_1()
         .min_h_0()
@@ -699,6 +722,12 @@ fn neighbors_of(shown: &[&NetworkRequest], request_id: &str) -> Neighbors {
         previous_id: id_at(index.and_then(|index| index.checked_sub(1))),
         next_id: id_at(index.map(|index| index + 1)),
     }
+}
+
+fn tail_list() -> ListState {
+    let list = ListState::new(0, ListAlignment::Top, px(LIST_OVERDRAW));
+    list.set_follow_mode(FollowMode::Tail);
+    list
 }
 
 fn render_request_row(

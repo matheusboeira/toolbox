@@ -81,6 +81,8 @@ pub struct DebuggerPage {
     pub(crate) breakpoints: Vec<Breakpoint>,
     pub(crate) placed: HashMap<String, String>,
     pub(crate) placing: HashSet<String>,
+    /// Placements on the way for a breakpoint removed or changed meanwhile: taken back when placed.
+    pub(crate) outdated_placing: HashSet<String>,
     pub(crate) frames: Option<Vec<Frame>>,
     pub(crate) are_breakpoints_active: bool,
     pub(crate) rule_editing: Option<RuleEditing>,
@@ -185,6 +187,7 @@ impl DebuggerPage {
             breakpoints: cx.store().get(BREAKPOINTS_KEY).unwrap_or_default(),
             placed: HashMap::new(),
             placing: HashSet::new(),
+            outdated_placing: HashSet::new(),
             frames: None,
             are_breakpoints_active: are_active.as_deref() != Some("false"),
             rule_editing: None,
@@ -351,7 +354,9 @@ fn step_of(keystroke: &Keystroke) -> Option<Step> {
 
 impl Render for DebuggerPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.refresh_code_search(cx);
+        if matches!(self.files_panel, FilesPanel::Search) {
+            self.refresh_code_search(cx);
+        }
         let body = match self.status {
             Status::Connected => div()
                 .flex()

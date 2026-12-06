@@ -166,8 +166,10 @@ export function inlineSourceMap(url: string): string | undefined {
 }
 
 export function resolveSource(source: string, sourceRoot: string | undefined, scriptUrl: string): string {
+  const root = sourceRoot ?? '';
+  const separator = root === '' || root.endsWith('/') ? '' : '/';
   try {
-    return new URL(`${sourceRoot ?? ''}${source}`, scriptUrl).href;
+    return new URL(`${root}${separator}${source}`, scriptUrl).href;
   } catch (error) {
     if (error instanceof TypeError) return source;
     throw error;

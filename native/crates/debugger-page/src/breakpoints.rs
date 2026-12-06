@@ -90,6 +90,12 @@ pub fn key_of(source_url: &str, line: u32) -> String {
     format!("{line}@{source_url}")
 }
 
+/// A breakpoint whose code starts on another line the browser already holds: V8 refuses a second one there, so it
+/// joins that one instead of being sent.
+pub fn lands_on_known(key: &str, landed_key: &str, is_known: impl Fn(&str) -> bool) -> bool {
+    key != landed_key && is_known(landed_key)
+}
+
 /// Adds a breakpoint on the line, or takes away the one there.
 pub fn toggled(list: &[Breakpoint], source_url: &str, line: u32) -> Vec<Breakpoint> {
     let key = key_of(source_url, line);
@@ -165,6 +171,15 @@ pub fn removed(list: &[Breakpoint], key: &str) -> Vec<Breakpoint> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn joins_a_breakpoint_already_where_its_code_lands() {
+        let known = |key: &str| key == "5@http://h/a.ts";
+
+        assert!(lands_on_known("3@http://h/a.ts", "5@http://h/a.ts", known));
+        assert!(!lands_on_known("5@http://h/a.ts", "5@http://h/a.ts", known));
+        assert!(!lands_on_known("3@http://h/a.ts", "4@http://h/a.ts", known));
+    }
 
     #[test]
     fn toggles_switches_and_moves_breakpoints() {

@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::{ops::Range, rc::Rc};
 
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, InteractiveElement as _, IntoElement,
@@ -214,20 +214,25 @@ impl DebuggerPage {
                 .child(t("debugger.sources.empty"))
                 .into_any_element()
         } else {
-            self.render_file_list(rows.len(), window, cx)
+            self.render_file_list(Rc::new(rows), window, cx)
         };
         content
             .child(Input::new(&self.file_filter).small().cleanable(true))
             .child(list)
     }
 
-    fn render_file_list(&self, count: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    /// The rows are worked out once per frame: the list asks for its visible range more than once.
+    fn render_file_list(
+        &self,
+        rows: Rc<Vec<FileRow>>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         uniform_list(
             "file-rows",
-            count,
-            cx.processor(|page, range: Range<usize>, _window, cx| {
+            rows.len(),
+            cx.processor(move |page, range: Range<usize>, _window, cx| {
                 let palette = *cx.palette();
-                let rows = page.shown_rows(cx);
                 range
                     .filter_map(|index| {
                         let row = rows.get(index)?;
@@ -325,7 +330,7 @@ impl DebuggerPage {
     }
 }
 
-fn chevron(is_open: bool) -> Icon {
+pub(crate) fn chevron(is_open: bool) -> Icon {
     let icon = if is_open {
         IconName::ChevronDown
     } else {

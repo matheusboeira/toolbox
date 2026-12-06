@@ -1,9 +1,9 @@
-use std::{collections::HashSet, ops::Range};
+use std::{collections::HashSet, ops::Range, time::Duration};
 
 use gpui::{
     App, AppContext as _, ClickEvent, ClipboardItem, Context, Div, Entity, FontWeight, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled, Subscription, Window, div,
+    StatefulInteractiveElement as _, Styled, Subscription, Task, Window, div,
     prelude::FluentBuilder as _, px, radians, uniform_list,
 };
 use gpui_component::{
@@ -36,6 +36,8 @@ const TREE_INDENT: f32 = REM;
 const TREE_ROW_PADDING: f32 = 0.5 * REM;
 const TREE_CHEVRON_SIZE: f32 = 0.875 * REM;
 const QUARTER_TURN: f32 = std::f32::consts::FRAC_PI_2;
+/// The pause in typing before the text is parsed, so a large document is not parsed on every key.
+const PARSE_DELAY: Duration = Duration::from_millis(250);
 
 /// One visible line of the tree, its texts built once, so scrolling only draws.
 struct TreeRow {
@@ -54,6 +56,9 @@ pub struct JsonPage {
     open_ids: HashSet<String>,
     selected: JsonPath,
     rows: Vec<TreeRow>,
+    is_empty: bool,
+    line_count: usize,
+    parsing: Option<Task<()>>,
     _editor_changes: Subscription,
 }
 
@@ -78,6 +83,9 @@ impl JsonPage {
             open_ids: HashSet::from([ROOT_ID.to_owned()]),
             selected: Vec::new(),
             rows: Vec::new(),
+            is_empty: true,
+            line_count: 0,
+            parsing: None,
             _editor_changes: editor_changes,
         }
     }
@@ -94,8 +102,22 @@ impl JsonPage {
     }
 
     fn text_changed(&mut self, cx: &mut Context<Self>) {
-        self.parsed = parse(&self.text(cx));
-        self.refresh_rows();
+        let text = self.text(cx);
+        self.is_empty = text.is_empty();
+        self.line_count = text.split('\n').count();
+        self.parsing = Some(cx.spawn(async move |page, cx| {
+            cx.background_executor().timer(PARSE_DELAY).await;
+            let parsed = cx
+                .background_executor()
+                .spawn(async move { parse(&text) })
+                .await;
+            page.update(cx, |page, cx| {
+                page.parsed = parsed;
+                page.refresh_rows();
+                cx.notify();
+            })
+            .ok();
+        }));
         cx.notify();
     }
 
@@ -139,11 +161,12 @@ impl JsonPage {
             return;
         }
 
-        let mut open_ids = self.open_ids.clone();
-        if !open_ids.remove(&row.id) {
-            open_ids.insert(row.id.clone());
+        let id = row.id.clone();
+        if !self.open_ids.remove(&id) {
+            self.open_ids.insert(id);
         }
-        self.set_open_ids(open_ids, cx);
+        self.refresh_rows();
+        cx.notify();
     }
 
     fn format(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -178,7 +201,7 @@ impl JsonPage {
 
     fn render_editor_section(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let has_value = self.value().is_some();
-        let is_empty = self.text(cx).is_empty();
+        let is_empty = self.is_empty;
         let palette = *cx.palette();
         let tools = tool_bar()
             .child(
@@ -227,7 +250,7 @@ impl JsonPage {
             ),
             Parsed::Empty => (t("json.paste"), palette.muted_foreground),
             Parsed::Valid(_) => {
-                let count = self.text(cx).split('\n').count();
+                let count = self.line_count;
                 (
                     t_with("json.valid", &[("count", count.into())]),
                     palette.muted_foreground,

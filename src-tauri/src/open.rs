@@ -192,7 +192,7 @@ impl Opener for RunAsAdministrator {
     }
 
     fn command(&self, path: &Path, _line: Option<u64>) -> Command {
-        let quoted = path.display().to_string().replace('\'', "''");
+        let quoted = powershell_quoted(&path.display().to_string());
         let mut command = Command::new("powershell.exe");
 
         command
@@ -201,6 +201,17 @@ impl Opener for RunAsAdministrator {
             .creation_flags(CREATE_NO_WINDOW);
         command
     }
+}
+
+/// PowerShell ends a single-quoted string at a curly quote too, so every kind is doubled.
+fn powershell_quoted(text: &str) -> String {
+    const QUOTES: [char; 5] = ['\'', '\u{2018}', '\u{2019}', '\u{201A}', '\u{201B}'];
+    text.chars()
+        .flat_map(|character| {
+            let count = if QUOTES.contains(&character) { 2 } else { 1 };
+            std::iter::repeat_n(character, count)
+        })
+        .collect()
 }
 
 struct Notepad;
@@ -322,6 +333,11 @@ fn version_of(folder: &Path) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn doubles_every_quote_powershell_ends_a_string_at() {
+        assert_eq!(powershell_quoted("a'b\u{2019}c"), "a''b\u{2019}\u{2019}c");
+    }
 
     fn openers() -> Openers {
         Openers(vec![

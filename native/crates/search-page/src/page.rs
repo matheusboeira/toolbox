@@ -103,7 +103,8 @@ pub struct SearchPage {
     generation: Arc<SearchGeneration>,
     search_task: Option<Task<()>>,
     debounce: Option<Task<()>>,
-    preview_task: Option<Task<()>>,
+    /// The file being read for the preview, so a refresh while it loads does not start it over.
+    preview_task: Option<(String, Task<()>)>,
     _input_changes: Subscription,
 }
 
@@ -238,6 +239,7 @@ impl SearchPage {
         self.search_task = None;
         self.refresh_rows(cx);
         if !self.is_showing_results || self.searched_roots.is_empty() {
+            self.generation.start();
             cx.notify();
             return;
         }
@@ -499,11 +501,15 @@ impl SearchPage {
             self.preview_task = None;
             return;
         };
-        if self
+        let is_loaded = self
             .loaded
             .as_ref()
-            .is_some_and(|loaded| loaded.path == path)
-        {
+            .is_some_and(|loaded| loaded.path == path);
+        let is_loading = self
+            .preview_task
+            .as_ref()
+            .is_some_and(|(loading, _)| *loading == path);
+        if is_loaded || is_loading {
             return;
         }
 
@@ -527,9 +533,11 @@ impl SearchPage {
             };
             (preview, widest_line, colors)
         });
-        self.preview_task = Some(cx.spawn(async move |page, cx| {
+        let loading = path.clone();
+        let task = cx.spawn(async move |page, cx| {
             let (preview, widest_line, colors) = reading.await;
             page.update(cx, |page, cx| {
+                page.preview_task = None;
                 page.loaded = Some(LoadedPreview {
                     path,
                     preview,
@@ -542,7 +550,8 @@ impl SearchPage {
                 cx.notify();
             })
             .ok();
-        }));
+        });
+        self.preview_task = Some((loading, task));
     }
 
     pub(crate) fn open_with(&self, opener: &OpenerInfo, window: &mut Window, cx: &mut App) {

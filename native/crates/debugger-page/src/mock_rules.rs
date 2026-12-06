@@ -8,7 +8,7 @@ use crate::{network_requests::NetworkRequest, urls::split_origin};
 pub const SCRIPT_TEMPLATE: &str = "  return {\n    ...responseBody,\n  };";
 const MIN_STATUS: u16 = 100;
 const MAX_STATUS: u16 = 599;
-const HTTP_OK: u16 = 200;
+pub const HTTP_OK: u16 = 200;
 const EXPORT_VERSION: u64 = 1;
 const DEFAULT_CONTENT_TYPE: &str = "application/json";
 const ALLOW_ORIGIN: &str = "Access-Control-Allow-Origin";
@@ -203,6 +203,25 @@ pub fn is_response_rule(rule: &MockRule) -> bool {
     rule.body_mode == BodyMode::Javascript && rule.is_calling_api
 }
 
+impl MockRule {
+    /// A copy that leaves out the body and script, the large part of a rule.
+    pub fn without_bodies(&self) -> Self {
+        Self {
+            id: self.id.clone(),
+            is_on: self.is_on,
+            method: self.method,
+            url_part: self.url_part.clone(),
+            status: self.status,
+            delay_milliseconds: self.delay_milliseconds,
+            headers: self.headers.clone(),
+            body: String::new(),
+            body_mode: self.body_mode,
+            script: String::new(),
+            is_calling_api: self.is_calling_api,
+        }
+    }
+}
+
 pub fn does_rule_match(rule: &MockRule, method: &str, url: &str) -> bool {
     !rule.url_part.is_empty()
         && url.contains(&rule.url_part)
@@ -262,6 +281,18 @@ pub(crate) fn exact_url_pattern(text: &str) -> String {
         .flat_map(|char| {
             let escape = matches!(char, '\\' | '*' | '?').then_some('\\');
             escape.into_iter().chain([char])
+        })
+        .collect()
+}
+
+/// The server's own headers (CORS, caching) for a body the app replaces, but for those the browser works out again.
+pub fn kept_headers_of(real_headers: &[(String, String)]) -> Vec<MockHeader> {
+    real_headers
+        .iter()
+        .filter(|(name, _)| !RECOMPUTED_HEADERS.contains(&name.to_ascii_lowercase().as_str()))
+        .map(|(name, value)| MockHeader {
+            name: name.clone(),
+            value: value.clone(),
         })
         .collect()
 }
@@ -581,6 +612,20 @@ mod tests {
                 .collect();
 
         assert_eq!(headers, ["x-request: 7", "Content-Type: application/json"]);
+    }
+
+    #[test]
+    fn keeps_the_cross_origin_headers_of_a_replaced_body() {
+        let real = [
+            ("Access-Control-Allow-Origin".to_owned(), "*".to_owned()),
+            ("Content-Encoding".to_owned(), "gzip".to_owned()),
+        ];
+        let names: Vec<String> = kept_headers_of(&real)
+            .into_iter()
+            .map(|header| header.name)
+            .collect();
+
+        assert_eq!(names, ["Access-Control-Allow-Origin"]);
     }
 
     fn request(method: &str, status: Option<u64>) -> NetworkRequest {

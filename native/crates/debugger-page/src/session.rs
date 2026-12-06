@@ -1,12 +1,13 @@
 use std::{
+    future::poll_fn,
     mem,
     path::PathBuf,
     sync::{
         Arc, Mutex,
         mpsc::{self, Sender},
     },
+    task::{Poll, Waker},
     thread,
-    time::Duration,
 };
 
 use gpui::{AsyncWindowContext, Context, Task, WeakEntity, Window};
@@ -15,17 +16,16 @@ use toolbox_core::debugger::{self, Browser, BrowserLink, DebugEvent, Profile};
 
 use crate::page::DebuggerPage;
 
-/// How often messages from the browser reach the page.
-const INBOX_INTERVAL: Duration = Duration::from_millis(16);
-
 /// The Tauri app's identifier: its dedicated browser profiles live under it, so both apps share their logins.
 const APP_IDENTIFIER: &str = "com.toolbox.desktop";
 
-/// What the pump thread hands to the window: messages since the last read, and whether the browser went away.
+/// What the pump thread hands to the window, parsed already: messages since the last read, and whether the browser
+/// went away. The pump wakes the reading as soon as it adds anything, so nothing polls.
 #[derive(Default)]
 struct Inbox {
-    messages: Vec<String>,
+    messages: Vec<Incoming>,
     is_closed: bool,
+    reader: Option<Waker>,
 }
 
 /// The way to the connected browser. Dropping it closes the connection; a browser the app started then quits.
@@ -85,10 +85,17 @@ pub fn start(link: BrowserLink, window: &mut Window, cx: &mut Context<DebuggerPa
     let pump_inbox = Arc::clone(&inbox);
     thread::spawn(move || {
         link.pump(receiver, &|event| {
+            let incoming = match &event {
+                DebugEvent::Message { text } => parse_incoming(text),
+                DebugEvent::Closed => None,
+            };
             let mut inbox = pump_inbox.lock().expect("the inbox lock");
             match event {
-                DebugEvent::Message { text } => inbox.messages.push(text),
+                DebugEvent::Message { .. } => inbox.messages.extend(incoming),
                 DebugEvent::Closed => inbox.is_closed = true,
+            }
+            if let Some(reader) = inbox.reader.take() {
+                reader.wake();
             }
         });
     });
@@ -109,19 +116,24 @@ async fn read_inbox(
     cx: &mut AsyncWindowContext,
 ) {
     loop {
-        cx.background_executor().timer(INBOX_INTERVAL).await;
-        let (messages, is_closed) = {
+        let (messages, is_closed) = poll_fn(|context| {
             let mut inbox = inbox.lock().expect("the inbox lock");
-            (mem::take(&mut inbox.messages), inbox.is_closed)
-        };
+            if inbox.messages.is_empty() && !inbox.is_closed {
+                inbox.reader = Some(context.waker().clone());
+                return Poll::Pending;
+            }
+            Poll::Ready((mem::take(&mut inbox.messages), inbox.is_closed))
+        })
+        .await;
         let is_shown = page.update_in(cx, |page, window, cx| {
-            for text in &messages {
-                page.receive(text, window, cx);
+            let mut is_changed = is_closed;
+            for incoming in messages {
+                is_changed |= page.receive(incoming, window, cx);
             }
             if is_closed {
                 page.closed(cx);
             }
-            if !messages.is_empty() || is_closed {
+            if is_changed {
                 cx.notify();
             }
         });

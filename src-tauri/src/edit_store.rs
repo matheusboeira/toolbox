@@ -22,7 +22,7 @@ pub fn write(folder: &Path, origin: &str, text: Option<&str>) -> io::Result<()> 
         };
     };
     fs::create_dir_all(folder)?;
-    fs::write(path, text)
+    write_whole(&path, text.as_bytes())
 }
 
 /// A large piece of the kept edits (a built script, its map), written once and named by the UI.
@@ -34,7 +34,14 @@ pub fn write_part(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
     let path = part_of(folder, name);
 
     fs::create_dir_all(path.parent().unwrap_or(folder))?;
-    fs::write(path, bytes)
+    write_whole(&path, bytes)
+}
+
+/// Written beside and renamed over, so a crash mid-write leaves the old file whole instead of a truncated one.
+fn write_whole(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let written = path.with_extension("tmp");
+    fs::write(&written, bytes)?;
+    fs::rename(written, path)
 }
 
 pub fn remove_part(folder: &Path, name: &str) -> io::Result<()> {

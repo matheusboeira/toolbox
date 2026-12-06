@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::{
     source_map::{Mapping, RawSourceMap, generated_position, original_position},
     urls::{resolve_source, script_url_pattern},
@@ -18,7 +20,7 @@ pub struct Source {
     pub url: String,
     pub script_id: String,
     pub source_index: Option<usize>,
-    pub lines: Vec<String>,
+    pub lines: Arc<[String]>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -103,7 +105,7 @@ impl LoadedScript {
     }
 }
 
-pub fn source_lines(text: &str) -> Vec<String> {
+pub fn source_lines(text: &str) -> Arc<[String]> {
     text.split('\n')
         .map(|line| line.strip_suffix('\r').unwrap_or(line).to_owned())
         .collect()
@@ -129,7 +131,7 @@ mod tests {
         let (_, sources) = mapped_script();
 
         assert_eq!(sources[0].url, "http://h/src/app.ts");
-        assert_eq!(sources[0].lines, vec!["a", "b", "c", "d"]);
+        assert_eq!(*sources[0].lines, ["a", "b", "c", "d"]);
     }
 
     #[test]

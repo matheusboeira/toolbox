@@ -8,11 +8,10 @@ use gpui_component::{
 use serde_json::{Value, json};
 use toolbox_i18n::{Param, t, t_with};
 
+use crate::protocol::failure;
 use crate::{
-    line_edits::{
-        BuiltScript, FileEdit, HTTP_OK, PendingEdit, file_edit, restored_block, restored_files,
-    },
-    mock_rules::base64_of,
+    line_edits::{BuiltScript, FileEdit, PendingEdit, file_edit, restored_block, restored_files},
+    mock_rules::{HTTP_OK, MockHeader, kept_headers_of},
     mocks::body_text,
     page::DebuggerPage,
     protocol::Reply,
@@ -32,11 +31,7 @@ fn notify(
 }
 
 fn notify_edit_failed(message: String, window: &mut Window, cx: &mut Context<DebuggerPage>) {
-    let note = Notification::new()
-        .with_type(NotificationType::Error)
-        .title(t("debugger.lineEdit.failed"))
-        .message(message);
-    window.push_notification(note, cx);
+    window.push_notification(failure(t("debugger.lineEdit.failed"), message), cx);
 }
 
 impl DebuggerPage {
@@ -165,7 +160,7 @@ impl DebuggerPage {
         );
         match edit {
             Ok(edit) => {
-                self.apply_edit(edit, &[script_url]);
+                self.apply_edit(edit, &[script_url], cx);
                 self.keep_edits(window, cx);
                 self.file_editor = None;
                 notify(
@@ -191,10 +186,15 @@ impl DebuggerPage {
         Some(self.scripts.get(&source.script_id)?.url.clone())
     }
 
-    pub(crate) fn apply_edit(&mut self, edit: FileEdit, script_urls: &[String]) {
+    pub(crate) fn apply_edit(
+        &mut self,
+        edit: FileEdit,
+        script_urls: &[String],
+        cx: &mut Context<Self>,
+    ) {
         self.line_edits.edits = edit.next;
         for script_url in script_urls {
-            self.line_edits.serve(script_url);
+            self.serve(script_url, cx);
         }
         self.apply_fetch_patterns();
         self.line_edits.is_reload_pending = true;
@@ -203,6 +203,27 @@ impl DebuggerPage {
             self.colors.remove(&shown.source_url);
         }
         self.code_search.mark_stale();
+    }
+
+    fn serve(&mut self, script_url: &str, cx: &mut Context<Self>) {
+        let Some(serving) = self.line_edits.serving(script_url) else {
+            self.line_edits.serving.remove(script_url);
+            return;
+        };
+        let task = cx.spawn(async move |page, cx| {
+            let script_url = serving.script_url.clone();
+            let overrides = cx
+                .background_executor()
+                .spawn(async move { serving.overrides() })
+                .await;
+            page.update(cx, |page, _| {
+                page.line_edits.serving.remove(&script_url);
+                page.line_edits.overrides.extend(overrides);
+                page.apply_fetch_patterns();
+            })
+            .ok();
+        });
+        self.line_edits.serving.insert(script_url.to_owned(), task);
     }
 
     pub(crate) fn restore_files(
@@ -243,7 +264,7 @@ impl DebuggerPage {
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
-        self.apply_edit(edit, &script_urls);
+        self.apply_edit(edit, &script_urls, cx);
         self.keep_edits(window, cx);
         notify(NotificationType::Success, t(message_key), window, cx);
         cx.notify();
@@ -261,13 +282,23 @@ impl DebuggerPage {
             return false;
         }
         let request_id = params["requestId"].as_str().unwrap_or_default().to_owned();
-        if status != Some(HTTP_OK) {
+        if status != Some(u64::from(HTTP_OK)) {
             self.continue_request(&request_id);
             return true;
         }
+        let real_headers: Vec<(String, String)> = params["responseHeaders"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|header| {
+                let text = |key: &str| header[key].as_str().unwrap_or_default().to_owned();
+                (text("name"), text("value"))
+            })
+            .collect();
         let reply = Reply::OverrideBody {
             request_id: request_id.clone(),
             url: url.to_owned(),
+            headers: kept_headers_of(&real_headers),
         };
         self.call_in_tab(
             reply,
@@ -287,7 +318,7 @@ impl DebuggerPage {
 
     pub(crate) fn override_body_replied(
         &mut self,
-        (request_id, url): (&str, &str),
+        (request_id, url, mut headers): (&str, &str, Vec<MockHeader>),
         result: Option<&Value>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -297,21 +328,30 @@ impl DebuggerPage {
             .line_edits
             .overrides
             .get(url)
-            .filter(|kept| body.as_deref() == Some(kept.original.as_str()))
-            .map(|kept| kept.served.clone())
+            .filter(|kept| body.as_deref() == Some(kept.original()))
+            .map(|kept| Arc::clone(&kept.served))
         else {
             self.continue_request(request_id);
             self.drop_stale(url, window, cx);
             return;
         };
+        if !headers
+            .iter()
+            .any(|header| header.name.eq_ignore_ascii_case("content-type"))
+        {
+            headers.push(MockHeader {
+                name: "Content-Type".to_owned(),
+                value: SCRIPT_CONTENT_TYPE.to_owned(),
+            });
+        }
         self.call_in_tab(
             Reply::Ignored,
             "Fetch.fulfillRequest",
             json!({
                 "requestId": request_id,
                 "responseCode": HTTP_OK,
-                "responseHeaders": [{ "name": "Content-Type", "value": SCRIPT_CONTENT_TYPE }],
-                "body": base64_of(&served),
+                "responseHeaders": headers,
+                "body": &*served,
             }),
         );
     }
