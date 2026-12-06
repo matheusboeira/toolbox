@@ -16,6 +16,7 @@ use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
 
 use crate::files::chevron;
 use crate::{
+    column_widths::ColumnSide,
     edit_value::{ValueEditing, initial_edit_text, is_editable_scope},
     files::{TEXT_XS, panel_card},
     inspect::scope_path,
@@ -25,7 +26,6 @@ use crate::{
     variables::{Owner, RowParent, Variable, VariableRow, variable_rows},
 };
 
-const SIDEBAR_WIDTH: f32 = 18. * REM;
 const ROW_RADIUS: f32 = 0.375 * REM;
 const SMALL_ICON_SIZE: f32 = 0.75 * REM;
 const NESTING_INDENT: f32 = 0.75 * REM;
@@ -72,8 +72,9 @@ impl DebuggerPage {
     pub(crate) fn render_sidebar(&self, cx: &mut Context<Self>) -> Div {
         let palette = *cx.palette();
         panel_card(&palette)
-            .w(px(SIDEBAR_WIDTH))
-            .flex_shrink_0()
+            .w(px(self.sidebar_width))
+            .min_w(px(ColumnSide::End.limits().min))
+            .flex_shrink(1.)
             .child(self.render_side_tabs(&palette, cx))
             .map(|card| match self.side_tab {
                 SideTab::Debug => card.children(self.render_debug_tab(&palette, cx)),

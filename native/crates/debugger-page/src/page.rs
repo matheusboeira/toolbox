@@ -1,21 +1,23 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use gpui::{
-    AppContext as _, Context, Entity, FocusHandle, InteractiveElement as _, IntoElement,
-    KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement as _, Render, Styled as _,
-    Subscription, Task, UniformListScrollHandle, Window, div, px,
+    AppContext as _, Context, Div, DragMoveEvent, Entity, FocusHandle, InteractiveElement as _,
+    IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement as _, Render,
+    Styled as _, Subscription, Task, UniformListScrollHandle, Window, div, px,
 };
 use gpui_component::input::{InputEvent, InputState};
 use search_page::syntax::LineColors;
 use toolbox_core::debugger::{Browser, Profile};
 use toolbox_i18n::t;
 use toolbox_storage::AppStore as _;
-use toolbox_theme::REM;
+use toolbox_theme::{ActivePalette as _, REM};
 
 use crate::{
     breakpoints::{BREAKPOINTS_ACTIVE_KEY, BREAKPOINTS_KEY, Breakpoint, RuleEditing},
     code_search::CodeSearch,
     code_selection::CodeSelection,
+    column_handles::ColumnDrag,
+    column_widths::{CODE_MIN_WIDTH, ColumnSide, stored_width},
     console::Console,
     file_editor::FileEditor,
     file_rows::COLLAPSED_FOLDERS_KEY,
@@ -36,7 +38,6 @@ use crate::{
 
 const BROWSER_KEY: &str = "toolbox.debugger.browser";
 const PAGE_GAP: f32 = REM;
-const COLUMN_GAP: f32 = 0.5 * REM;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -117,6 +118,9 @@ pub struct DebuggerPage {
     pub(crate) file_filter: Entity<InputState>,
     pub(crate) files_panel: Option<FilesPanel>,
     pub(crate) last_files_panel: FilesPanel,
+    pub(crate) files_width: f32,
+    pub(crate) sidebar_width: f32,
+    pub(crate) dragged_column: Option<ColumnSide>,
     pub(crate) code_search: CodeSearch,
     pub(crate) collapsed_folders: HashSet<String>,
     pub(crate) is_internal_shown: bool,
@@ -161,6 +165,8 @@ impl DebuggerPage {
         let side_tab: Option<String> = cx.store().get(SIDE_TAB_KEY);
         let stored_panel: Option<String> = cx.store().get(FILES_PANEL_KEY);
         let files_panel = FilesPanel::stored(stored_panel.as_deref());
+        let files_width: Option<String> = cx.store().get(ColumnSide::Start.key());
+        let sidebar_width: Option<String> = cx.store().get(ColumnSide::End.key());
         let are_active: Option<String> = cx.store().get(BREAKPOINTS_ACTIVE_KEY);
         let stored_browser: Option<String> = cx.store().get(BROWSER_KEY);
         let collapsed: Vec<String> = cx.store().get(COLLAPSED_FOLDERS_KEY).unwrap_or_default();
@@ -223,6 +229,9 @@ impl DebuggerPage {
             file_filter,
             files_panel,
             last_files_panel: files_panel.unwrap_or(FilesPanel::Files),
+            files_width: stored_width(files_width.as_deref(), ColumnSide::Start),
+            sidebar_width: stored_width(sidebar_width.as_deref(), ColumnSide::End),
+            dragged_column: None,
             code_search,
             collapsed_folders: collapsed.into_iter().collect(),
             is_internal_shown: false,
@@ -355,6 +364,38 @@ impl DebuggerPage {
     }
 }
 
+impl DebuggerPage {
+    /// The side columns give way down to their minimum before the code goes under its own.
+    fn render_columns(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let palette = *cx.palette();
+        let files = self.files_panel.map(|panel| {
+            [
+                self.render_files(panel, window, cx).into_any_element(),
+                self.render_column_handle(ColumnSide::Start, &palette, cx)
+                    .into_any_element(),
+            ]
+        });
+        div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .on_drag_move(
+                cx.listener(|page, event: &DragMoveEvent<ColumnDrag>, _, cx| {
+                    page.drag_column(event, cx)
+                }),
+            )
+            .on_drop(cx.listener(|page, _: &ColumnDrag, _, cx| page.finish_column_drag(cx)))
+            .children(files.into_iter().flatten())
+            .child(
+                self.render_code(cx)
+                    .min_w(px(CODE_MIN_WIDTH))
+                    .flex_shrink_0(),
+            )
+            .child(self.render_column_handle(ColumnSide::End, &palette, cx))
+            .child(self.render_sidebar(cx))
+    }
+}
+
 fn step_of(keystroke: &Keystroke) -> Option<Step> {
     match (keystroke.key.as_str(), keystroke.modifiers.shift) {
         ("f5", false) => Some(Step::Resume),
@@ -371,17 +412,7 @@ impl Render for DebuggerPage {
             self.refresh_code_search(cx);
         }
         let body = match self.status {
-            Status::Connected => div()
-                .flex()
-                .flex_1()
-                .min_h_0()
-                .gap(px(COLUMN_GAP))
-                .children(
-                    self.files_panel
-                        .map(|panel| self.render_files(panel, window, cx)),
-                )
-                .child(self.render_code(cx))
-                .child(self.render_sidebar(cx)),
+            Status::Connected => self.render_columns(window, cx),
             Status::Disconnected | Status::Connecting => self.render_connect(cx),
         };
 

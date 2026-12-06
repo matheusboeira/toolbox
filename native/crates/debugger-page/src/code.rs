@@ -92,7 +92,7 @@ impl DebuggerPage {
                 .p(px(2.5 * REM))
                 .text_size(px(TEXT_SM))
                 .text_color(palette.muted_foreground)
-                .child(t("debugger.pickSource")),
+                .child(div().w_full().text_center().child(t("debugger.pickSource"))),
         };
 
         panel_card(&palette)

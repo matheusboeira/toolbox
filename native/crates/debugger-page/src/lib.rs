@@ -4,6 +4,8 @@ mod breakpoints;
 mod code;
 mod code_search;
 mod code_selection;
+mod column_handles;
+mod column_widths;
 mod connect;
 mod console;
 mod console_entries;

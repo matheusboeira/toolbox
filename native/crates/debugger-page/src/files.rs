@@ -12,6 +12,7 @@ use toolbox_storage::AppStore as _;
 use toolbox_theme::{ActivePalette as _, Palette, REM};
 
 use crate::{
+    column_widths::ColumnSide,
     file_rows::{COLLAPSED_FOLDERS_KEY, FileRow, FileRowOptions, file_rows},
     line_edits::edited_files,
     page::DebuggerPage,
@@ -69,7 +70,6 @@ pub(crate) const PANEL_RADIUS: f32 = 0.75 * REM;
 pub(crate) const PANEL_HEADER_HEIGHT: f32 = 2.5 * REM;
 pub(crate) const TEXT_XS: f32 = 0.75 * REM;
 const TEXT_SM: f32 = 0.875 * REM;
-const FILES_WIDTH: f32 = 16. * REM;
 const ROW_HEIGHT: f32 = 1.5 * REM;
 const ROW_RADIUS: f32 = 0.375 * REM;
 const CHEVRON_SIZE: f32 = 0.875 * REM;
@@ -186,8 +186,9 @@ impl DebuggerPage {
         };
 
         panel_card(&palette)
-            .w(px(FILES_WIDTH))
-            .flex_shrink_0()
+            .w(px(self.files_width))
+            .min_w(px(ColumnSide::Start.limits().min))
+            .flex_shrink(1.)
             .child(self.render_files_header(panel, &palette))
             .child(content)
     }
