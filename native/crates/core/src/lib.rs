@@ -5,6 +5,7 @@
 pub mod debugger;
 #[path = "../../../../src-tauri/src/edit_store.rs"]
 pub mod edit_store;
+pub mod editors;
 #[path = "../../../../src-tauri/src/file_kind.rs"]
 pub mod file_kind;
 #[path = "../../../../src-tauri/src/open.rs"]

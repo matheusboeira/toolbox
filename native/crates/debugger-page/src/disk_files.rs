@@ -3,8 +3,13 @@ use std::path::{Path, PathBuf};
 use gpui::{Context, Window};
 use gpui_component::WindowExt as _;
 use search_page::open_file;
-use toolbox_core::{open::Openers, preview::Preview};
+use toolbox_core::{
+    editors::{PREFERRED_EDITOR_KEY, preferring},
+    open::Openers,
+    preview::Preview,
+};
 use toolbox_i18n::t;
+use toolbox_storage::AppStore as _;
 
 use crate::protocol::failure;
 use crate::{page::DebuggerPage, project_folder::disk_path_of, scripts::Source};
@@ -63,11 +68,14 @@ impl DebuggerPage {
         .detach();
     }
 
-    /// The file opens in the first app that handles its extension, as search's "Go to file" does.
+    /// The file opens in the editor picked in search's "Go to file", else the first app that handles it.
     pub(crate) fn go_to_file(&self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+        let editor: Option<String> = cx.store().get(PREFERRED_EDITOR_KEY);
         let detect = cx.background_executor().spawn(async move {
             let openers = Openers::detect();
-            let opener = openers.for_path(Path::new(&path)).into_iter().next();
+            let opener = preferring(openers.for_path(Path::new(&path)), editor.as_deref())
+                .into_iter()
+                .next();
             (openers, opener, path)
         });
         cx.spawn_in(window, async move |page, cx| {

@@ -14,13 +14,19 @@ pub trait Opener: Send + Sync {
     fn label_key(&self, path: &Path) -> &'static str;
     fn handles(&self, path: &Path) -> bool;
     fn command(&self, path: &Path, line: Option<u64>) -> Command;
+
+    /// An editor the user may pick to open text files with by default.
+    fn is_editor(&self) -> bool {
+        false
+    }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OpenerInfo {
     pub id: &'static str,
     pub label_key: &'static str,
+    pub is_editor: bool,
 }
 
 pub struct Openers(Vec<Box<dyn Opener>>);
@@ -37,13 +43,17 @@ impl Openers {
             openers.push(Box::new(VsCode(program)));
         }
 
+        if let Some(program) = existing(&[local_app_data().join(r"Programs\Zed\bin\zed.exe")]) {
+            openers.push(Box::new(Zed(program)));
+        }
+
         if let Some(program) = existing(&[program_files().join(r"Notepad++\notepad++.exe")]) {
             openers.push(Box::new(NotepadPlusPlus(program)));
         }
 
+        openers.push(Box::new(Notepad));
         openers.push(Box::new(SystemDefault));
         openers.push(Box::new(RunAsAdministrator));
-        openers.push(Box::new(Notepad));
 
         if let Some(program) = existing(&[local_app_data().join(r"Microsoft\WindowsApps\wt.exe")]) {
             openers.push(Box::new(TerminalHere(program)));
@@ -60,6 +70,7 @@ impl Openers {
             .map(|opener| OpenerInfo {
                 id: opener.id(),
                 label_key: opener.label_key(path),
+                is_editor: opener.is_editor(),
             })
             .collect()
     }
@@ -85,6 +96,10 @@ impl Openers {
 struct RadStudio(PathBuf);
 
 impl Opener for RadStudio {
+    fn is_editor(&self) -> bool {
+        true
+    }
+
     fn id(&self) -> &'static str {
         "rad-studio"
     }
@@ -107,6 +122,10 @@ impl Opener for RadStudio {
 struct VsCode(PathBuf);
 
 impl Opener for VsCode {
+    fn is_editor(&self) -> bool {
+        true
+    }
+
     fn id(&self) -> &'static str {
         "vs-code"
     }
@@ -128,9 +147,41 @@ impl Opener for VsCode {
     }
 }
 
+struct Zed(PathBuf);
+
+impl Opener for Zed {
+    fn is_editor(&self) -> bool {
+        true
+    }
+
+    fn id(&self) -> &'static str {
+        "zed"
+    }
+
+    fn label_key(&self, _path: &Path) -> &'static str {
+        "zed"
+    }
+
+    fn handles(&self, path: &Path) -> bool {
+        is_text(path)
+    }
+
+    fn command(&self, path: &Path, line: Option<u64>) -> Command {
+        let mut command = Command::new(&self.0);
+        command
+            .arg(format!("{}:{}", path.display(), line.unwrap_or(1)))
+            .creation_flags(CREATE_NO_WINDOW);
+        command
+    }
+}
+
 struct NotepadPlusPlus(PathBuf);
 
 impl Opener for NotepadPlusPlus {
+    fn is_editor(&self) -> bool {
+        true
+    }
+
     fn id(&self) -> &'static str {
         "notepad-plus-plus"
     }
@@ -217,6 +268,10 @@ fn powershell_quoted(text: &str) -> String {
 struct Notepad;
 
 impl Opener for Notepad {
+    fn is_editor(&self) -> bool {
+        true
+    }
+
     fn id(&self) -> &'static str {
         "notepad"
     }
@@ -386,6 +441,21 @@ mod tests {
                 .open("rad-studio", Path::new("a.pdf"), None)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn falls_back_to_notepad_without_an_editor() {
+        let openers = Openers(vec![Box::new(Notepad), Box::new(SystemDefault)]);
+
+        assert_eq!(openers.for_path(Path::new("a.ts"))[0].id, "notepad");
+    }
+
+    #[test]
+    fn zed_jumps_to_the_line() {
+        let command = Zed(PathBuf::from("zed.exe")).command(Path::new(r"C:\a\b.ts"), Some(7));
+        let arguments: Vec<_> = command.get_args().collect();
+
+        assert_eq!(arguments, [r"C:\a\b.ts:7"]);
     }
 
     #[test]

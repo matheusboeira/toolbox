@@ -162,7 +162,7 @@ impl SearchPage {
                     ),
             )
             .child(self.favorite_button(file, palette, cx))
-            .child(self.go_to_file(loaded.map_or(&[], |loaded| loaded.openers.as_slice()), cx))
+            .child(self.go_to_file(loaded, palette, cx))
     }
 
     fn favorite_button(
@@ -192,15 +192,21 @@ impl SearchPage {
             .on_click(cx.listener(|page, _: &ClickEvent, _, cx| page.toggle_favorite(cx)))
     }
 
-    fn go_to_file(&self, openers: &[OpenerInfo], cx: &mut Context<Self>) -> DropdownButton {
-        let choices: Vec<(&'static str, &'static str)> = openers
-            .iter()
-            .map(|opener| (opener.id, opener.label_key))
-            .collect();
+    fn go_to_file(
+        &self,
+        loaded: Option<&LoadedPreview>,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> DropdownButton {
+        let choices: Vec<OpenerInfo> =
+            loaded.map_or_else(Vec::new, |loaded| loaded.openers.clone());
+        let missing: Vec<OpenerInfo> =
+            loaded.map_or_else(Vec::new, |loaded| loaded.missing_editors.clone());
+        let preferred = self.preferred_editor.clone();
         let default = choices.first().copied();
         let label = default.map_or_else(
             || t("search.goToFile.button"),
-            |(_, label_key)| opener_label(label_key),
+            |opener| opener_label(opener.label_key),
         );
         let page = cx.entity().downgrade();
         let main = Button::new("open-default")
@@ -208,10 +214,11 @@ impl SearchPage {
             .label(label)
             .disabled(default.is_none())
             .on_click(cx.listener(move |page, _: &ClickEvent, window, cx| {
-                if let Some((id, label_key)) = default {
-                    page.open_with(&OpenerInfo { id, label_key }, window, cx);
+                if let Some(opener) = default {
+                    page.open_with(&opener, window, cx);
                 }
             }));
+        let badge_colors = (palette.muted, palette.muted_foreground);
 
         DropdownButton::new("go-to-file")
             .outline()
@@ -222,18 +229,22 @@ impl SearchPage {
             .dropdown_menu(move |menu, _, _| {
                 let menu = choices.iter().fold(
                     menu.label(t("search.goToFile.openWith")),
-                    |menu, &(id, label_key)| {
+                    |menu, &opener| {
                         let page = page.clone();
-                        menu.item(PopupMenuItem::new(opener_label(label_key)).on_click(
-                            move |_, window, cx| {
-                                page.update(cx, |page, cx| {
-                                    page.open_with(&OpenerInfo { id, label_key }, window, cx)
-                                })
-                                .ok();
-                            },
-                        ))
+                        let is_picked = opener.is_editor && preferred.as_deref() == Some(opener.id);
+                        menu.item(
+                            PopupMenuItem::new(opener_label(opener.label_key))
+                                .checked(is_picked)
+                                .on_click(move |_, window, cx| {
+                                    page.update(cx, |page, cx| page.open_with(&opener, window, cx))
+                                        .ok();
+                                }),
+                        )
                     },
                 );
+                let menu = missing.iter().fold(menu, |menu, opener| {
+                    menu.item(missing_editor_item(opener.label_key, badge_colors))
+                });
                 let page = page.clone();
                 menu.separator().item(
                     PopupMenuItem::new(t("search.goToFile.copyPath"))
@@ -396,6 +407,30 @@ impl SearchPage {
             current.map(|found| found.line as u64 + 1),
         )
     }
+}
+
+/// An editor this machine lacks: shown, so the user knows it could open files there, but not offered.
+fn missing_editor_item(
+    label_key: &'static str,
+    (background, foreground): (Hsla, Hsla),
+) -> PopupMenuItem {
+    PopupMenuItem::element(move |_, _| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(0.5 * REM))
+            .child(opener_label(label_key))
+            .child(
+                div()
+                    .rounded(px(0.375 * REM))
+                    .bg(background)
+                    .px(px(0.375 * REM))
+                    .text_size(px(TEXT_XS))
+                    .text_color(foreground)
+                    .child(t("search.goToFile.notInstalled")),
+            )
+    })
+    .disabled(true)
 }
 
 fn opener_label(label_key: &str) -> String {

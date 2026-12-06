@@ -211,6 +211,7 @@
       "button": "Ir para o arquivo",
       "more": "Outras formas de abrir",
       "openWith": "Abrir com",
+      "notInstalled": "Não instalado",
       "copyPath": "Copiar caminho",
       "pathCopied": "Caminho copiado",
       "copyFailed": "Não foi possível copiar o caminho",
@@ -224,6 +225,7 @@
   "openers": {
     "rad-studio": "Abrir no RAD Studio (Delphi)",
     "vs-code": "Abrir no VS Code",
+    "zed": "Abrir no Zed",
     "notepad-plus-plus": "Abrir no Notepad++",
     "default": "Abrir com o app padrão",
     "run": "Executar",
