@@ -16,7 +16,7 @@ use gpui_component::{
     notification::{Notification, NotificationType},
 };
 use gpui_kit_assets::IconName;
-use search_page::opener_label;
+use search_page::{OpenChoices, OpenHandler, open_with_menu, opener_label};
 use toolbox_core::editors::{PREFERRED_EDITOR_KEY, missing_editors};
 use toolbox_i18n::{Param, t, t_with};
 use toolbox_storage::AppStore as _;
@@ -26,7 +26,6 @@ use crate::{
     code::{CODE_PADDING, GUTTER_END_PADDING, GUTTER_WIDTH, LINE_HEIGHT},
     files::TEXT_XS,
     line_edit::{LineRange, edited_line_count, range_text},
-    open_menu::{OpenChoices, open_with_menu},
     page::DebuggerPage,
     project_folder::disk_path_of,
     scripts::Source,
@@ -281,13 +280,19 @@ impl DebuggerPage {
             (Some(_), Some(opener)) => opener_label(opener.label_key),
             (Some(_), None) => t("search.goToFile.button"),
         };
-        let choices = Rc::new(OpenChoices {
+        let choices = OpenChoices {
             openers,
             missing,
             preferred,
-            line: self.pointed_line().map(|line| line + 1),
-            path: path.clone().unwrap_or_default(),
+            line: self.pointed_line().map(|line| u64::from(line) + 1),
             note_color: cx.palette().muted_foreground,
+        };
+        let (page, menu_path) = (cx.entity().downgrade(), path.clone().unwrap_or_default());
+        let on_open: OpenHandler = Rc::new(move |opener, window, cx| {
+            page.update(cx, |page, cx| {
+                page.open_with(opener, &menu_path, window, cx)
+            })
+            .ok();
         });
         let main_path = path.clone();
         let main = Button::new("open-in-editor")
@@ -299,14 +304,13 @@ impl DebuggerPage {
                     page.open_with(&opener, path, window, cx);
                 }
             }));
-        let page = cx.entity().downgrade();
         DropdownButton::new("go-to-file")
             .outline()
             .small()
             .disabled(path.is_none())
             .menu_accessibility_label(t("search.goToFile.more"))
             .button(main)
-            .dropdown_menu(move |menu, _, _| open_with_menu(menu, &choices, &page))
+            .dropdown_menu(move |menu, _, _| open_with_menu(menu, &choices, &on_open))
     }
 
     fn render_edit_count(

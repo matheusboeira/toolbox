@@ -3,6 +3,7 @@ mod body;
 mod favorites;
 mod find;
 mod kind;
+mod open_menu;
 mod page;
 mod preview;
 mod recent;
@@ -18,6 +19,7 @@ pub mod syntax;
 mod tree_colors;
 
 pub use bar::option_toggles;
+pub use open_menu::{OpenChoices, OpenHandler, open_with_menu};
 pub use page::{SearchPage, open_file};
 pub use preview::opener_label;
 pub use results::match_style;

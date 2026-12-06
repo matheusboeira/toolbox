@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::{ops::Range, rc::Rc};
 
 use gpui::{
     AnyElement, ClickEvent, Context, FontWeight, HighlightStyle, Hsla, InteractiveElement as _,
@@ -27,6 +27,7 @@ use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
 use crate::{
     favorites::UNKNOWN_SIZE,
     kind::{extension_of, file_kind_of},
+    open_menu::{OpenChoices, OpenHandler, open_with_menu},
     page::{LoadedPreview, SearchPage},
     results::{CARD_HEADER_HEIGHT, CARD_RADIUS, match_style},
     rows::{byte_ranges, expand_tabs, folder_of},
@@ -226,7 +227,19 @@ impl SearchPage {
                     page.open_with(&opener, window, cx);
                 }
             }));
-        let badge_colors = (palette.muted, palette.muted_foreground);
+        let choices = OpenChoices {
+            openers: choices,
+            missing,
+            preferred,
+            line: self.line(),
+            note_color: palette.muted_foreground,
+        };
+        let open_page = page.clone();
+        let on_open: OpenHandler = Rc::new(move |opener, window, cx| {
+            open_page
+                .update(cx, |page, cx| page.open_with(opener, window, cx))
+                .ok();
+        });
 
         DropdownButton::new("go-to-file")
             .outline()
@@ -235,26 +248,8 @@ impl SearchPage {
             .menu_accessibility_label(t("search.goToFile.more"))
             .button(main)
             .dropdown_menu(move |menu, _, _| {
-                let menu = choices.iter().fold(
-                    menu.label(t("search.goToFile.openWith")),
-                    |menu, &opener| {
-                        let page = page.clone();
-                        let is_picked = opener.is_editor && preferred.as_deref() == Some(opener.id);
-                        menu.item(
-                            PopupMenuItem::new(opener_label(opener.label_key))
-                                .checked(is_picked)
-                                .on_click(move |_, window, cx| {
-                                    page.update(cx, |page, cx| page.open_with(&opener, window, cx))
-                                        .ok();
-                                }),
-                        )
-                    },
-                );
-                let menu = missing.iter().fold(menu, |menu, opener| {
-                    menu.item(missing_editor_item(opener.label_key, badge_colors))
-                });
                 let page = page.clone();
-                menu.separator().item(
+                open_with_menu(menu, &choices, &on_open).item(
                     PopupMenuItem::new(t("search.goToFile.copyPath"))
                         .icon(IconName::Copy)
                         .on_click(move |_, window, cx| {
@@ -418,29 +413,6 @@ impl SearchPage {
 }
 
 /// An editor this machine lacks: shown, so the user knows it could open files there, but not offered.
-pub(crate) fn missing_editor_item(
-    label_key: &'static str,
-    (background, foreground): (Hsla, Hsla),
-) -> PopupMenuItem {
-    PopupMenuItem::element(move |_, _| {
-        div()
-            .flex()
-            .items_center()
-            .gap(px(0.5 * REM))
-            .child(opener_label(label_key))
-            .child(
-                div()
-                    .rounded(px(0.375 * REM))
-                    .bg(background)
-                    .px(px(0.375 * REM))
-                    .text_size(px(TEXT_XS))
-                    .text_color(foreground)
-                    .child(t("search.goToFile.notInstalled")),
-            )
-    })
-    .disabled(true)
-}
-
 pub fn opener_label(label_key: &str) -> String {
     t(&format!("openers.{label_key}"))
 }
