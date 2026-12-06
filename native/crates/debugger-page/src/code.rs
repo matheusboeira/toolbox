@@ -33,8 +33,11 @@ use crate::{
     urls::path_of,
 };
 
-pub(crate) const LINE_HEIGHT: f32 = TEXT_XS * 1.625;
-const GUTTER_WIDTH: f32 = 4. * REM;
+/// Whole pixels: the code list and the editor round a fractional row height in opposite directions.
+pub(crate) const LINE_HEIGHT: f32 = 20.;
+pub(crate) const GUTTER_WIDTH: f32 = 4. * REM;
+/// Between a line number and its code.
+pub(crate) const GUTTER_END_PADDING: f32 = 0.75 * REM;
 const DOT_SIZE: f32 = 0.5 * REM;
 const RULE_DOT_RADIUS: f32 = 2.;
 const PAUSED_BAR_WIDTH: f32 = 2.;
@@ -533,7 +536,7 @@ impl DebuggerPage {
                         .justify_end()
                         .gap(px(0.375 * REM))
                         .w(px(GUTTER_WIDTH))
-                        .pr(px(0.75 * REM))
+                        .pr(px(GUTTER_END_PADDING))
                         .text_color(palette.muted_foreground)
                         .tooltip(move |window, cx| {
                             gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx)

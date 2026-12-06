@@ -1,23 +1,26 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, ops::Range, rc::Rc};
 
 use gpui::{
-    AppContext as _, ClickEvent, ClipboardItem, Context, Div, Entity, InteractiveElement as _,
-    KeyDownEvent, ParentElement as _, Styled as _, Subscription, Window, div,
+    App, AppContext as _, ClickEvent, ClipboardItem, Context, Div, Entity, InteractiveElement as _,
+    KeyDownEvent, ParentElement as _, Styled as _, Subscription, WeakEntity, Window, div, font,
     prelude::FluentBuilder as _, px,
 };
 use gpui_component::{
     Disableable as _, Icon, Selectable as _, Sizable as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
-    input::{Editor, EditorState, InputEvent, Position},
+    input::{
+        Editor, EditorState, GutterStyle, InputEvent, LineDecoration, LineDecorationCollection,
+        LineDecorationProvider, Position,
+    },
     kbd::Kbd,
     notification::{Notification, NotificationType},
 };
 use gpui_kit_assets::IconName;
 use toolbox_i18n::{Param, t, t_with};
-use toolbox_theme::{CONTROL_RADIUS, MONO_FONT, Palette, REM};
+use toolbox_theme::{ActivePalette as _, CONTROL_RADIUS, MONO_FONT, Palette, REM};
 
 use crate::{
-    code::{CODE_PADDING, LINE_HEIGHT},
+    code::{CODE_PADDING, GUTTER_END_PADDING, GUTTER_WIDTH, LINE_HEIGHT},
     files::TEXT_XS,
     line_edit::{LineRange, edited_line_count, range_text},
     page::DebuggerPage,
@@ -31,8 +34,10 @@ const ACTIONS_GAP: f32 = 0.25 * REM;
 const ACTION_HEIGHT: f32 = 1.5 * REM;
 const EDIT_DOT_SIZE: f32 = 0.5 * REM;
 const FLOATING_INSET: f32 = REM;
-/// gpui-component's editor sets its rows 1.5 times its text size, a constant it keeps private.
-const EDITOR_LINE_HEIGHT: f64 = 1.5 * TEXT_XS as f64;
+/// gpui-component pads a code editor's line numbers by its size's padding, but never by more than this.
+const EDITOR_GUTTER_PADDING: f32 = 6.;
+/// gpui-component leaves room for this many digits however short the file.
+const EDITOR_MIN_DIGITS: usize = 3;
 const EDITOR_LANGUAGES: [(&str, &str); 6] = [
     ("js", "javascript"),
     ("mjs", "javascript"),
@@ -46,7 +51,37 @@ const EDITOR_LANGUAGES: [(&str, &str); 6] = [
 pub(crate) struct FileEditor {
     pub source_url: String,
     pub state: Entity<EditorState>,
+    /// Puts the line numbers where the code view has them: the editor sizes its gutter to their digits.
+    ///
+    /// shortcut: measured when the editor opens, so an edit that adds a digit to the line count shifts the numbers
+    /// by one digit until it opens again.
+    gutter_inset: f32,
+    _current_line: LineDecorationCollection,
     _entries: Subscription,
+}
+
+/// The cursor's line takes the background the code view gives the line it points at.
+struct CurrentLine(WeakEntity<EditorState>);
+
+impl LineDecorationProvider for CurrentLine {
+    fn line_decorations(&self, rows: Range<usize>, cx: &App) -> Vec<LineDecoration> {
+        let Some(state) = self.0.upgrade() else {
+            return Vec::new();
+        };
+        let row = state.read(cx).cursor_position().line as usize;
+        rows.contains(&row)
+            .then(|| LineDecoration::new(row).with_background(cx.palette().selected))
+            .into_iter()
+            .collect()
+    }
+}
+
+fn gutter_inset(line_count: usize, window: &Window) -> f32 {
+    let text_system = window.text_system();
+    let font_id = text_system.resolve_font(&font(MONO_FONT));
+    let digit = f32::from(text_system.layout_width(font_id, px(TEXT_XS), '0'));
+    let digits = line_count.max(1).to_string().len().max(EDITOR_MIN_DIGITS) as f32;
+    (GUTTER_WIDTH - GUTTER_END_PADDING - EDITOR_GUTTER_PADDING - digits * digit).max(0.)
 }
 
 /// The editor's own name for the file's language, or the extension itself, which it takes for most.
@@ -141,8 +176,15 @@ impl DebuggerPage {
         state.update(cx, |state, cx| {
             state.set_value(text, window, cx);
             state.set_cursor_position(Position::new(row, 0), window, cx);
-            state.set_scroll_y_f64(-top_row * EDITOR_LINE_HEIGHT, cx);
+            state.set_scroll_y_f64(-top_row * f64::from(LINE_HEIGHT), cx);
         });
+        let current_line = state.update(cx, |state, cx| {
+            state.create_line_decorations_collection(
+                Rc::new(CurrentLine(cx.entity().downgrade())),
+                cx,
+            )
+        });
+        let line_count = state.read(cx).value().lines().count();
         let entries = cx.subscribe_in(&state, window, |page, _, event: &InputEvent, window, cx| {
             if matches!(
                 event,
@@ -157,6 +199,8 @@ impl DebuggerPage {
         self.file_editor = Some(FileEditor {
             source_url: source.url,
             state,
+            gutter_inset: gutter_inset(line_count, window),
+            _current_line: current_line,
             _entries: entries,
         });
         cx.notify();
@@ -359,11 +403,21 @@ impl DebuggerPage {
                 }
             }))
             .child(
-                Editor::new(&editor.state)
+                div()
+                    .flex()
+                    .flex_col()
                     .flex_1()
-                    .appearance(false)
-                    .font_family(MONO_FONT)
-                    .text_size(px(TEXT_XS)),
+                    .min_h_0()
+                    .pl(px(editor.gutter_inset))
+                    .child(
+                        Editor::new(&editor.state)
+                            .flex_1()
+                            .appearance(false)
+                            .font_family(MONO_FONT)
+                            .text_size(px(TEXT_XS))
+                            .line_height(px(LINE_HEIGHT))
+                            .gutter_style(GutterStyle::default().with_gap(px(GUTTER_END_PADDING))),
+                    ),
             )
             .child(actions)
     }
