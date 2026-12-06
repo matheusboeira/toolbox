@@ -20,6 +20,7 @@ use crate::{
     network_actions::CopyChoice,
     network_requests::NetworkSpeed,
     network_requests::TOOLBOX_FRAGMENT,
+    network_requests::is_page_load,
     open_files::Place,
     page::{DebuggerPage, Frame, Status, TargetTab},
     scripts::{LoadedScript, Source, source_lines},
@@ -471,6 +472,9 @@ impl DebuggerPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if method == "Network.requestWillBeSent" && is_page_load(params, self.tab_id.as_deref()) {
+            self.page_loading(params["request"]["url"].as_str().unwrap_or_default(), cx);
+        }
         if let Some(is_changed) = self.receive_network(method, params, cx) {
             return is_changed;
         }
@@ -500,6 +504,17 @@ impl DebuggerPage {
             _ => return false,
         }
         true
+    }
+
+    /// shortcut: the edits stay those of the origin first attached to, since restoring another origin's would mix
+    /// both in its stored file; restore them here when a session moves between origins often.
+    fn page_loading(&mut self, url: &str, cx: &mut Context<Self>) {
+        let Some(target_id) = self.tab_id.clone() else {
+            return;
+        };
+        if let Some(origin) = navigated(&mut self.tabs, &target_id, url) {
+            let _ = cx.store_mut().set(LAST_ORIGIN_KEY, &origin);
+        }
     }
 
     fn load_script(&mut self, params: &Value, window: &mut Window, cx: &mut Context<Self>) {
@@ -937,6 +952,16 @@ fn local_tab<'tabs>(
         .or(first)
 }
 
+/// The tab's address once it loads a page; the origin it moved to, when it changed.
+fn navigated(tabs: &mut [TargetTab], target_id: &str, url: &str) -> Option<String> {
+    let tab = tabs.iter_mut().find(|tab| tab.target_id == target_id)?;
+    let was = origin_of(&tab.url).map(str::to_owned);
+    url.clone_into(&mut tab.url);
+    origin_of(url)
+        .filter(|origin| was.as_deref() != Some(origin))
+        .map(str::to_owned)
+}
+
 pub fn failure(title: String, message: String) -> Notification {
     Notification::new()
         .with_type(NotificationType::Error)
@@ -981,5 +1006,29 @@ mod tests {
         );
         assert_eq!(picked(None), Some("http://localhost:3000/"));
         assert!(local_tab(&tabs[..1], None).is_none());
+    }
+
+    #[test]
+    fn follows_the_tab_to_another_origin() {
+        let mut tabs = [tab("http://localhost:5173/")];
+
+        assert_eq!(
+            navigated(
+                &mut tabs,
+                "http://localhost:5173/",
+                "http://localhost:5173/b"
+            ),
+            None
+        );
+        assert_eq!(
+            navigated(
+                &mut tabs,
+                "http://localhost:5173/",
+                "http://localhost:4173/"
+            ),
+            Some("http://localhost:4173".to_owned())
+        );
+        assert_eq!(tabs[0].url, "http://localhost:4173/");
+        assert_eq!(navigated(&mut tabs, "other", "http://x.test/"), None);
     }
 }
