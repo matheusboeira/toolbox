@@ -68,70 +68,76 @@ fn tool_card(
             .child(t("app.picker.open"))
     });
 
-    div().flex_1().min_w(px(CARD_MIN_WIDTH)).child(
-        div()
-            .id(SharedString::from(page.title()))
-            .flex()
-            .flex_col()
-            .gap(px(0.625 * REM))
-            .min_h(px(CARD_MIN_HEIGHT))
-            .p(px(0.875 * REM))
-            .rounded(px(CARD_RADIUS))
-            .border_1()
-            .border_color(palette.border)
-            .bg(palette.card)
-            .text_size(px(TEXT_SM))
-            .hover(move |card| card.border_color(hover_border).bg(hover_background))
-            .on_click(move |_: &ClickEvent, window, cx| {
-                toolbox
-                    .update(cx, |toolbox, cx| toolbox.show(page, window, cx))
-                    .ok();
-                window.close_dialog(cx);
-            })
-            .child(
-                div()
-                    .flex()
-                    .min_w_0()
-                    .items_center()
-                    .gap(px(0.625 * REM))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_shrink_0()
-                            .items_center()
-                            .justify_center()
-                            .size(px(ICON_TILE_SIZE))
-                            .rounded(px(0.5 * REM))
-                            .bg(palette.primary.opacity(TINT_LIGHT))
-                            .text_color(palette.primary_ink)
-                            .child(Icon::new(page.icon()).size(px(ICON_SIZE))),
-                    )
-                    .child(
-                        div()
-                            .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(page.title()),
-                    )
-                    .children(open_badge),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .text_color(palette.muted_foreground)
-                    .child(page.description()),
-            )
-            .child(
-                div().flex().justify_end().child(
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w(px(CARD_MIN_WIDTH))
+        .child(
+            div()
+                .id(SharedString::from(page.title()))
+                .flex_1()
+                .flex()
+                .flex_col()
+                .gap(px(0.625 * REM))
+                .min_h(px(CARD_MIN_HEIGHT))
+                .p(px(0.875 * REM))
+                .rounded(px(CARD_RADIUS))
+                .border_1()
+                .border_color(palette.border)
+                .bg(palette.card)
+                .text_size(px(TEXT_SM))
+                .hover(move |card| card.border_color(hover_border).bg(hover_background))
+                .on_click(move |_: &ClickEvent, window, cx| {
+                    toolbox
+                        .update(cx, |toolbox, cx| toolbox.show(page, window, cx))
+                        .ok();
+                    window.close_dialog(cx);
+                })
+                .child(
                     div()
-                        .rounded(px(0.25 * REM))
-                        .border_1()
-                        .border_color(palette.border)
-                        .px(px(0.25 * REM))
-                        .font_family(MONO_FONT)
-                        .text_size(px(TEXT_XS))
+                        .flex()
+                        .min_w_0()
+                        .items_center()
+                        .gap(px(0.625 * REM))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_shrink_0()
+                                .items_center()
+                                .justify_center()
+                                .size(px(ICON_TILE_SIZE))
+                                .rounded(px(0.5 * REM))
+                                .bg(palette.primary.opacity(TINT_LIGHT))
+                                .text_color(palette.primary_ink)
+                                .child(Icon::new(page.icon()).size(px(ICON_SIZE))),
+                        )
+                        .child(
+                            div()
+                                .truncate()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(page.title()),
+                        )
+                        .children(open_badge),
+                )
+                .child(
+                    div()
+                        .flex_1()
                         .text_color(palette.muted_foreground)
-                        .child(format!("Ctrl+{}", page.shortcut_digit())),
+                        .child(page.description()),
+                )
+                .child(
+                    div().flex().justify_end().child(
+                        div()
+                            .rounded(px(0.25 * REM))
+                            .border_1()
+                            .border_color(palette.border)
+                            .px(px(0.25 * REM))
+                            .font_family(MONO_FONT)
+                            .text_size(px(TEXT_XS))
+                            .text_color(palette.muted_foreground)
+                            .child(format!("Ctrl+{}", page.shortcut_digit())),
+                    ),
                 ),
-            ),
-    )
+        )
 }
