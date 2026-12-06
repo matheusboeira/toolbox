@@ -1,9 +1,13 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    rc::Rc,
+};
 
 use gpui::{
     AppContext as _, Context, Div, DragMoveEvent, Entity, FocusHandle, InteractiveElement as _,
-    IntoElement, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent, ParentElement as _, Render,
-    Styled as _, Subscription, Task, UniformListScrollHandle, Window, div, px,
+    IntoElement, KeyDownEvent, Keystroke, ListAlignment, ListState, MouseButton, MouseDownEvent,
+    ParentElement as _, Render, Styled as _, Subscription, Task, UniformListScrollHandle, Window,
+    div, px,
 };
 use gpui_component::input::{InputEvent, InputState};
 use search_page::syntax::LineColors;
@@ -19,6 +23,7 @@ use crate::{
     column_handles::ColumnDrag,
     column_widths::{CODE_MIN_WIDTH, ColumnSide, stored_width},
     console::Console,
+    debug_list::{DebugItem, LIST_OVERDRAW},
     file_editor::FileEditor,
     file_rows::COLLAPSED_FOLDERS_KEY,
     files::{FILES_PANEL_KEY, FilesPanel},
@@ -121,6 +126,9 @@ pub struct DebuggerPage {
     pub(crate) files_width: f32,
     pub(crate) sidebar_width: f32,
     pub(crate) dragged_column: Option<ColumnSide>,
+    pub(crate) debug_list: ListState,
+    pub(crate) debug_list_keys: Vec<String>,
+    pub(crate) debug_items: Rc<Vec<DebugItem>>,
     pub(crate) code_search: CodeSearch,
     pub(crate) collapsed_folders: HashSet<String>,
     pub(crate) is_internal_shown: bool,
@@ -232,6 +240,9 @@ impl DebuggerPage {
             files_width: stored_width(files_width.as_deref(), ColumnSide::Start),
             sidebar_width: stored_width(sidebar_width.as_deref(), ColumnSide::End),
             dragged_column: None,
+            debug_list: ListState::new(0, ListAlignment::Top, px(LIST_OVERDRAW)),
+            debug_list_keys: Vec::new(),
+            debug_items: Rc::default(),
             code_search,
             collapsed_folders: collapsed.into_iter().collect(),
             is_internal_shown: false,
@@ -411,6 +422,7 @@ impl Render for DebuggerPage {
         if self.files_panel == Some(FilesPanel::Search) {
             self.refresh_code_search(cx);
         }
+        self.sync_debug_list();
         let body = match self.status {
             Status::Connected => self.render_columns(window, cx),
             Status::Disconnected | Status::Connecting => self.render_connect(cx),

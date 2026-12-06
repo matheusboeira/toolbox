@@ -17,13 +17,13 @@ use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
 use crate::files::chevron;
 use crate::{
     column_widths::ColumnSide,
-    edit_value::{ValueEditing, initial_edit_text, is_editable_scope},
+    edit_value::{ValueEditing, initial_edit_text},
     files::{TEXT_XS, panel_card},
     inspect::scope_path,
     page::{DebuggerPage, Frame},
     side_tabs::SideTab,
     urls::is_library_source,
-    variables::{Owner, RowParent, Variable, VariableRow, variable_rows},
+    variables::{RowParent, Variable, VariableRow, variable_rows},
 };
 
 const ROW_RADIUS: f32 = 0.375 * REM;
@@ -35,8 +35,6 @@ const SCOPE_KINDS: [&str; 8] = [
     "local", "closure", "block", "script", "catch", "with", "module", "eval",
 ];
 const WATCH_PATH: &str = "watch";
-/// Past this, a scope stops drawing rows: each is a plain element, built every frame.
-const MAX_SHOWN_VARIABLE_ROWS: usize = 500;
 const RUNNING_INSPECTION_SHARE: f32 = 0.5;
 const PAUSED_BREAKPOINTS_SHARE: f32 = 0.3;
 const BREAKPOINTS_MIN_HEIGHT: f32 = 5. * REM;
@@ -66,9 +64,6 @@ impl DebuggerPage {
     /// breakpoints the rest; while paused, the stack and variables fill the space above them.
     ///
     /// shortcut: the split between the two has no drag handle, add one when its fixed share gets in the way.
-    ///
-    /// shortcut: rows are plain elements, not a virtual list, so a scope shows `MAX_SHOWN_VARIABLE_ROWS` at most;
-    /// group long arrays in ranges, as DevTools does, if the rows past it are needed.
     pub(crate) fn render_sidebar(&self, cx: &mut Context<Self>) -> Div {
         let palette = *cx.palette();
         panel_card(&palette)
@@ -86,37 +81,31 @@ impl DebuggerPage {
 
     fn render_debug_tab(&self, palette: &Palette, cx: &mut Context<Self>) -> [Stateful<Div>; 2] {
         let is_paused = self.frames.is_some();
-        let lead = match &self.frames {
-            Some(frames) => self.render_call_stack(frames, palette, cx),
-            None => div()
-                .text_color(palette.muted_foreground)
-                .child(t(if self.tab_id.is_none() {
-                    "debugger.pickTab"
-                } else {
-                    "debugger.running"
-                })),
-        };
-        [
-            div()
-                .id("debug-sidebar")
-                .flex()
-                .flex_col()
-                .min_h_0()
+        let area = div()
+            .id("debug-sidebar")
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .text_size(px(TEXT_XS));
+        let area = if is_paused {
+            area.flex_1().child(self.render_debug_list(cx))
+        } else {
+            area.flex_shrink_0()
+                .max_h(relative(RUNNING_INSPECTION_SHARE))
                 .overflow_y_scroll()
                 .gap(px(0.75 * REM))
                 .p(px(0.75 * REM))
-                .text_size(px(TEXT_XS))
-                .map(|area| {
-                    if is_paused {
-                        area.flex_1()
-                    } else {
-                        area.flex_shrink_0()
-                            .max_h(relative(RUNNING_INSPECTION_SHARE))
-                    }
-                })
                 .child(self.render_watch(palette, cx))
-                .child(lead)
-                .children(self.render_scopes(palette, cx)),
+                .child(div().text_color(palette.muted_foreground).child(t(
+                    if self.tab_id.is_none() {
+                        "debugger.pickTab"
+                    } else {
+                        "debugger.running"
+                    },
+                )))
+        };
+        [
+            area,
             div()
                 .id("breakpoints-area")
                 .flex()
@@ -184,7 +173,7 @@ impl DebuggerPage {
     }
 
     /// Library frames fold into one line, except the one selected, which stays where it is.
-    fn render_call_stack(
+    pub(crate) fn render_call_stack(
         &self,
         frames: &[Frame],
         palette: &Palette,
@@ -292,7 +281,23 @@ impl DebuggerPage {
     }
 
     /// Values are evaluated again on every pause and frame change; while running there is no frame to evaluate in.
-    fn render_watch(&self, palette: &Palette, cx: &mut Context<Self>) -> Div {
+    /// While running, the watched expressions sit above the breakpoints as plain rows: only their values, no tree.
+    pub(crate) fn render_watch(&self, palette: &Palette, cx: &mut Context<Self>) -> Div {
+        let section = self.render_watch_heading(cx);
+        if !self.is_section_open("watch") {
+            return section;
+        }
+        let rows = self.watch_rows();
+        section
+            .children(
+                rows.iter()
+                    .enumerate()
+                    .map(|(index, row)| self.render_watch_row(index, row, palette, cx)),
+            )
+            .children(self.render_watch_input(cx))
+    }
+
+    pub(crate) fn render_watch_heading(&self, cx: &mut Context<Self>) -> Div {
         let add = Button::new("add-watch")
             .ghost()
             .xsmall()
@@ -301,7 +306,7 @@ impl DebuggerPage {
             .on_click(
                 cx.listener(|page, _: &ClickEvent, window, cx| page.show_watch_input(window, cx)),
             );
-        let section = self.render_section(
+        self.render_section(
             Heading {
                 id: "watch",
                 title: t("debugger.watch.title"),
@@ -309,10 +314,10 @@ impl DebuggerPage {
             },
             vec![add.into_any_element()],
             cx,
-        );
-        if !self.is_section_open("watch") {
-            return section;
-        }
+        )
+    }
+
+    pub(crate) fn watch_rows(&self) -> Vec<VariableRow> {
         let fallback = t(if self.frames.is_some() {
             "debugger.watch.unavailable"
         } else {
@@ -338,33 +343,35 @@ impl DebuggerPage {
             depth: 0,
             owner: None,
         };
-        let rows = variable_rows(&parent, &watched, &self.inspection.tree());
-        let elements: Vec<Stateful<Div>> = rows
-            .iter()
-            .enumerate()
-            .map(|(index, row)| {
-                let element = self.render_variable_row(WATCH_PATH, index, row, palette, cx);
-                if row.depth > 0 {
-                    return element;
-                }
-                element.child(self.render_watch_remove(index, &row.variable.name, palette, cx))
-            })
-            .collect();
+        variable_rows(&parent, &watched, &self.inspection.tree())
+    }
 
-        section
-            .children(elements)
-            .when(self.is_watch_input_shown, |section| {
-                section.child(
-                    div()
-                        .font_family(MONO_FONT)
-                        .on_key_down(cx.listener(|page, event: &KeyDownEvent, window, cx| {
-                            if event.keystroke.key == "escape" {
-                                page.hide_watch_input(window, cx);
-                            }
-                        }))
-                        .child(Input::new(&self.watch_input).small()),
-                )
-            })
+    /// A top row is a watched expression, which takes a remove button.
+    pub(crate) fn render_watch_row(
+        &self,
+        index: usize,
+        row: &VariableRow,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let element = self.render_variable_row(WATCH_PATH, index, row, palette, cx);
+        if row.depth > 0 {
+            return element;
+        }
+        element.child(self.render_watch_remove(index, &row.variable.name, palette, cx))
+    }
+
+    pub(crate) fn render_watch_input(&self, cx: &mut Context<Self>) -> Option<Div> {
+        self.is_watch_input_shown.then(|| {
+            div()
+                .font_family(MONO_FONT)
+                .on_key_down(cx.listener(|page, event: &KeyDownEvent, window, cx| {
+                    if event.keystroke.key == "escape" {
+                        page.hide_watch_input(window, cx);
+                    }
+                }))
+                .child(Input::new(&self.watch_input).small())
+        })
     }
 
     fn show_watch_input(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -414,52 +421,29 @@ impl DebuggerPage {
             .child(Icon::new(IconName::X).size(px(SMALL_ICON_SIZE)))
     }
 
-    fn render_scopes(&self, palette: &Palette, cx: &mut Context<Self>) -> Vec<Div> {
-        let Some(frame) = self.selected_frame() else {
-            return Vec::new();
+    pub(crate) fn render_scope_heading(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let Some(scope) = self
+            .selected_frame()
+            .and_then(|frame| frame.scopes.get(index))
+        else {
+            return div().into_any_element();
         };
-        let scopes = frame.scopes.clone();
-        scopes
-            .iter()
-            .enumerate()
-            .map(|(index, scope)| {
-                let id = format!("scope-{}", scope.kind);
-                let path = scope_path(index);
-                let variables = self.inspection.children.get(&path);
-                let section = self.render_section(
-                    Heading {
-                        id: &id,
-                        title: scope_title(&scope.kind),
-                        count: variables.map(Vec::len),
-                    },
-                    Vec::new(),
-                    cx,
-                );
-                let (Some(variables), true) = (variables, self.is_section_open(&id)) else {
-                    return section;
-                };
-                let parent = RowParent {
-                    path: &path,
-                    depth: 0,
-                    owner: is_editable_scope(&scope.kind).then_some(Owner::Scope {
-                        number: scope.number,
-                    }),
-                };
-                let rows = variable_rows(&parent, variables, &self.inspection.tree());
-                let shown = rows.iter().take(MAX_SHOWN_VARIABLE_ROWS).enumerate();
-                let cut_note = (rows.len() > MAX_SHOWN_VARIABLE_ROWS).then(|| {
-                    div().text_color(palette.muted_foreground).child(t_with(
-                        "debugger.variables.rowsCut",
-                        &[("count", Param::Number(MAX_SHOWN_VARIABLE_ROWS as i64))],
-                    ))
-                });
-                section
-                    .children(shown.map(|(row_index, row)| {
-                        self.render_variable_row(&path, row_index, row, palette, cx)
-                    }))
-                    .children(cut_note)
-            })
-            .collect()
+        let id = format!("scope-{}", scope.kind);
+        let count = self
+            .inspection
+            .children
+            .get(&scope_path(index))
+            .map(Vec::len);
+        self.render_section(
+            Heading {
+                id: &id,
+                title: scope_title(&scope.kind),
+                count,
+            },
+            Vec::new(),
+            cx,
+        )
+        .into_any_element()
     }
 
     pub(crate) fn render_variable_row(

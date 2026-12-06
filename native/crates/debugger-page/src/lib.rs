@@ -10,6 +10,7 @@ mod connect;
 mod console;
 mod console_entries;
 mod copy_formats;
+mod debug_list;
 mod disk_files;
 mod disk_hits;
 mod edit_value;

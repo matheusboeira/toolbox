@@ -599,8 +599,7 @@
     "variables": {
       "edit": "Alterar {name}",
       "editPlaceholder": "Expressão: \"ana\", 42, { id: 1 }…",
-      "editFailed": "Não foi possível alterar o valor.",
-      "rowsCut": "Mostrando só as primeiras {count} linhas."
+      "editFailed": "Não foi possível alterar o valor."
     },
     "scopes": {
       "local": "Locais",
