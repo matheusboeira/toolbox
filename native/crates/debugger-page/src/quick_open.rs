@@ -144,6 +144,37 @@ fn scored(query: &str, url: &str) -> Option<(f32, QuickOpenFile)> {
     Some((by_path.score - penalty, file))
 }
 
+/// Ctrl+P's files without the dependencies', and whether one of those matches the query better than any shown.
+#[derive(Debug, PartialEq)]
+pub struct ProjectFiles {
+    pub files: Vec<QuickOpenFile>,
+    pub has_better_hidden: bool,
+}
+
+pub fn project_files<'a>(
+    query: &str,
+    urls: impl IntoIterator<Item = &'a str>,
+    recent: &[String],
+) -> ProjectFiles {
+    let (libraries, own): (Vec<&str>, Vec<&str>) =
+        urls.into_iter().partition(|url| is_library_source(url));
+    let own_recent: Vec<String> = recent
+        .iter()
+        .filter(|url| !is_library_source(url))
+        .cloned()
+        .collect();
+    let best = |urls: &[&str]| {
+        urls.iter()
+            .filter_map(|url| scored(query, url))
+            .map(|(score, _)| score)
+            .reduce(f32::max)
+    };
+    ProjectFiles {
+        has_better_hidden: !query.trim().is_empty() && best(&libraries) > best(&own),
+        files: quick_open_files(query, own, &own_recent),
+    }
+}
+
 /// With nothing typed, the files visited last come first, then the project's own files by path.
 pub fn quick_open_files<'a>(
     query: &str,
@@ -226,6 +257,25 @@ mod tests {
             names(&quick_open_files("react-scan", [scattered, library], &[])),
             ["index.mjs", "project-scope-management.routes.tsx"]
         );
+    }
+
+    #[test]
+    fn leaves_dependencies_out_and_tells_when_one_matches_better() {
+        let library = "http://localhost:9090/node_modules/.pnpm/react-scan@0.4.3/node_modules/react-scan/dist/index.mjs";
+        let urls = [AUTH, APP, library];
+        let recent = [library.to_owned(), AUTH.to_owned()];
+
+        let scan = project_files("react-scan", urls, &recent);
+        assert!(scan.files.iter().all(|file| file.url != library));
+        assert!(scan.has_better_hidden);
+
+        let auth = project_files("auth", urls, &recent);
+        assert_eq!(names(&auth.files), ["useAuth.ts"]);
+        assert!(!auth.has_better_hidden);
+
+        let empty = project_files("", urls, &recent);
+        assert_eq!(names(&empty.files), ["useAuth.ts", "App.tsx"]);
+        assert!(!empty.has_better_hidden);
     }
 
     #[test]

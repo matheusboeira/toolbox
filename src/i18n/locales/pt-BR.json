@@ -728,7 +728,9 @@
     "quickOpen": {
       "title": "Abrir arquivo",
       "placeholder": "Nome do arquivo…",
-      "empty": "Nenhum arquivo com esse nome."
+      "empty": "Nenhum arquivo com esse nome.",
+      "includeLibraries": "Incluir node_modules",
+      "betterInLibraries": "Há arquivos em node_modules que combinam melhor. Clique para incluir."
     },
     "commands": {
       "connectMain": "Conectar ao {browser} aberto",

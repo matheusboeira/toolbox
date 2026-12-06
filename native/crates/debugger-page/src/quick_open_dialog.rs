@@ -8,7 +8,8 @@ use gpui::{
     uniform_list,
 };
 use gpui_component::{
-    Icon, WindowExt as _,
+    Icon, Selectable as _, Sizable as _, WindowExt as _,
+    button::{Button, ButtonVariants as _},
     input::{Input, InputEvent, InputState},
     tooltip::Tooltip,
 };
@@ -18,13 +19,14 @@ use search_page::search_run::{
 };
 use toolbox_core::search::SearchGeneration;
 use toolbox_i18n::t;
-use toolbox_theme::{ActivePalette as _, Palette, REM};
+use toolbox_storage::AppStore as _;
+use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
 
 use crate::{
     files::TEXT_XS,
     page::DebuggerPage,
     project_folder::{ProjectFolder, disk_url, project_path, relative_to},
-    quick_open::{QuickOpenFile, quick_open_files},
+    quick_open::{QuickOpenFile, project_files, quick_open_files},
 };
 
 const DIALOG_WIDTH: f32 = 36. * REM;
@@ -34,6 +36,10 @@ const LIST_MAX_HEIGHT: f32 = 24. * REM;
 const LIST_PADDING: f32 = 0.375 * REM;
 const ROW_ICON_SIZE: f32 = REM;
 const TEXT_SM: f32 = 0.875 * REM;
+
+const LIBRARIES_SHOWN_KEY: &str = "toolbox.debugger.areQuickOpenLibrariesShown";
+/// The folder the page's dependencies are served from, as the toggle names it.
+const LIBRARY_FOLDER: &str = "node_modules";
 
 /// A name search keeps folders out with an included glob.
 const FILES_ONLY: &str = "*";
@@ -89,6 +95,8 @@ pub struct QuickOpen {
     recent: Vec<String>,
     disk: DiskNames,
     files: Vec<QuickOpenFile>,
+    are_libraries_shown: bool,
+    has_better_hidden: bool,
     selected: usize,
     input: Entity<InputState>,
     list_scroll: UniformListScrollHandle,
@@ -110,18 +118,22 @@ impl QuickOpen {
         let input = cx
             .new(|cx| InputState::new(window, cx).placeholder(t("debugger.quickOpen.placeholder")));
         let input_changes = cx.subscribe_in(&input, window, Self::input_changed);
-        let files = quick_open_files("", urls.iter().map(String::as_str), &recent);
-        Self {
+        let mut picker = Self {
             page,
             disk: DiskNames::new(project, &urls),
             urls,
             recent,
-            files,
+            files: Vec::new(),
+            are_libraries_shown: cx.store().get::<String>(LIBRARIES_SHOWN_KEY).as_deref()
+                == Some("true"),
+            has_better_hidden: false,
             selected: 0,
             input,
             list_scroll: UniformListScrollHandle::new(),
             _input_changes: input_changes,
-        }
+        };
+        picker.refresh(cx);
+        picker
     }
 
     fn input_changed(
@@ -145,8 +157,65 @@ impl QuickOpen {
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let query = self.input.read(cx).value();
         let urls = self.urls.iter().chain(&self.disk.urls).map(String::as_str);
-        self.files = quick_open_files(&query, urls, &self.recent);
+        if self.are_libraries_shown {
+            self.files = quick_open_files(&query, urls, &self.recent);
+            self.has_better_hidden = false;
+        } else {
+            let shown = project_files(&query, urls, &self.recent);
+            self.files = shown.files;
+            self.has_better_hidden = shown.has_better_hidden;
+        }
         self.select(0, cx);
+    }
+
+    fn show_libraries(&mut self, are_shown: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.are_libraries_shown = are_shown;
+        let _ = cx
+            .store_mut()
+            .set(LIBRARIES_SHOWN_KEY, &are_shown.to_string());
+        self.refresh(cx);
+        self.input.update(cx, |input, cx| input.focus(window, cx));
+    }
+
+    fn render_libraries_toggle(&self, cx: &mut Context<Self>) -> Button {
+        let are_shown = self.are_libraries_shown;
+        Button::new("quick-open-libraries")
+            .ghost()
+            .xsmall()
+            .selected(are_shown)
+            .font_family(MONO_FONT)
+            .label(LIBRARY_FOLDER)
+            .tooltip(t("debugger.quickOpen.includeLibraries"))
+            .on_click(cx.listener(move |picker, _: &ClickEvent, window, cx| {
+                picker.show_libraries(!are_shown, window, cx)
+            }))
+    }
+
+    fn render_better_hidden(
+        &self,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<gpui::Div>> {
+        if !self.has_better_hidden {
+            return None;
+        }
+        let accent = palette.accent;
+        Some(
+            div()
+                .id("quick-open-better-hidden")
+                .px(px(REM))
+                .py(px(0.5 * REM))
+                .border_t_1()
+                .border_color(palette.border)
+                .text_size(px(TEXT_XS))
+                .text_color(palette.muted_foreground)
+                .cursor_pointer()
+                .hover(move |row| row.bg(accent))
+                .child(t("debugger.quickOpen.betterInLibraries"))
+                .on_click(cx.listener(|picker, _: &ClickEvent, window, cx| {
+                    picker.show_libraries(true, window, cx)
+                })),
+        )
     }
 
     fn search_disk(&mut self, query: &str, cx: &mut Context<Self>) {
@@ -294,9 +363,14 @@ impl Render for QuickOpen {
                     .p(px(0.5 * REM))
                     .border_b_1()
                     .border_color(palette.border)
-                    .child(Input::new(&self.input).appearance(false)),
+                    .child(
+                        Input::new(&self.input)
+                            .appearance(false)
+                            .suffix(self.render_libraries_toggle(cx)),
+                    ),
             )
             .child(self.render_list(&palette, cx))
+            .children(self.render_better_hidden(&palette, cx))
     }
 }
 
