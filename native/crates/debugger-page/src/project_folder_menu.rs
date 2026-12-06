@@ -17,13 +17,11 @@ use toolbox_theme::{ActivePalette as _, Palette, REM};
 use crate::{
     page::DebuggerPage,
     project_folder::{PROJECT_FOLDERS_KEY, ProjectFolder, folder_name},
-    target_menu::{MENU_GAP, menu_row},
+    target_menu::{MENU_GAP, MENU_WIDTH, TEXT_SM, menu_row},
     urls::origin_of,
 };
 
 const BUTTON_MAX_WIDTH: f32 = 12. * REM;
-const MENU_MIN_WIDTH: f32 = 12. * REM;
-const MENU_MAX_WIDTH: f32 = 24. * REM;
 const TEXT_XS: f32 = 0.75 * REM;
 
 impl DebuggerPage {
@@ -151,8 +149,8 @@ impl DebuggerPage {
                 div()
                     .flex()
                     .flex_col()
-                    .min_w(px(MENU_MIN_WIDTH))
-                    .max_w(px(MENU_MAX_WIDTH))
+                    .w(px(MENU_WIDTH))
+                    .text_size(px(TEXT_SM))
                     .child(
                         div()
                             .id("project-folder-path")

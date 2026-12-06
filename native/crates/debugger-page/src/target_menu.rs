@@ -1,12 +1,13 @@
 use gpui::{
     Anchor, ClickEvent, Context, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Stateful, StatefulInteractiveElement as _, Styled as _, div,
+    ParentElement as _, SharedString, Stateful, StatefulInteractiveElement as _, Styled as _, div,
     prelude::FluentBuilder as _, px,
 };
 use gpui_component::{
     Icon,
     button::Button,
     popover::{Popover, PopoverState},
+    tooltip::Tooltip,
 };
 use gpui_kit_assets::IconName;
 use toolbox_i18n::t;
@@ -18,14 +19,14 @@ use crate::{
 };
 
 pub(crate) const MENU_GAP: f32 = 8.;
-const MENU_WIDTH: f32 = 24. * REM;
+pub(crate) const MENU_WIDTH: f32 = 16. * REM;
 const TARGET_MAX_WIDTH: f32 = 28. * REM;
 const ROW_HEIGHT: f32 = 2. * REM;
 const ROW_RADIUS: f32 = 0.375 * REM;
 const DOT_SIZE: f32 = 0.5 * REM;
 const ICON_SIZE: f32 = REM;
 const TEXT_XS: f32 = 0.75 * REM;
-const TEXT_SM: f32 = 0.875 * REM;
+pub(crate) const TEXT_SM: f32 = 0.875 * REM;
 const SCHEMES: [&str; 2] = ["http://", "https://"];
 
 /// A tab with no title of its own reports its address as the title, which the origin next to it already shows.
@@ -150,12 +151,15 @@ impl DebuggerPage {
                         tab.title.clone()
                     };
                     let icon = (Some(&tab.target_id) == tab_id.as_ref()).then_some(IconName::Check);
-                    menu_row(("target-tab", index), icon, label, &palette).on_click(cx.listener(
-                        move |state, _: &ClickEvent, window, cx| {
+                    let full_label: SharedString = label.clone().into();
+                    menu_row(("target-tab", index), icon, label, &palette)
+                        .tooltip(move |window, cx| {
+                            Tooltip::new(full_label.clone()).build(window, cx)
+                        })
+                        .on_click(cx.listener(move |state, _: &ClickEvent, window, cx| {
                             state.dismiss(window, cx);
                             page.update(cx, |page, cx| page.attach(&target_id, cx)).ok();
-                        },
-                    ))
+                        }))
                 });
                 let refreshing = page.clone();
                 let disconnecting = page.clone();
