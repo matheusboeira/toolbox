@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, sync::Arc};
 
 use gpui::{Context, Window};
 use gpui_component::{
@@ -9,7 +9,9 @@ use serde_json::{Value, json};
 use toolbox_i18n::{Param, t, t_with};
 
 use crate::{
-    line_edits::{BuiltScript, FileEdit, HTTP_OK, PendingEdit, file_edit, restored_files},
+    line_edits::{
+        BuiltScript, FileEdit, HTTP_OK, PendingEdit, file_edit, restored_block, restored_files,
+    },
     mock_rules::base64_of,
     mocks::body_text,
     page::DebuggerPage,
@@ -131,7 +133,7 @@ impl DebuggerPage {
         let built = BuiltScript::new(text, mappings, (map_url, map_text));
         self.line_edits
             .built_scripts
-            .insert(script_url.to_owned(), built);
+            .insert(script_url.to_owned(), Arc::new(built));
     }
 
     fn edit_refused(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -164,6 +166,7 @@ impl DebuggerPage {
         match edit {
             Ok(edit) => {
                 self.apply_edit(edit, &[script_url]);
+                self.keep_edits(window, cx);
                 self.file_editor = None;
                 notify(
                     NotificationType::Success,
@@ -188,7 +191,7 @@ impl DebuggerPage {
         Some(self.scripts.get(&source.script_id)?.url.clone())
     }
 
-    fn apply_edit(&mut self, edit: FileEdit, script_urls: &[String]) {
+    pub(crate) fn apply_edit(&mut self, edit: FileEdit, script_urls: &[String]) {
         self.line_edits.edits = edit.next;
         for script_url in script_urls {
             self.line_edits.serve(script_url);
@@ -202,14 +205,37 @@ impl DebuggerPage {
         self.code_search.mark_stale();
     }
 
-    pub(crate) fn restore_file(
+    pub(crate) fn restore_files(
         &mut self,
-        source_url: &str,
+        source_urls: &HashSet<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let urls = HashSet::from([source_url.to_owned()]);
-        let edit = restored_files(&self.line_edits.edits, &urls);
+        let edit = restored_files(&self.line_edits.edits, source_urls);
+        self.apply_restored(edit, "debugger.lineEdit.restoredAll", window, cx);
+    }
+
+    pub(crate) fn restore_block(
+        &mut self,
+        line: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(url) = self.shown_source().map(|source| source.url.clone()) else {
+            return;
+        };
+        if let Some(edit) = restored_block(&self.line_edits.edits, &url, line) {
+            self.apply_restored(edit, "debugger.lineEdit.restored", window, cx);
+        }
+    }
+
+    fn apply_restored(
+        &mut self,
+        edit: FileEdit,
+        message_key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let script_urls: Vec<String> = edit
             .shown
             .iter()
@@ -218,12 +244,8 @@ impl DebuggerPage {
             .into_iter()
             .collect();
         self.apply_edit(edit, &script_urls);
-        notify(
-            NotificationType::Success,
-            t("debugger.lineEdit.restoredAll"),
-            window,
-            cx,
-        );
+        self.keep_edits(window, cx);
+        notify(NotificationType::Success, t(message_key), window, cx);
         cx.notify();
     }
 
@@ -299,6 +321,7 @@ impl DebuggerPage {
             return;
         };
         self.apply_fetch_patterns();
+        self.keep_edits(window, cx);
         let file = path_of(&script_url);
         let message = t_with(
             "debugger.storedEdits.stale",

@@ -193,10 +193,15 @@ clicked; Ctrl+Enter applies, Escape leaves without applying. The browser no long
 the edit is served in place of the script on the next load ("Recarregar para aplicar" in the toolbar), through
 `Fetch` at the response stage, alongside the mocks, and only while the server still sends the file the edit was made
 on. Lines the compiler rewrote (imports, types, JSX) refuse the edit, named by their numbers. Edited lines are marked
-in the gutter, and the header counts them, undoes them all and copies the file.
+in the gutter, and the header counts them, undoes them all, copies the file and opens it from the project folder in
+its own app. A right click on an edited line undoes that edit. The "Editados" panel beside the files lists every
+edited file, with its undo and one for all, each confirmed in place. Edits are kept per page origin in
+`%LOCALAPPDATA%\Toolbox\debugger-edits`, in the web UI's format, and served again in the next session; "Edições
+locais" in the toolbar turns them off (the page runs its own files and nothing can be edited) and on again.
 
 Known gaps: no double click to edit; a function's value starts with its source instead of empty; mock scripts' closing brace sits at the bottom of the field rather than right
 after the code; the network tab's slowed button
-is gray, not the web's blue tint; the logs' and network filter fields run on every key instead of after a pause; no column handles or side panels; search in code's lines are not syntax colored; lines an edit adds show on its last row, joined by spaces, since the code view's rows share one height; edits are not kept between runs yet; Ctrl+P folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
+is gray, not the web's blue tint; the logs' and network filter fields run on every key instead of after a pause; no column handles or side panels; search in code's lines are not syntax colored; lines an edit adds show on its last row, joined by spaces, since the code view's rows share one height; the code's right click menu has only the undo, not the web's breakpoint rule items; the edit notifications have no
+reload button, the toolbar's is the way; Ctrl+P folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not
 connect, in the Tauri app too; Chrome works. Shift+click, Ctrl+W and Alt+arrows were not driven in the window.

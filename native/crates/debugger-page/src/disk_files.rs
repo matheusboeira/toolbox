@@ -5,6 +5,7 @@ use gpui_component::{
     WindowExt as _,
     notification::{Notification, NotificationType},
 };
+use search_page::open_file;
 use toolbox_core::{open::Openers, preview::Preview};
 use toolbox_i18n::t;
 
@@ -60,6 +61,25 @@ impl DebuggerPage {
                 })
                 .ok();
             }
+        })
+        .detach();
+    }
+
+    /// The file opens in the first app that handles its extension, as search's "Go to file" does.
+    pub(crate) fn go_to_file(&self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+        let detect = cx.background_executor().spawn(async move {
+            let openers = Openers::detect();
+            let opener = openers.for_path(Path::new(&path)).into_iter().next();
+            (openers, opener, path)
+        });
+        cx.spawn_in(window, async move |page, cx| {
+            let (openers, Some(opener), path) = detect.await else {
+                return;
+            };
+            page.update_in(cx, |_, window, cx| {
+                open_file(&openers, &opener, &path, None, window, cx)
+            })
+            .ok();
         })
         .detach();
     }

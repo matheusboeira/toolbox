@@ -4,11 +4,12 @@ use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, HighlightStyle, InteractiveElement as _,
     InteractiveText, IntoElement, ListHorizontalSizingBehavior, MouseButton, MouseDownEvent,
     ParentElement as _, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
-    StyledText, div, prelude::FluentBuilder as _, px, uniform_list,
+    StyledText, Window, div, prelude::FluentBuilder as _, px, uniform_list,
 };
 use gpui_component::{
     Disableable as _, Icon, Sizable as _,
     button::{Button, ButtonVariants as _},
+    menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem},
     scroll::{ScrollableElement as _, ScrollbarAxis},
 };
 use gpui_kit_assets::IconName;
@@ -22,7 +23,7 @@ use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TINT_EMPHASIS, 
 use crate::{
     breakpoints::Breakpoint,
     files::{PANEL_HEADER_HEIGHT, TEXT_XS, panel_card},
-    line_edit::is_line_changed,
+    line_edit::{LineEdit, edit_at, is_line_changed},
     open_files::FileTab,
     page::DebuggerPage,
     scripts::Source,
@@ -381,7 +382,37 @@ impl DebuggerPage {
             }))
             .child(lines)
             .scrollbar(&self.code_scroll, ScrollbarAxis::Both)
+            .context_menu(self.line_menu(cx))
             .into_any_element()
+    }
+
+    /// The menu acts on the line right clicked, which the row records before the menu is built.
+    fn line_menu(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
+        let page = cx.entity().downgrade();
+        move |menu, _, cx| {
+            let Some(entity) = page.upgrade() else {
+                return menu;
+            };
+            let shown = entity.read(cx);
+            let line = shown.menu_line;
+            let is_restorable = shown.is_editing_on
+                && shown.shown_source().is_some_and(|source| {
+                    edit_at(&shown.line_edits.edits, &source.url, line)
+                        .is_some_and(LineEdit::has_changes)
+                });
+            let page = page.clone();
+            menu.item(
+                PopupMenuItem::new(t("debugger.lineEdit.restore"))
+                    .disabled(!is_restorable)
+                    .on_click(move |_, window, cx| {
+                        page.update(cx, |page, cx| page.restore_block(line, window, cx))
+                            .ok();
+                    }),
+            )
+        }
     }
 
     fn breakpoint_at(&self, url: &str, line: u32) -> Option<&Breakpoint> {
@@ -439,6 +470,10 @@ impl DebuggerPage {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |page, _: &MouseDownEvent, _, _| page.pointed_line = index),
+                )
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(move |page, _: &MouseDownEvent, _, _| page.menu_line = index),
                 )
                 .when(is_marked, |row| row.bg(palette.selected))
                 .when(is_paused, |row| {

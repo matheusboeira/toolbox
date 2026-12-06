@@ -442,6 +442,7 @@
       "turnedOff": "Edições locais desligadas. Recarregue a página para os arquivos originais rodarem.",
       "stale": "{file} mudou desde a edição guardada, então ela foi descartada e o navegador roda o arquivo atual.",
       "keepFailed": "Não foi possível guardar as edições.",
+      "readFailed": "Não foi possível ler as edições guardadas.",
       "switchFailed": "Não foi possível trocar as edições locais.",
       "use": "Usar minhas edições",
       "files": {

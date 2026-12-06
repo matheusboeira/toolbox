@@ -13,8 +13,9 @@ use toolbox_theme::{ActivePalette as _, Palette, REM};
 
 use crate::{
     file_rows::{COLLAPSED_FOLDERS_KEY, FileRow, FileRowOptions, file_rows},
+    line_edits::edited_files,
     page::DebuggerPage,
-    side_tabs::panel_tab,
+    side_tabs::{panel_tab, render_tab_count},
     urls::is_library_source,
 };
 
@@ -25,15 +26,17 @@ pub const FILES_PANEL_KEY: &str = "toolbox.sidePanel";
 pub enum FilesPanel {
     Files,
     Search,
+    Edited,
 }
 
 impl FilesPanel {
-    const ALL: [Self; 2] = [Self::Files, Self::Search];
+    const ALL: [Self; 3] = [Self::Files, Self::Search, Self::Edited];
 
     pub fn key(self) -> &'static str {
         match self {
             Self::Files => "files",
             Self::Search => "search",
+            Self::Edited => "edited",
         }
     }
 
@@ -48,6 +51,7 @@ impl FilesPanel {
         match self {
             Self::Files => IconName::Files,
             Self::Search => IconName::Search,
+            Self::Edited => IconName::FilePen,
         }
     }
 
@@ -55,6 +59,7 @@ impl FilesPanel {
         match self {
             Self::Files => "debugger.files.label",
             Self::Search => "debugger.codeSearch.tab",
+            Self::Edited => "debugger.edited.tab",
         }
     }
 }
@@ -109,6 +114,7 @@ impl DebuggerPage {
         let input = match panel {
             FilesPanel::Files => &self.file_filter,
             FilesPanel::Search => &self.code_search.input,
+            FilesPanel::Edited => return,
         };
         input.update(cx, |input, cx| {
             input.focus(window, cx);
@@ -130,6 +136,7 @@ impl DebuggerPage {
         let content = match self.files_panel {
             FilesPanel::Files => self.render_file_filter(content, window, cx),
             FilesPanel::Search => self.render_code_search(content, cx),
+            FilesPanel::Edited => self.render_edited_files(content, cx),
         };
 
         panel_card(&palette)
@@ -149,6 +156,7 @@ impl DebuggerPage {
             "debugger.files.tabTitle",
             &[("count", Param::Number(count as i64))],
         );
+        let edited_count = edited_files(&self.line_edits.edits).len();
         div()
             .flex()
             .flex_shrink_0()
@@ -171,6 +179,14 @@ impl DebuggerPage {
                         page.show_files_panel(panel, cx)
                     }),
                 )
+                .when(panel == FilesPanel::Edited && edited_count > 0, |tab| {
+                    tab.child(render_tab_count(
+                        edited_count,
+                        "debugger.edited.summary",
+                        palette.edited,
+                        palette,
+                    ))
+                })
             }))
             .when(self.files_panel == FilesPanel::Files, |header| {
                 header.child(

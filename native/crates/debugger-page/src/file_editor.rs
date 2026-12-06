@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use gpui::{
     AppContext as _, ClickEvent, ClipboardItem, Context, Div, Entity, InteractiveElement as _,
     KeyDownEvent, ParentElement as _, Styled as _, Subscription, Window, div,
@@ -19,6 +21,7 @@ use crate::{
     files::TEXT_XS,
     line_edit::{LineRange, edited_line_count, range_text},
     page::DebuggerPage,
+    project_folder::disk_path_of,
     scripts::Source,
 };
 
@@ -79,6 +82,20 @@ pub(crate) fn register_tsx_highlights() {
     );
 }
 
+fn lock_label_key(is_read_only: bool, is_editing_on: bool, is_unlocked: bool) -> &'static str {
+    if is_read_only {
+        return "debugger.lineEdit.readOnly";
+    }
+    if !is_editing_on {
+        return "debugger.lineEdit.editingOff";
+    }
+    if is_unlocked {
+        "debugger.lineEdit.lock"
+    } else {
+        "debugger.lineEdit.unlock"
+    }
+}
+
 /// Read-only files are those the page did not load, read from the project folder.
 pub(crate) fn is_read_only(source: &Source) -> bool {
     source.script_id.is_empty()
@@ -104,7 +121,7 @@ impl DebuggerPage {
     pub(crate) fn open_file_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(source) = self
             .shown_source()
-            .filter(|source| !is_read_only(source))
+            .filter(|source| self.is_editing_on && !is_read_only(source))
             .cloned()
         else {
             return;
@@ -185,6 +202,7 @@ impl DebuggerPage {
             .when_some((edit_count > 0).then_some(edit_count), |actions, count| {
                 actions.child(self.render_edit_count(&source.url, count, palette, cx))
             })
+            .child(self.render_go_to_file(&source.url, cx))
             .child(
                 Button::new("copy-file")
                     .ghost()
@@ -196,6 +214,26 @@ impl DebuggerPage {
                     })),
             )
             .child(self.render_edit_lock(source, cx))
+    }
+
+    fn render_go_to_file(&self, url: &str, cx: &mut Context<Self>) -> Button {
+        let path = self
+            .project()
+            .and_then(|project| disk_path_of(&project.folder, url));
+        let tooltip = path
+            .clone()
+            .unwrap_or_else(|| t("debugger.lineEdit.goToFileNoProject"));
+        Button::new("go-to-file")
+            .ghost()
+            .small()
+            .icon(Icon::new(IconName::SquareArrowOutUpRight).size(px(ICON_SIZE)))
+            .tooltip(tooltip)
+            .disabled(path.is_none())
+            .on_click(cx.listener(move |page, _: &ClickEvent, window, cx| {
+                if let Some(path) = path.clone() {
+                    page.go_to_file(path, window, cx);
+                }
+            }))
     }
 
     fn render_edit_count(
@@ -232,7 +270,7 @@ impl DebuggerPage {
                     .label(t("debugger.lineEdit.undo"))
                     .tooltip(t("debugger.lineEdit.restoreAll"))
                     .on_click(cx.listener(move |page, _: &ClickEvent, window, cx| {
-                        page.restore_file(&url, window, cx)
+                        page.restore_files(&HashSet::from([url.clone()]), window, cx)
                     })),
             )
     }
@@ -243,11 +281,11 @@ impl DebuggerPage {
             .file_editor
             .as_ref()
             .is_some_and(|editor| editor.source_url == source.url);
-        let label = t(match (is_read_only(source), is_unlocked) {
-            (true, _) => "debugger.lineEdit.readOnly",
-            (false, true) => "debugger.lineEdit.lock",
-            (false, false) => "debugger.lineEdit.unlock",
-        });
+        let label = t(lock_label_key(
+            is_read_only(source),
+            self.is_editing_on,
+            is_unlocked,
+        ));
         let icon = if is_unlocked {
             IconName::LockOpen
         } else {
@@ -258,7 +296,7 @@ impl DebuggerPage {
             .small()
             .icon(Icon::new(icon).size(px(ICON_SIZE)))
             .selected(is_unlocked)
-            .disabled(is_read_only(source))
+            .disabled(is_read_only(source) || !self.is_editing_on)
             .tooltip(label)
             .on_click(cx.listener(move |page, _: &ClickEvent, window, cx| {
                 if is_unlocked {

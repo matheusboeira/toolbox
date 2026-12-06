@@ -17,7 +17,7 @@ mod suggest;
 pub mod syntax;
 
 pub use bar::option_toggles;
-pub use page::SearchPage;
+pub use page::{SearchPage, open_file};
 pub use results::match_style;
 pub use rows::expand_tabs;
 pub use search_run::ContentOptions;

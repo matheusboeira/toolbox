@@ -146,6 +146,9 @@ impl DebuggerPage {
         self.inspection = Inspection::default();
         self.console.clear();
         self.network.clear();
+        if let Some(storing) = self.line_edits.storing.take() {
+            storing.detach();
+        }
         self.line_edits = LineEdits::default();
         self.file_editor = None;
     }
@@ -228,10 +231,12 @@ impl DebuggerPage {
             Reply::Targets { is_attaching } => self.listed_tabs(&result, is_attaching, cx),
             Reply::Attached => self.attached(&result, window, cx),
             Reply::TargetInfo => {
-                let origin = origin_of(result["targetInfo"]["url"].as_str().unwrap_or_default());
+                let origin = origin_of(result["targetInfo"]["url"].as_str().unwrap_or_default())
+                    .map(str::to_owned);
                 let _ = cx
                     .store_mut()
-                    .set(LAST_ORIGIN_KEY, &origin.unwrap_or_default());
+                    .set(LAST_ORIGIN_KEY, &origin.clone().unwrap_or_default());
+                self.restore_stored_edits(origin, window, cx);
             }
             Reply::SourceMap { script_id } => {
                 let text = result["result"]["value"]

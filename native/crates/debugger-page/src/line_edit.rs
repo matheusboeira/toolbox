@@ -79,10 +79,6 @@ impl LineEdit {
             .collect()
     }
 
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the restore-block menu uses it, next")
-    )]
     pub fn has_changes(&self) -> bool {
         !self.changed_rows().is_empty()
     }
@@ -175,10 +171,6 @@ pub fn saved_lines_of(
         .collect()
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the restore-block menu uses it, next")
-)]
 pub fn without_overlapping(
     edits: &[LineEdit],
     source_url: &str,

@@ -655,7 +655,7 @@ fn placeholder(mode: SearchMode) -> String {
     t(&format!("search.placeholder.{}", mode.key()))
 }
 
-fn open_file(
+pub fn open_file(
     openers: &Openers,
     opener: &OpenerInfo,
     path: &str,

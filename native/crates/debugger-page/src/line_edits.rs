@@ -1,17 +1,23 @@
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    sync::Arc,
+};
 
+use gpui::Task;
 use serde_json::{Value, json};
 
 use crate::{
     file_hunks::file_hunks,
     line_edit::{
-        GeneratedRegion, LineEdit, LineRange, generated_regions, is_verbatim, range_label,
-        region_text, saved_lines_of, whole_lines,
+        GeneratedRegion, LineEdit, LineRange, edit_at, edited_line_count, generated_regions,
+        is_verbatim, range_label, region_text, saved_lines_of, whole_lines, without_overlapping,
     },
     mock_rules::exact_url_pattern,
     scripts::{Source, source_lines},
     served_script::{map_with_mappings, served_script},
     source_map::Mapping,
+    stored_edits::WrittenParts,
+    urls::path_of,
 };
 
 pub(crate) const HTTP_OK: u64 = 200;
@@ -67,12 +73,17 @@ pub(crate) struct PendingEdit {
 pub(crate) struct LineEdits {
     pub edits: Vec<LineEdit>,
     pub is_reload_pending: bool,
-    pub built_scripts: HashMap<String, BuiltScript>,
+    pub built_scripts: HashMap<String, Arc<BuiltScript>>,
     /// The lines of each edited original file as built, before any edit was laid over them.
     pub built_lines: HashMap<String, Vec<String>>,
     pub map_urls: HashMap<String, String>,
     pub overrides: HashMap<String, Override>,
     pub pending: Option<PendingEdit>,
+    /// The page's origin, which names where its edits are kept.
+    pub origin: Option<String>,
+    pub written_parts: WrittenParts,
+    /// The last write of the kept edits, which the next one waits for.
+    pub storing: Option<Task<()>>,
 }
 
 /// The edits of a typed file, all served at once: `next` is every edit kept, `shown` what the code view lays over
@@ -287,6 +298,72 @@ pub(crate) fn restored_files(all: &[LineEdit], source_urls: &HashSet<String>) ->
     }
 }
 
+/// A file whose code differs from the build; `first_line` counts from 0.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct EditedFile {
+    pub url: String,
+    pub line_count: usize,
+    pub first_line: usize,
+}
+
+fn first_changed_line(edits: &[&LineEdit]) -> usize {
+    edits
+        .iter()
+        .flat_map(|edit| {
+            edit.edited_rows()
+                .into_iter()
+                .zip(&edit.compiled_lines)
+                .enumerate()
+                .filter(|(_, (row, compiled))| row.as_deref() != Some(compiled.as_str()))
+                .map(|(index, _)| edit.first_line + index)
+                .collect::<Vec<_>>()
+        })
+        .min()
+        .unwrap_or_default()
+}
+
+/// Sorted by path.
+pub(crate) fn edited_files(all: &[LineEdit]) -> Vec<EditedFile> {
+    let urls: BTreeSet<&str> = all.iter().map(|edit| edit.source_url.as_str()).collect();
+    let mut files: Vec<EditedFile> = urls
+        .into_iter()
+        .map(|url| {
+            let own: Vec<&LineEdit> = all.iter().filter(|edit| edit.source_url == url).collect();
+            EditedFile {
+                url: url.to_owned(),
+                line_count: edited_line_count(all, url),
+                first_line: first_changed_line(&own),
+            }
+        })
+        .filter(|file| file.line_count > 0)
+        .collect();
+    files.sort_by_key(|file| path_of(&file.url));
+    files
+}
+
+/// The edit on the line typed back as the disk has it; none when the line's edit matches the disk already.
+pub(crate) fn restored_block(all: &[LineEdit], source_url: &str, line: usize) -> Option<FileEdit> {
+    let edit = edit_at(all, source_url, line).filter(|edit| edit.has_changes())?;
+    let saved: Vec<&str> = edit
+        .saved_lines
+        .iter()
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    let restored = LineEdit {
+        text: saved.join("\n"),
+        ..edit.clone()
+    };
+    let mut next = without_overlapping(all, source_url, edit.range());
+    if !restored.is_settled() {
+        next.push(restored.clone());
+    }
+    Some(FileEdit {
+        next,
+        shown: vec![restored],
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -328,7 +405,9 @@ mod tests {
             edits: edit.next,
             ..LineEdits::default()
         };
-        edits.built_scripts.insert(SCRIPT_URL.to_owned(), built);
+        edits
+            .built_scripts
+            .insert(SCRIPT_URL.to_owned(), Arc::new(built));
         edits.serve(SCRIPT_URL);
         assert_eq!(
             edits.overrides[SCRIPT_URL].served,
@@ -354,7 +433,9 @@ mod tests {
             edits: edit.next,
             ..LineEdits::default()
         };
-        edits.built_scripts.insert(SCRIPT_URL.to_owned(), built);
+        edits
+            .built_scripts
+            .insert(SCRIPT_URL.to_owned(), Arc::new(built));
         edits.serve(SCRIPT_URL);
         assert_eq!(edits.drop_stale(SCRIPT_URL).as_deref(), Some(SCRIPT_URL));
         assert!(edits.edits.is_empty() && edits.overrides.is_empty());
@@ -368,5 +449,38 @@ mod tests {
         let restored = restored_files(&edit.next, &HashSet::from([source.url.clone()]));
         assert!(restored.next.is_empty());
         assert_eq!(restored.shown[0].text, "const x = 1;");
+    }
+
+    #[test]
+    fn undoes_only_the_block_on_the_line() {
+        let (source, built) = fixture();
+        let typed = "import { a } from './a';\nconst x = 2;\nrun(x);";
+        let edit = file_edit((&source, &built, SCRIPT_URL), &source.lines, &[], typed).unwrap();
+        assert!(restored_block(&edit.next, &source.url, 0).is_none());
+
+        let restored = restored_block(&edit.next, &source.url, 1).unwrap();
+        assert!(restored.next.is_empty());
+        assert_eq!(restored.shown[0].text, "const x = 1;");
+    }
+
+    #[test]
+    fn lists_edited_files_by_path_from_their_first_changed_line() {
+        let (source, built) = fixture();
+        let typed = "import { a } from './a';
+const x = 2;
+run(x);";
+        let edit = file_edit((&source, &built, SCRIPT_URL), &source.lines, &[], typed).unwrap();
+        let files = edited_files(&edit.next);
+        assert_eq!(
+            files,
+            [EditedFile {
+                url: source.url.clone(),
+                line_count: 1,
+                first_line: 1,
+            }]
+        );
+        assert!(
+            edited_files(&restored_files(&edit.next, &HashSet::from([source.url])).next).is_empty()
+        );
     }
 }

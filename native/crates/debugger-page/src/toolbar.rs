@@ -82,6 +82,7 @@ impl DebuggerPage {
                 .child(self.render_target_menu(&palette, cx))
                 .when(self.tab_id.is_some(), |bar| {
                     bar.child(self.render_project_folder_menu(&palette, cx))
+                        .child(self.render_page_edits(cx))
                 })
                 .when(self.line_edits.is_reload_pending, |bar| {
                     bar.child(render_reload_button(cx))

@@ -3,6 +3,8 @@
 
 #[path = "../../../../src-tauri/src/debugger.rs"]
 pub mod debugger;
+#[path = "../../../../src-tauri/src/edit_store.rs"]
+pub mod edit_store;
 #[path = "../../../../src-tauri/src/file_kind.rs"]
 pub mod file_kind;
 #[path = "../../../../src-tauri/src/open.rs"]

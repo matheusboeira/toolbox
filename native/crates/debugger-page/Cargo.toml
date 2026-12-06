@@ -20,5 +20,8 @@ toolbox-i18n.workspace = true
 toolbox-storage.workspace = true
 toolbox-theme.workspace = true
 
+[dev-dependencies]
+tempfile.workspace = true
+
 [lints]
 workspace = true

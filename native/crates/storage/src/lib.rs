@@ -41,6 +41,11 @@ impl Store {
         }
     }
 
+    /// The folder the values live in, where other kept data goes beside them.
+    pub fn folder(&self) -> &Path {
+        self.path.parent().unwrap_or(Path::new(""))
+    }
+
     pub fn get<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
         self.values
             .get(key)

@@ -150,7 +150,7 @@ pub(crate) fn panel_tab(
         })
 }
 
-fn render_tab_count(
+pub(crate) fn render_tab_count(
     count: usize,
     title_key: &str,
     color: Hsla,

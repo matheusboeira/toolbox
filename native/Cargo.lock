@@ -1080,6 +1080,7 @@ dependencies = [
  "search-page",
  "serde",
  "serde_json",
+ "tempfile",
  "toolbox-core",
  "toolbox-i18n",
  "toolbox-storage",
