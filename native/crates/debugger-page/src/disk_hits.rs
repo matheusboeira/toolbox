@@ -4,26 +4,15 @@ use toolbox_core::search::{FoundFile, LineHit};
 
 use crate::{
     project_folder::{ProjectFolder, disk_url, relative_to},
+    source_map::byte_at_utf16,
     source_search::{SourceHit, SourceHits},
 };
-
-/// The byte where the `utf16`th UTF-16 unit starts: the folder search counts in UTF-16, as JavaScript does.
-fn byte_offset(text: &str, utf16: u32) -> usize {
-    let mut units = 0;
-    for (index, character) in text.char_indices() {
-        if units >= utf16 as usize {
-            return index;
-        }
-        units += character.len_utf16();
-    }
-    text.len()
-}
 
 /// The folder search counts lines from 1 and keeps the indentation, the code view counts from 0 without it.
 fn hit_on_disk(hit: &LineHit) -> SourceHit {
     let trimmed = hit.text.trim_start();
     let indent = hit.text.len() - trimmed.len();
-    let byte = |utf16: u32| byte_offset(&hit.text, utf16).saturating_sub(indent);
+    let byte = |utf16: u32| byte_at_utf16(&hit.text, utf16).saturating_sub(indent);
     SourceHit {
         line: hit.line.saturating_sub(1) as u32,
         text: trimmed.to_owned(),
