@@ -3,11 +3,13 @@ use std::{collections::HashSet, ops::Range};
 use crate::urls::{is_library_source, path_of};
 
 pub const MAX_QUICK_OPEN_FILES: usize = 50;
-const CONTIGUOUS_BONUS: f32 = 100.;
+/// The typed characters together, anywhere, beat them scattered, even over the file name.
+const CONTIGUOUS_BONUS: f32 = 1000.;
 const WORD_START_BONUS: f32 = 10.;
-/// A match in the file name beats one that needs the folders; a dependency's file comes after the project's own.
-const NAME_BONUS: f32 = 1000.;
-const LIBRARY_PENALTY: f32 = 500.;
+/// Among matches alike, one in the file name beats one that needs the folders, and the project's own file beats a
+/// dependency's.
+const NAME_BONUS: f32 = 100.;
+const LIBRARY_PENALTY: f32 = 50.;
 const WORD_SEPARATORS: [char; 6] = [' ', '/', '\\', '.', '_', '-'];
 
 /// `ranges` are byte ranges of the matched characters. A higher `score` is a better match.
@@ -212,6 +214,17 @@ mod tests {
         assert_eq!(
             names(&quick_open_files("a", urls, &[])),
             ["App.tsx", "useAuth.ts", "react.js"]
+        );
+    }
+
+    #[test]
+    fn ranks_a_run_in_the_path_before_letters_scattered_over_a_name() {
+        let scattered =
+            "http://localhost:9090/src/routes/pages/docs/project-scope-management.routes.tsx";
+        let library = "http://localhost:9090/node_modules/.pnpm/react-scan@0.4.3/node_modules/react-scan/dist/index.mjs";
+        assert_eq!(
+            names(&quick_open_files("react-scan", [scattered, library], &[])),
+            ["index.mjs", "project-scope-management.routes.tsx"]
         );
     }
 
