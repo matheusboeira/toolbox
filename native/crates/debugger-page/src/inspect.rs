@@ -163,7 +163,7 @@ impl DebuggerPage {
                 url: frame.source_url.clone(),
                 line: Some(frame.line),
             };
-            self.open_files = self.open_files.follow(place);
+            self.show(self.open_files.follow(place), cx);
         }
         self.inspect_frame();
         cx.notify();

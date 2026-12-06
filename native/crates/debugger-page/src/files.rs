@@ -2,8 +2,8 @@ use std::{ops::Range, rc::Rc};
 
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
-    prelude::FluentBuilder as _, px, uniform_list,
+    ParentElement as _, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
+    Window, div, prelude::FluentBuilder as _, px, uniform_list,
 };
 use gpui_component::{Icon, Sizable as _, input::Input, tooltip::Tooltip};
 use gpui_kit_assets::IconName;
@@ -13,10 +13,12 @@ use toolbox_theme::{ActivePalette as _, Palette, REM};
 
 use crate::{
     column_widths::ColumnSide,
-    file_rows::{COLLAPSED_FOLDERS_KEY, FileRow, FileRowOptions, file_rows},
+    file_rows::{
+        COLLAPSED_FOLDERS_KEY, FileRow, FileRowOptions, file_rows, folder_of, is_listed_file,
+    },
     line_edits::edited_files,
     page::DebuggerPage,
-    urls::is_library_source,
+    urls::{is_internal_source, is_library_source},
 };
 
 pub const FILES_PANEL_KEY: &str = "toolbox.sidePanel";
@@ -132,6 +134,39 @@ impl DebuggerPage {
 
     pub(crate) fn show_files_panel(&mut self, panel: FilesPanel, cx: &mut Context<Self>) {
         self.set_files_panel(Some(panel), cx);
+    }
+
+    pub(crate) fn listed_current_url(&self) -> Option<String> {
+        let url = &self.open_files.current.as_ref()?.url;
+        is_listed_file(&self.sources, url).then(|| url.clone())
+    }
+
+    pub(crate) fn reveal_in_files(&mut self, cx: &mut Context<Self>) {
+        self.show_files_panel(FilesPanel::Files, cx);
+        self.follow_in_files(cx);
+    }
+
+    /// Scrolls the files list to the file in view, opening its folder, or the dev server's files if it is one.
+    pub(crate) fn follow_in_files(&mut self, cx: &mut Context<Self>) {
+        let Some(url) = self.listed_current_url() else {
+            return;
+        };
+        let folder = folder_of(&url);
+        if self.collapsed_folders.contains(&folder) {
+            self.toggle_folder(&folder, cx);
+        }
+        if is_internal_source(&url) {
+            self.is_internal_shown = true;
+        }
+        let index = self
+            .shown_rows(cx)
+            .iter()
+            .position(|row| matches!(row, FileRow::File { url: row_url, .. } if *row_url == url));
+        if let Some(index) = index {
+            self.files_scroll
+                .scroll_to_item(index, ScrollStrategy::Nearest);
+        }
+        cx.notify();
     }
 
     fn set_files_panel(&mut self, panel: Option<FilesPanel>, cx: &mut Context<Self>) {

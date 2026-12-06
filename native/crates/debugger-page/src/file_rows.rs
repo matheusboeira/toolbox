@@ -53,6 +53,15 @@ pub fn is_hidden_by_filter(filter: &str, url: &str) -> bool {
         .contains(&filter.trim().to_lowercase())
 }
 
+pub fn folder_of(url: &str) -> String {
+    place_of(url).folder
+}
+
+/// A file the Files panel lists: one the page loaded, not a library's.
+pub fn is_listed_file<T>(sources: &BTreeMap<String, T>, url: &str) -> bool {
+    sources.contains_key(url) && !is_library_source(url)
+}
+
 fn file_row(place: FilePlace) -> FileRow {
     FileRow::File {
         url: place.url,
@@ -114,6 +123,18 @@ pub fn file_rows<'url>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_the_loaded_files_but_not_the_libraries() {
+        let app = "http://h/src/app.ts".to_owned();
+        let library = "http://h/node_modules/x.js".to_owned();
+        let sources = BTreeMap::from([(app.clone(), ()), (library.clone(), ())]);
+
+        assert!(is_listed_file(&sources, &app));
+        assert!(!is_listed_file(&sources, &library));
+        assert!(!is_listed_file(&sources, "http://h/src/only-on-disk.ts"));
+        assert_eq!(folder_of(&app), "src");
+    }
 
     fn urls(paths: &[&str]) -> Vec<String> {
         paths.iter().map(|path| format!("http://h{path}")).collect()

@@ -232,6 +232,15 @@ impl DebuggerPage {
                     .on_click(cx.listener(|page, _: &ClickEvent, _, cx| {
                         page.show(page.open_files.go_forward(), cx)
                     })),
+            )
+            .child(
+                Button::new("tab-reveal")
+                    .ghost()
+                    .small()
+                    .icon(IconName::LocateFixed)
+                    .disabled(self.listed_current_url().is_none())
+                    .tooltip(t("debugger.tabs.reveal"))
+                    .on_click(cx.listener(|page, _: &ClickEvent, _, cx| page.reveal_in_files(cx))),
             );
         let tabs: Vec<AnyElement> = files
             .tabs

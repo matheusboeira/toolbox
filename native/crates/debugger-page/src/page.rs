@@ -323,7 +323,12 @@ impl DebuggerPage {
     }
 
     pub(crate) fn show(&mut self, open_files: OpenFiles, cx: &mut Context<Self>) {
+        let url_of = |files: &OpenFiles| files.current.as_ref().map(|place| place.url.clone());
+        let is_other_file = url_of(&self.open_files) != url_of(&open_files);
         self.open_files = open_files;
+        if is_other_file {
+            self.follow_in_files(cx);
+        }
         cx.notify();
     }
 

@@ -488,6 +488,7 @@ impl DebuggerPage {
             "Debugger.scriptParsed" => self.load_script(params, window, cx),
             "Debugger.paused" => {
                 self.paused(params, window);
+                self.follow_in_files(cx);
                 self.show_side_tab(SideTab::Debug, cx);
                 self.update_command_placeholder(window, cx);
             }
