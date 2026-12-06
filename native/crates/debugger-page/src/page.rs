@@ -115,7 +115,8 @@ pub struct DebuggerPage {
     pub(crate) open_files: OpenFiles,
     pub(crate) shown_reveals: u32,
     pub(crate) file_filter: Entity<InputState>,
-    pub(crate) files_panel: FilesPanel,
+    pub(crate) files_panel: Option<FilesPanel>,
+    pub(crate) last_files_panel: FilesPanel,
     pub(crate) code_search: CodeSearch,
     pub(crate) collapsed_folders: HashSet<String>,
     pub(crate) is_internal_shown: bool,
@@ -158,7 +159,8 @@ impl DebuggerPage {
         let mocks = Mocks::new(window, cx);
         let code_search = CodeSearch::new(window, cx);
         let side_tab: Option<String> = cx.store().get(SIDE_TAB_KEY);
-        let files_panel: Option<String> = cx.store().get(FILES_PANEL_KEY);
+        let stored_panel: Option<String> = cx.store().get(FILES_PANEL_KEY);
+        let files_panel = FilesPanel::stored(stored_panel.as_deref());
         let are_active: Option<String> = cx.store().get(BREAKPOINTS_ACTIVE_KEY);
         let stored_browser: Option<String> = cx.store().get(BROWSER_KEY);
         let collapsed: Vec<String> = cx.store().get(COLLAPSED_FOLDERS_KEY).unwrap_or_default();
@@ -219,7 +221,8 @@ impl DebuggerPage {
             open_files: OpenFiles::default(),
             shown_reveals: 0,
             file_filter,
-            files_panel: FilesPanel::from_key(files_panel.as_deref().unwrap_or_default()),
+            files_panel,
+            last_files_panel: files_panel.unwrap_or(FilesPanel::Files),
             code_search,
             collapsed_folders: collapsed.into_iter().collect(),
             is_internal_shown: false,
@@ -311,6 +314,11 @@ impl DebuggerPage {
             cx.stop_propagation();
             return;
         }
+        if keystroke.key == "b" && keystroke.modifiers.control && self.status == Status::Connected {
+            self.toggle_last_files_panel(cx);
+            cx.stop_propagation();
+            return;
+        }
         let is_copy = keystroke.key == "c" && keystroke.modifiers.control;
         if is_copy && self.page_focus.is_focused(window) && self.copy_selection(cx) {
             cx.stop_propagation();
@@ -359,7 +367,7 @@ fn step_of(keystroke: &Keystroke) -> Option<Step> {
 
 impl Render for DebuggerPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if matches!(self.files_panel, FilesPanel::Search) {
+        if self.files_panel == Some(FilesPanel::Search) {
             self.refresh_code_search(cx);
         }
         let body = match self.status {
@@ -368,7 +376,10 @@ impl Render for DebuggerPage {
                 .flex_1()
                 .min_h_0()
                 .gap(px(COLUMN_GAP))
-                .child(self.render_files(window, cx))
+                .children(
+                    self.files_panel
+                        .map(|panel| self.render_files(panel, window, cx)),
+                )
                 .child(self.render_code(cx))
                 .child(self.render_sidebar(cx)),
             Status::Disconnected | Status::Connecting => self.render_connect(cx),

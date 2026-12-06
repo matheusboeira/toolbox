@@ -15,11 +15,11 @@ use crate::{
     file_rows::{COLLAPSED_FOLDERS_KEY, FileRow, FileRowOptions, file_rows},
     line_edits::edited_files,
     page::DebuggerPage,
-    side_tabs::{panel_tab, render_tab_count},
     urls::is_library_source,
 };
 
 pub const FILES_PANEL_KEY: &str = "toolbox.sidePanel";
+const CLOSED_PANEL: &str = "closed";
 
 /// What the files column shows, stored by the same key and values as the web UI's side panel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +30,7 @@ pub enum FilesPanel {
 }
 
 impl FilesPanel {
-    const ALL: [Self; 3] = [Self::Files, Self::Search, Self::Edited];
+    pub const ALL: [Self; 3] = [Self::Files, Self::Search, Self::Edited];
 
     pub fn key(self) -> &'static str {
         match self {
@@ -40,14 +40,15 @@ impl FilesPanel {
         }
     }
 
-    pub fn from_key(key: &str) -> Self {
-        Self::ALL
-            .into_iter()
-            .find(|panel| panel.key() == key)
-            .unwrap_or(Self::Files)
+    /// `None` while the user closed the column, the first panel when nothing was stored.
+    pub fn stored(key: Option<&str>) -> Option<Self> {
+        let Some(key) = key else {
+            return Some(Self::Files);
+        };
+        Self::ALL.into_iter().find(|panel| panel.key() == key)
     }
 
-    fn icon(self) -> IconName {
+    pub fn icon(self) -> IconName {
         match self {
             Self::Files => IconName::Files,
             Self::Search => IconName::Search,
@@ -97,9 +98,49 @@ impl DebuggerPage {
         file_rows(self.sources.keys(), &options)
     }
 
+    /// The files panels list the page's files, so they wait for a browser to connect.
+    pub fn are_files_panels_ready(&self) -> bool {
+        self.status == crate::page::Status::Connected
+    }
+
+    pub fn files_panel(&self) -> Option<FilesPanel> {
+        self.files_panel
+    }
+
+    /// The badge on the panel's icon in the activity bar, as the web UI counts it.
+    pub fn files_panel_count(&self, panel: FilesPanel) -> Option<usize> {
+        match panel {
+            FilesPanel::Files => None,
+            FilesPanel::Search => self.code_search.hit_count(),
+            FilesPanel::Edited => {
+                Some(edited_files(&self.line_edits.edits).len()).filter(|count| *count > 0)
+            }
+        }
+    }
+
+    /// Picking the panel that is open closes the column, as in VS Code.
+    pub fn toggle_files_panel(&mut self, panel: FilesPanel, cx: &mut Context<Self>) {
+        let next = (self.files_panel != Some(panel)).then_some(panel);
+        self.set_files_panel(next, cx);
+    }
+
+    /// Ctrl+B closes the column and opens the last panel again.
+    pub(crate) fn toggle_last_files_panel(&mut self, cx: &mut Context<Self>) {
+        let next = self.files_panel.is_none().then_some(self.last_files_panel);
+        self.set_files_panel(next, cx);
+    }
+
     pub(crate) fn show_files_panel(&mut self, panel: FilesPanel, cx: &mut Context<Self>) {
+        self.set_files_panel(Some(panel), cx);
+    }
+
+    fn set_files_panel(&mut self, panel: Option<FilesPanel>, cx: &mut Context<Self>) {
         self.files_panel = panel;
-        let _ = cx.store_mut().set(FILES_PANEL_KEY, &panel.key());
+        self.last_files_panel = panel.unwrap_or(self.last_files_panel);
+        let _ = cx.store_mut().set(
+            FILES_PANEL_KEY,
+            &panel.map_or(CLOSED_PANEL, FilesPanel::key),
+        );
         cx.notify();
     }
 
@@ -123,7 +164,12 @@ impl DebuggerPage {
     }
 
     /// shortcut: a fixed width, where the web UI's column has a drag handle; add one when the width gets in the way.
-    pub(crate) fn render_files(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    pub(crate) fn render_files(
+        &self,
+        panel: FilesPanel,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let palette = *cx.palette();
         let content = div()
             .flex()
@@ -133,7 +179,7 @@ impl DebuggerPage {
             .gap(px(0.5 * REM))
             .p(px(0.5 * REM))
             .text_size(px(TEXT_XS));
-        let content = match self.files_panel {
+        let content = match panel {
             FilesPanel::Files => self.render_file_filter(content, window, cx),
             FilesPanel::Search => self.render_code_search(content, cx),
             FilesPanel::Edited => self.render_edited_files(content, cx),
@@ -142,11 +188,11 @@ impl DebuggerPage {
         panel_card(&palette)
             .w(px(FILES_WIDTH))
             .flex_shrink_0()
-            .child(self.render_files_header(&palette, cx))
+            .child(self.render_files_header(panel, &palette))
             .child(content)
     }
 
-    fn render_files_header(&self, palette: &Palette, cx: &mut Context<Self>) -> Div {
+    fn render_files_header(&self, panel: FilesPanel, palette: &Palette) -> Div {
         let count = self
             .sources
             .keys()
@@ -156,46 +202,23 @@ impl DebuggerPage {
             "debugger.files.tabTitle",
             &[("count", Param::Number(count as i64))],
         );
-        let edited_count = edited_files(&self.line_edits.edits).len();
         div()
             .flex()
             .flex_shrink_0()
-            .items_end()
-            .gap(px(0.125 * REM))
+            .items_center()
             .h(px(PANEL_HEADER_HEIGHT))
-            .px(px(0.375 * REM))
+            .px(px(0.75 * REM))
             .border_b_1()
             .border_color(palette.border)
-            .children(FilesPanel::ALL.into_iter().map(|panel| {
-                let is_current = self.files_panel == panel;
-                panel_tab(
-                    panel.icon(),
-                    t(panel.label_key()).into(),
-                    is_current,
-                    palette,
-                )
-                .on_click(
-                    cx.listener(move |page, _: &ClickEvent, _, cx| {
-                        page.show_files_panel(panel, cx)
-                    }),
-                )
-                .when(panel == FilesPanel::Edited && edited_count > 0, |tab| {
-                    tab.child(render_tab_count(
-                        edited_count,
-                        "debugger.edited.summary",
-                        palette.edited,
-                        palette,
-                    ))
-                })
-            }))
-            .when(self.files_panel == FilesPanel::Files, |header| {
+            .text_size(px(TEXT_SM))
+            .font_weight(FontWeight::MEDIUM)
+            .child(t(panel.label_key()))
+            .when(panel == FilesPanel::Files, |header| {
                 header.child(
                     div()
                         .id("files-count")
-                        .self_center()
                         .ml_auto()
-                        .pr(px(0.375 * REM))
-                        .text_size(px(TEXT_SM))
+                        .font_weight(FontWeight::NORMAL)
                         .text_color(palette.muted_foreground)
                         .tooltip(move |window, cx| {
                             Tooltip::new(count_title.clone()).build(window, cx)
@@ -337,4 +360,16 @@ pub(crate) fn chevron(is_open: bool) -> Icon {
         IconName::ChevronRight
     };
     Icon::new(icon).size(px(CHEVRON_SIZE)).flex_shrink_0()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_panel_the_web_ui_stored() {
+        assert_eq!(FilesPanel::stored(None), Some(FilesPanel::Files));
+        assert_eq!(FilesPanel::stored(Some("edited")), Some(FilesPanel::Edited));
+        assert_eq!(FilesPanel::stored(Some(CLOSED_PANEL)), None);
+    }
 }

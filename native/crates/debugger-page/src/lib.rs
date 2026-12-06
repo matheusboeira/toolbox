@@ -60,4 +60,5 @@ mod urls;
 mod value_hover;
 mod variables;
 
+pub use files::FilesPanel;
 pub use page::DebuggerPage;

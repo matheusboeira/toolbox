@@ -75,6 +75,10 @@ pub struct CodeSearch {
 }
 
 impl CodeSearch {
+    pub(crate) fn hit_count(&self) -> Option<usize> {
+        self.result.as_ref().map(|result| result.hit_count)
+    }
+
     pub fn new(window: &mut Window, cx: &mut Context<DebuggerPage>) -> Self {
         let query: String = cx.store().get(QUERY_KEY).unwrap_or_default();
         let scope: FileScope = cx.store().get(SCOPE_KEY).unwrap_or_default();

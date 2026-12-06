@@ -59,19 +59,30 @@ impl ToolboxWindow {
         // The page left behind held the focus: without it, Ctrl and a digit would reach no listener.
         window.focus(&self.focus_handle, cx);
         window.set_window_title(&window_title(page));
+        if page == AppPage::Debugger {
+            let debugger = self.debugger_page(window, cx);
+            self.activity_bar
+                .update(cx, |bar, cx| bar.set_debugger(debugger, cx));
+        }
         self.activity_bar
             .update(cx, |bar, cx| bar.set_page(page, cx));
         cx.notify();
     }
 
+    fn debugger_page(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<DebuggerPage> {
+        self.debugger_page
+            .get_or_insert_with(|| cx.new(|cx| DebuggerPage::new(window, cx)))
+            .clone()
+    }
+
     /// Each page is built the first time it is shown and kept, so switching back finds it as it was left.
     fn page_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyView {
         match self.page {
-            AppPage::Debugger => self
-                .debugger_page
-                .get_or_insert_with(|| cx.new(|cx| DebuggerPage::new(window, cx)))
-                .clone()
-                .into(),
+            AppPage::Debugger => self.debugger_page(window, cx).into(),
             AppPage::Search => self
                 .search_page
                 .get_or_insert_with(|| cx.new(|cx| SearchPage::new(window, cx)))
