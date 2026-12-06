@@ -1,7 +1,10 @@
-use std::sync::Once;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, Once, OnceLock, PoisonError},
+};
 
 use gpui_component::highlighter::{LanguageConfig, LanguageRegistry};
-use tree_sitter::{Parser, Query, QueryCursor, StreamingIterator as _, Tree};
+use tree_sitter::{Language, Parser, Query, QueryCursor, StreamingIterator as _, Tree};
 
 use crate::{
     kind::extension_of,
@@ -9,6 +12,9 @@ use crate::{
 };
 
 static TSX_HIGHLIGHTS: Once = Once::new();
+/// Compiling a highlight query takes tens of milliseconds, so each language's is compiled once and shared by the
+/// threads that color files.
+static QUERIES: OnceLock<Mutex<HashMap<&'static str, Arc<Query>>>> = OnceLock::new();
 const JSX_HIGHLIGHTS: &str = "(jsx_opening_element name: (_) @tag)
 (jsx_closing_element name: (_) @tag)
 (jsx_self_closing_element name: (_) @tag)
@@ -62,12 +68,12 @@ const CAPTURE_KINDS: &[(&str, SyntaxKind)] = &[
 pub fn tree_colors(file_name: &str, lines: &[String]) -> Option<Vec<LineColors>> {
     register_tsx_highlights();
     let extension = extension_of(file_name);
-    let (_, name) = TREE_LANGUAGES
+    let &(_, name) = TREE_LANGUAGES
         .iter()
         .find(|(known, _)| *known == extension)?;
     let config = LanguageRegistry::singleton().language(name)?;
     let language = config.language?;
-    let query = Query::new(&language, &config.highlights).ok()?;
+    let query = highlight_query(name, &language, &config.highlights)?;
     let mut parser = Parser::new();
     parser.set_language(&language).ok()?;
     let text = lines.join("\n");
@@ -94,6 +100,23 @@ pub fn register_tsx_highlights() {
             },
         );
     });
+}
+
+fn highlight_query(
+    name: &'static str,
+    language: &Language,
+    highlights: &str,
+) -> Option<Arc<Query>> {
+    let mut queries = QUERIES
+        .get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if let Some(query) = queries.get(name) {
+        return Some(query.clone());
+    }
+    let query = Arc::new(Query::new(language, highlights).ok()?);
+    queries.insert(name, query.clone());
+    Some(query)
 }
 
 fn capture_kind(name: &str) -> Option<SyntaxKind> {
@@ -218,6 +241,19 @@ mod tests {
             "{colored:?}"
         );
         assert!(colored.contains(&("App", SyntaxKind::Tag)), "{colored:?}");
+    }
+
+    #[test]
+    fn compiles_each_language_query_once() {
+        tree_colors("a.ts", &["let a = 1".to_owned()]);
+        let queries = QUERIES.get().expect("a query compiled");
+        let first = queries.lock().expect("the lock")["typescript"].clone();
+        tree_colors("b.mts", &["let b = 2".to_owned()]);
+
+        assert!(Arc::ptr_eq(
+            &first,
+            &queries.lock().expect("the lock")["typescript"]
+        ));
     }
 
     #[test]
