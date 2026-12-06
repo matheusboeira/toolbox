@@ -6368,6 +6368,7 @@ name = "toolbox-app"
 version = "0.1.0"
 dependencies = [
  "debugger-page",
+ "embed-resource",
  "gpui-component",
  "gpui-kit-assets",
  "gpui-pre",

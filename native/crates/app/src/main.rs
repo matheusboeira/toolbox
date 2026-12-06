@@ -14,6 +14,7 @@ use gpui::{
 use gpui_component::{Root, ThemeMode};
 use json_page::JsonPage;
 use search_page::SearchPage;
+use toolbox_i18n::{Param, t_with};
 use toolbox_theme::{ActivePalette as _, REM, SANS_FONT};
 
 const WINDOW_WIDTH: f32 = 1280.;
@@ -57,7 +58,7 @@ impl ToolboxWindow {
         self.page = page;
         // The page left behind held the focus: without it, Ctrl and a digit would reach no listener.
         window.focus(&self.focus_handle, cx);
-        window.set_window_title(&page.title());
+        window.set_window_title(&window_title(page));
         self.activity_bar
             .update(cx, |bar, cx| bar.set_page(page, cx));
         cx.notify();
@@ -102,6 +103,10 @@ impl ToolboxWindow {
     }
 }
 
+fn window_title(page: AppPage) -> String {
+    t_with("app.windowTitle", &[("page", Param::Text(&page.title()))])
+}
+
 impl Render for ToolboxWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = *cx.palette();
@@ -142,7 +147,7 @@ fn main() {
                 ..Default::default()
             };
             cx.open_window(options, |window, cx| {
-                window.set_window_title(&FIRST_PAGE.title());
+                window.set_window_title(&window_title(FIRST_PAGE));
                 toolbox_theme::apply(ThemeMode::from(window.appearance()), cx);
                 let toolbox = cx.new(|cx| ToolboxWindow::new(window, cx));
                 cx.new(|cx| Root::new(toolbox, window, cx))

@@ -1,0 +1,2 @@
+// GPUI reads the window and taskbar icon from resource 1 of the executable.
+1 ICON "icon.ico"

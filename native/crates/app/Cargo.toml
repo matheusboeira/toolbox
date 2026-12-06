@@ -20,5 +20,8 @@ debugger-page.workspace = true
 search-page.workspace = true
 toolbox-storage.workspace = true
 
+[build-dependencies]
+embed-resource = "3.0"
+
 [lints]
 workspace = true

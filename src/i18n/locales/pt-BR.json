@@ -12,6 +12,7 @@
       "light": "Usar tema claro"
     },
     "live": "conectado",
+    "windowTitle": "All in One - {page}",
     "picker": {
       "change": "{tool} · Trocar de ferramenta",
       "title": "Ferramentas",
