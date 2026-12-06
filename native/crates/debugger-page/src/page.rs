@@ -159,6 +159,8 @@ impl DebuggerPage {
         let collapsed: Vec<String> = cx.store().get(COLLAPSED_FOLDERS_KEY).unwrap_or_default();
         let closed_sections: Vec<String> = cx.store().get(CLOSED_SECTIONS_KEY).unwrap_or_default();
 
+        crate::file_editor::register_tsx_highlights();
+
         Self {
             browser: match stored_browser.as_deref() {
                 Some("chrome") => Browser::Chrome,

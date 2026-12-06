@@ -6,6 +6,7 @@ use gpui::{
 use gpui_component::{
     Disableable as _, Icon, Selectable as _, Sizable as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
+    highlighter::{LanguageConfig, LanguageRegistry},
     input::{Editor, EditorState, InputEvent, Position},
     kbd::Kbd,
     notification::{Notification, NotificationType},
@@ -27,6 +28,11 @@ const ACTIONS_GAP: f32 = 0.25 * REM;
 const ACTION_HEIGHT: f32 = 1.5 * REM;
 const EDIT_DOT_SIZE: f32 = 0.5 * REM;
 const FLOATING_INSET: f32 = REM;
+const JSX_HIGHLIGHTS: &str = "(jsx_opening_element name: (_) @tag)
+(jsx_closing_element name: (_) @tag)
+(jsx_self_closing_element name: (_) @tag)
+(jsx_attribute (property_identifier) @attribute)
+";
 const EDITOR_LANGUAGES: [(&str, &str); 6] = [
     ("js", "javascript"),
     ("mjs", "javascript"),
@@ -54,6 +60,23 @@ fn editor_language(url: &str) -> String {
         .iter()
         .find(|(known, _)| *known == extension)
         .map_or(extension, |(_, language)| (*language).to_owned())
+}
+
+/// gpui-component's TSX grammar ships TypeScript's type-only query, which leaves keywords, strings
+/// and calls uncolored: this pairs the TSX grammar with the full TypeScript query, plus JSX tags.
+pub(crate) fn register_tsx_highlights() {
+    let registry = LanguageRegistry::singleton();
+    let (Some(typescript), Some(tsx)) = (registry.language("typescript"), registry.language("tsx"))
+    else {
+        return;
+    };
+    registry.register(
+        "tsx",
+        &LanguageConfig {
+            highlights: format!("{JSX_HIGHLIGHTS}{}", typescript.highlights).into(),
+            ..tsx
+        },
+    );
 }
 
 /// Read-only files are those the page did not load, read from the project folder.
@@ -309,6 +332,8 @@ impl DebuggerPage {
 
 #[cfg(test)]
 mod tests {
+    use gpui_component::highlighter::{HighlightTheme, SyntaxHighlighter};
+
     use super::*;
 
     #[test]
@@ -316,5 +341,28 @@ mod tests {
         assert_eq!(editor_language("http://h/src/App.tsx?t=1"), "tsx");
         assert_eq!(editor_language("http://h/src/main.MJS"), "javascript");
         assert_eq!(editor_language("http://h/src/README"), "");
+    }
+
+    fn colored_parts<'a>(language: &str, code: &'a str) -> Vec<&'a str> {
+        let rope = gpui_component::Rope::from_str(code);
+        let mut highlighter = SyntaxHighlighter::new(language);
+        highlighter.update(None, &rope, None);
+        let theme = HighlightTheme::default_dark();
+        highlighter
+            .styles(&(0..code.len()), &*theme)
+            .into_iter()
+            .filter(|(_, style)| style.color.is_some())
+            .map(|(range, _)| &code[range])
+            .collect()
+    }
+
+    #[test]
+    fn colors_tsx_keywords_strings_and_tags() {
+        register_tsx_highlights();
+        let colored = colored_parts("tsx", "const name = <App title='toolbox' />;");
+
+        assert!(colored.contains(&"const"), "{colored:?}");
+        assert!(colored.contains(&"'toolbox'"), "{colored:?}");
+        assert!(colored.contains(&"App"), "{colored:?}");
     }
 }

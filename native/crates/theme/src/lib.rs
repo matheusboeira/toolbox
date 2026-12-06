@@ -279,6 +279,12 @@ fn editor_theme(base: &HighlightTheme, palette: &Palette) -> HighlightTheme {
         "constant": color(SYNTAX_CONSTANT),
         "property": color(SYNTAX_KEY),
         "comment": color(SYNTAX_COMMENT),
+        "keyword": color(SYNTAX_KEYWORD),
+        "function": color(SYNTAX_FUNCTION),
+        "type": color(SYNTAX_TYPE),
+        "constructor": color(SYNTAX_TYPE),
+        "tag": color(SYNTAX_KEY),
+        "attribute": color(SYNTAX_CONSTANT),
     });
 
     serde_json::from_value(theme).expect("the edited highlight theme still reads")

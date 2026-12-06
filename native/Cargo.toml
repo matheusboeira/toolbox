@@ -11,7 +11,7 @@ publish = false
 # gpui-component builds on the gpui-pre snapshot of Zed's gpui, so the app uses the same one.
 gpui = { package = "gpui-pre", version = "=0.3.15" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15" }
-gpui-component = { version = "0.12.0", features = ["tree-sitter"] }
+gpui-component = { version = "0.12.0", features = ["tree-sitter", "tree-sitter-javascript", "tree-sitter-typescript", "tree-sitter-tsx"] }
 gpui-kit-assets = "0.12.0"
 serde_json = { version = "1", features = ["preserve_order"] }
 serde = { version = "1", features = ["derive"] }
