@@ -19,6 +19,7 @@ mod tree_colors;
 
 pub use bar::option_toggles;
 pub use page::{SearchPage, open_file};
+pub use preview::opener_label;
 pub use results::match_style;
 pub use rows::expand_tabs;
 pub use search_run::ContentOptions;

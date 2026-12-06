@@ -19,6 +19,10 @@ pub trait Opener: Send + Sync {
     fn is_editor(&self) -> bool {
         false
     }
+
+    fn takes_line(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -27,6 +31,7 @@ pub struct OpenerInfo {
     pub id: &'static str,
     pub label_key: &'static str,
     pub is_editor: bool,
+    pub takes_line: bool,
 }
 
 pub struct Openers(Vec<Box<dyn Opener>>);
@@ -71,6 +76,7 @@ impl Openers {
                 id: opener.id(),
                 label_key: opener.label_key(path),
                 is_editor: opener.is_editor(),
+                takes_line: opener.takes_line(),
             })
             .collect()
     }
@@ -126,6 +132,10 @@ impl Opener for VsCode {
         true
     }
 
+    fn takes_line(&self) -> bool {
+        true
+    }
+
     fn id(&self) -> &'static str {
         "vs-code"
     }
@@ -154,6 +164,10 @@ impl Opener for Zed {
         true
     }
 
+    fn takes_line(&self) -> bool {
+        true
+    }
+
     fn id(&self) -> &'static str {
         "zed"
     }
@@ -179,6 +193,10 @@ struct NotepadPlusPlus(PathBuf);
 
 impl Opener for NotepadPlusPlus {
     fn is_editor(&self) -> bool {
+        true
+    }
+
+    fn takes_line(&self) -> bool {
         true
     }
 

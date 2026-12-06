@@ -39,6 +39,7 @@ mod network_detail;
 mod network_export;
 mod network_requests;
 mod open_files;
+mod open_menu;
 mod page;
 mod page_edits;
 mod project_folder;

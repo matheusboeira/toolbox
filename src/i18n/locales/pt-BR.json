@@ -234,8 +234,24 @@
     "terminal": "Abrir terminal aqui",
     "reveal": "Mostrar na pasta"
   },
+  "openerNames": {
+    "rad-studio": "RAD Studio (Delphi)",
+    "vs-code": "VS Code",
+    "zed": "Zed",
+    "notepad-plus-plus": "Notepad++",
+    "default": "App padrão",
+    "run": "Executar",
+    "run-as-administrator": "Executar como administrador",
+    "notepad": "Bloco de Notas",
+    "terminal": "Abrir terminal aqui",
+    "reveal": "Mostrar no Explorer"
+  },
   "debugger": {
     "toolbar": "Controles do debugger",
+    "openWith": {
+      "line": "linha {line}",
+      "notInstalled": "não instalado"
+    },
     "browser": "Navegador",
     "browsers": {
       "edge": "Edge",

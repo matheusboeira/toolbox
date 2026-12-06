@@ -102,7 +102,6 @@ pub struct SearchPage {
     pub(crate) existing: Option<HashSet<String>>,
     pub(crate) existing_task: Option<Task<()>>,
     pub(crate) openers: Arc<Openers>,
-    pub(crate) preferred_editor: Option<String>,
     generation: Arc<SearchGeneration>,
     search_task: Option<Task<()>>,
     debounce: Option<Task<()>>,
@@ -183,7 +182,6 @@ impl SearchPage {
             existing: None,
             existing_task: None,
             openers: Arc::new(Openers::detect()),
-            preferred_editor: cx.store().get(PREFERRED_EDITOR_KEY),
             generation: Arc::new(SearchGeneration::default()),
             search_task: None,
             debounce: None,
@@ -284,7 +282,7 @@ impl SearchPage {
     }
 
     pub(crate) fn open_favorite(&self, favorite: &FavoriteFile, window: &mut Window, cx: &mut App) {
-        if let Some(opener) = self.openers_for(&favorite.path).first() {
+        if let Some(opener) = self.openers_for(&favorite.path, cx).first() {
             open_file(&self.openers, opener, &favorite.path, None, window, cx);
         }
     }
@@ -517,7 +515,7 @@ impl SearchPage {
             return;
         }
 
-        let openers = self.openers_for(&path);
+        let openers = self.openers_for(&path, cx);
         let missing_editors = missing_editors(&openers);
         let read_path = path.clone();
         let reading = cx.background_executor().spawn(async move {
@@ -558,11 +556,9 @@ impl SearchPage {
         self.preview_task = Some((loading, task));
     }
 
-    fn openers_for(&self, path: &str) -> Vec<OpenerInfo> {
-        preferring(
-            self.openers.for_path(Path::new(path)),
-            self.preferred_editor.as_deref(),
-        )
+    fn openers_for(&self, path: &str, cx: &App) -> Vec<OpenerInfo> {
+        let editor: Option<String> = cx.store().get(PREFERRED_EDITOR_KEY);
+        preferring(self.openers.for_path(Path::new(path)), editor.as_deref())
     }
 
     /// Picking an editor makes it the one files open in first, here and in the Debugger.
@@ -575,13 +571,8 @@ impl SearchPage {
         let Some(path) = self.file().map(|file| file.path.clone()) else {
             return;
         };
-        if opener.is_editor && self.preferred_editor.as_deref() != Some(opener.id) {
-            self.preferred_editor = Some(opener.id.to_owned());
+        if opener.is_editor {
             self.save(PREFERRED_EDITOR_KEY, &opener.id, cx);
-            let openers = self.openers_for(&path);
-            if let Some(loaded) = self.loaded.as_mut().filter(|loaded| loaded.path == path) {
-                loaded.openers = openers;
-            }
             cx.notify();
         }
         open_file(&self.openers, opener, &path, self.line(), window, cx);
@@ -591,7 +582,7 @@ impl SearchPage {
         self.select(index, cx);
         let Some(file) = self.file() else { return };
         let path = file.path.clone();
-        if let Some(opener) = self.openers_for(&path).first() {
+        if let Some(opener) = self.openers_for(&path, cx).first() {
             open_file(&self.openers, opener, &path, self.line(), window, cx);
         }
     }

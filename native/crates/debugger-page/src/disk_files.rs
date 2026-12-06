@@ -1,11 +1,11 @@
 use std::path::{Path, PathBuf};
 
-use gpui::{Context, Window};
+use gpui::{App, Context, Window};
 use gpui_component::WindowExt as _;
 use search_page::open_file;
 use toolbox_core::{
     editors::{PREFERRED_EDITOR_KEY, preferring},
-    open::Openers,
+    open::{OpenerInfo, Openers},
     preview::Preview,
 };
 use toolbox_i18n::t;
@@ -68,33 +68,32 @@ impl DebuggerPage {
         .detach();
     }
 
-    /// The file opens in the editor picked in search's "Go to file", else the first app that handles it.
-    /// `line` counts from 1, as editors do.
-    pub(crate) fn go_to_file(
+    /// The ways to open a file on disk, the editor the user picked first, here or in search.
+    pub(crate) fn openers_for(&self, path: &str, cx: &App) -> Vec<OpenerInfo> {
+        let editor: Option<String> = cx.store().get(PREFERRED_EDITOR_KEY);
+        self.openers.as_ref().map_or_else(Vec::new, |openers| {
+            preferring(openers.for_path(Path::new(path)), editor.as_deref())
+        })
+    }
+
+    /// Opens at the line the user pointed at. Picking an editor makes it the one files open in first, here and in
+    /// search.
+    pub(crate) fn open_with(
         &self,
-        path: String,
-        line: Option<u64>,
+        opener: &OpenerInfo,
+        path: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let editor: Option<String> = cx.store().get(PREFERRED_EDITOR_KEY);
-        let detect = cx.background_executor().spawn(async move {
-            let openers = Openers::detect();
-            let opener = preferring(openers.for_path(Path::new(&path)), editor.as_deref())
-                .into_iter()
-                .next();
-            (openers, opener, path)
-        });
-        cx.spawn_in(window, async move |page, cx| {
-            let (openers, Some(opener), path) = detect.await else {
-                return;
-            };
-            page.update_in(cx, |_, window, cx| {
-                open_file(&openers, &opener, &path, line, window, cx)
-            })
-            .ok();
-        })
-        .detach();
+        let Some(openers) = self.openers.clone() else {
+            return;
+        };
+        if opener.is_editor {
+            let _ = cx.store_mut().set(PREFERRED_EDITOR_KEY, &opener.id);
+            cx.notify();
+        }
+        let line = self.pointed_line().map(|line| u64::from(line) + 1);
+        open_file(&openers, opener, path, line, window, cx);
     }
 
     fn show_disk_source(

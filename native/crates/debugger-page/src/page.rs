@@ -1,6 +1,7 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     rc::Rc,
+    sync::Arc,
 };
 
 use gpui::{
@@ -11,7 +12,10 @@ use gpui::{
 };
 use gpui_component::input::{InputEvent, InputState};
 use search_page::syntax::LineColors;
-use toolbox_core::debugger::{Browser, Profile};
+use toolbox_core::{
+    debugger::{Browser, Profile},
+    open::Openers,
+};
 use toolbox_i18n::t;
 use toolbox_storage::AppStore as _;
 use toolbox_theme::{ActivePalette as _, REM};
@@ -129,6 +133,8 @@ pub struct DebuggerPage {
     pub(crate) debug_list: ListState,
     pub(crate) debug_list_keys: Vec<String>,
     pub(crate) debug_items: Rc<Vec<DebugItem>>,
+    /// The apps that open files, found off the main thread when the page opens.
+    pub(crate) openers: Option<Arc<Openers>>,
     pub(crate) code_search: CodeSearch,
     pub(crate) collapsed_folders: HashSet<String>,
     pub(crate) is_internal_shown: bool,
@@ -181,6 +187,18 @@ impl DebuggerPage {
         let closed_sections: Vec<String> = cx.store().get(CLOSED_SECTIONS_KEY).unwrap_or_default();
 
         search_page::syntax::register_tsx_highlights();
+        cx.spawn(async move |page, cx| {
+            let openers = cx
+                .background_executor()
+                .spawn(async { Openers::detect() })
+                .await;
+            page.update(cx, |page, cx| {
+                page.openers = Some(Arc::new(openers));
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
 
         Self {
             browser: match stored_browser.as_deref() {
@@ -243,6 +261,7 @@ impl DebuggerPage {
             debug_list: ListState::new(0, ListAlignment::Top, px(LIST_OVERDRAW)),
             debug_list_keys: Vec::new(),
             debug_items: Rc::default(),
+            openers: None,
             code_search,
             collapsed_folders: collapsed.into_iter().collect(),
             is_internal_shown: false,

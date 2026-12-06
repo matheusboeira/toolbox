@@ -14,8 +14,14 @@ use gpui_component::{
     tooltip::Tooltip,
 };
 use gpui_kit_assets::IconName;
-use toolbox_core::{open::OpenerInfo, preview::Preview, search::FoundFile};
+use toolbox_core::{
+    editors::{PREFERRED_EDITOR_KEY, preferring},
+    open::OpenerInfo,
+    preview::Preview,
+    search::FoundFile,
+};
 use toolbox_i18n::{error_text, format_bytes, format_date, t};
+use toolbox_storage::AppStore as _;
 use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
 
 use crate::{
@@ -198,11 +204,13 @@ impl SearchPage {
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> DropdownButton {
-        let choices: Vec<OpenerInfo> =
-            loaded.map_or_else(Vec::new, |loaded| loaded.openers.clone());
+        let preferred: Option<String> = cx.store().get(PREFERRED_EDITOR_KEY);
+        let choices = preferring(
+            loaded.map_or_else(Vec::new, |loaded| loaded.openers.clone()),
+            preferred.as_deref(),
+        );
         let missing: Vec<OpenerInfo> =
             loaded.map_or_else(Vec::new, |loaded| loaded.missing_editors.clone());
-        let preferred = self.preferred_editor.clone();
         let default = choices.first().copied();
         let label = default.map_or_else(
             || t("search.goToFile.button"),
@@ -410,7 +418,7 @@ impl SearchPage {
 }
 
 /// An editor this machine lacks: shown, so the user knows it could open files there, but not offered.
-fn missing_editor_item(
+pub(crate) fn missing_editor_item(
     label_key: &'static str,
     (background, foreground): (Hsla, Hsla),
 ) -> PopupMenuItem {
@@ -433,7 +441,7 @@ fn missing_editor_item(
     .disabled(true)
 }
 
-fn opener_label(label_key: &str) -> String {
+pub fn opener_label(label_key: &str) -> String {
     t(&format!("openers.{label_key}"))
 }
 

@@ -27,6 +27,7 @@ pub fn missing_editors(openers: &[OpenerInfo]) -> Vec<OpenerInfo> {
             id,
             label_key: id,
             is_editor: true,
+            takes_line: false,
         })
         .collect()
 }
@@ -40,6 +41,7 @@ mod tests {
             id,
             label_key: id,
             is_editor,
+            takes_line: false,
         }
     }
 

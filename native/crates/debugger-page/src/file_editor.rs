@@ -7,7 +7,7 @@ use gpui::{
 };
 use gpui_component::{
     Disableable as _, Icon, Selectable as _, Sizable as _, WindowExt as _,
-    button::{Button, ButtonVariants as _},
+    button::{Button, ButtonVariants as _, DropdownButton},
     input::{
         Editor, EditorState, GutterStyle, InputEvent, LineDecoration, LineDecorationCollection,
         LineDecorationProvider, Position,
@@ -16,13 +16,17 @@ use gpui_component::{
     notification::{Notification, NotificationType},
 };
 use gpui_kit_assets::IconName;
+use search_page::opener_label;
+use toolbox_core::editors::{PREFERRED_EDITOR_KEY, missing_editors};
 use toolbox_i18n::{Param, t, t_with};
+use toolbox_storage::AppStore as _;
 use toolbox_theme::{ActivePalette as _, CONTROL_RADIUS, MONO_FONT, Palette, REM};
 
 use crate::{
     code::{CODE_PADDING, GUTTER_END_PADDING, GUTTER_WIDTH, LINE_HEIGHT},
     files::TEXT_XS,
     line_edit::{LineRange, edited_line_count, range_text},
+    open_menu::{OpenChoices, open_with_menu},
     page::DebuggerPage,
     project_folder::disk_path_of,
     scripts::Source,
@@ -260,25 +264,49 @@ impl DebuggerPage {
             .child(self.render_edit_lock(source, cx))
     }
 
-    fn render_go_to_file(&self, url: &str, cx: &mut Context<Self>) -> Button {
+    /// Opens the file in the editor the user picked, its menu in any other way to open it, grouped as the stepping
+    /// buttons are.
+    fn render_go_to_file(&self, url: &str, cx: &mut Context<Self>) -> DropdownButton {
         let path = self
             .project()
             .and_then(|project| disk_path_of(&project.folder, url));
-        let tooltip = path
-            .clone()
-            .unwrap_or_else(|| t("debugger.lineEdit.goToFileNoProject"));
-        Button::new("go-to-file")
-            .ghost()
-            .small()
+        let openers = path
+            .as_deref()
+            .map_or_else(Vec::new, |path| self.openers_for(path, cx));
+        let missing = missing_editors(&openers);
+        let preferred: Option<String> = cx.store().get(PREFERRED_EDITOR_KEY);
+        let default = openers.first().copied();
+        let tooltip = match (&path, default) {
+            (None, _) => t("debugger.lineEdit.goToFileNoProject"),
+            (Some(_), Some(opener)) => opener_label(opener.label_key),
+            (Some(_), None) => t("search.goToFile.button"),
+        };
+        let choices = Rc::new(OpenChoices {
+            openers,
+            missing,
+            preferred,
+            line: self.pointed_line().map(|line| line + 1),
+            path: path.clone().unwrap_or_default(),
+            note_color: cx.palette().muted_foreground,
+        });
+        let main_path = path.clone();
+        let main = Button::new("open-in-editor")
             .icon(Icon::new(IconName::SquareArrowOutUpRight).size(px(ICON_SIZE)))
             .tooltip(tooltip)
-            .disabled(path.is_none())
+            .disabled(default.is_none())
             .on_click(cx.listener(move |page, _: &ClickEvent, window, cx| {
-                if let Some(path) = path.clone() {
-                    let line = page.pointed_line().map(|line| u64::from(line) + 1);
-                    page.go_to_file(path, line, window, cx);
+                if let (Some(opener), Some(path)) = (default, &main_path) {
+                    page.open_with(&opener, path, window, cx);
                 }
-            }))
+            }));
+        let page = cx.entity().downgrade();
+        DropdownButton::new("go-to-file")
+            .outline()
+            .small()
+            .disabled(path.is_none())
+            .menu_accessibility_label(t("search.goToFile.more"))
+            .button(main)
+            .dropdown_menu(move |menu, _, _| open_with_menu(menu, &choices, &page))
     }
 
     fn render_edit_count(
