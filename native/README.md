@@ -185,10 +185,11 @@ is tinted in the editor; a script's function line and closing brace sit inside i
 Stage 4 (Editar) starts with the project folder: "Pasta do projeto" by the tab picks where the page's files live on
 disk, kept per origin. With a folder set, Ctrl+P also lists the folder's files by name (a disk icon marks the ones the
 page has not loaded), and one picked opens from disk until the page loads its own copy; a file that is not text opens
-in its own app.
+in its own app. Search in code (Ctrl+Shift+F) adds the folder's files the page has not loaded, marked with the same
+disk icon, and a hit in one opens it from disk at its line.
 
 Known gaps: no double click to edit; a function's value starts with its source instead of empty; mock scripts are not syntax colored, and their closing brace sits at the bottom of the field rather than right
 after the code (gpui-component is built with its JSON grammar only); the network tab's slowed button
-is gray, not the web's blue tint; the logs' and network filter fields run on every key instead of after a pause; no column handles or side panels; search in code covers only the loaded files (no project folder yet) and its lines are not syntax colored; Ctrl+P folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
+is gray, not the web's blue tint; the logs' and network filter fields run on every key instead of after a pause; no column handles or side panels; search in code's lines are not syntax colored; Ctrl+P folds case but not accents, and filters on every key; open tabs are not kept between runs; pausing brings the window to the front, as the web UI does. Edge 158
 on this machine quits at once when started with `--remote-debugging-pipe`, so the dedicated Edge profile does not
 connect, in the Tauri app too; Chrome works. Shift+click, Ctrl+W and Alt+arrows were not driven in the window.

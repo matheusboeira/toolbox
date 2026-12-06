@@ -334,7 +334,7 @@ fn step_of(keystroke: &Keystroke) -> Option<Step> {
 
 impl Render for DebuggerPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.refresh_code_search();
+        self.refresh_code_search(cx);
         let body = match self.status {
             Status::Connected => div()
                 .flex()

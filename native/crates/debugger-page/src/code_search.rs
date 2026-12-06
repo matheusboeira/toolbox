@@ -1,4 +1,4 @@
-use std::{collections::HashSet, ops::Range, time::Duration};
+use std::{collections::HashSet, ops::Range, sync::Arc, time::Duration};
 
 use gpui::{
     AnyElement, AppContext as _, ClickEvent, Context, Div, Entity, FontWeight,
@@ -16,15 +16,20 @@ use gpui_kit_assets::IconName;
 use search_page::{
     ContentOptions, expand_tabs, match_style, option_toggles,
     scope::{FileScope, ScopeFields, scope_chip},
+    search_run::{self, SearchMode, SearchRequest, SearchState, ShowsSearch},
 };
-use toolbox_i18n::{Param, t, t_with};
+use toolbox_core::search::SearchGeneration;
+use toolbox_i18n::{Param, error_text, t, t_with};
 use toolbox_storage::AppStore as _;
 use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
 
 use crate::{
+    disk_hits::disk_hits,
     page::DebuggerPage,
+    project_folder::project_path,
     source_search::{
-        HitRow, SourceHit, SourceHits, SourceQuery, SourceSearch, hit_rows, search_sources,
+        HitRow, SourceHit, SourceHits, SourceQuery, SourceSearch, hit_rows, scope_matcher,
+        search_sources, text_pattern,
     },
     urls::path_of,
 };
@@ -39,6 +44,14 @@ const ROW_RADIUS: f32 = 0.375 * REM;
 const LINE_NUMBER_WIDTH: f32 = 2. * REM;
 const ICON_SIZE: f32 = 0.875 * REM;
 
+/// What the project folder search last ran for.
+#[derive(Clone, PartialEq)]
+struct DiskQuery {
+    folder: String,
+    text: String,
+    options: ContentOptions,
+}
+
 /// The query, its options and scope, as the web UI stores them, and the search they settle into.
 pub struct CodeSearch {
     pub input: Entity<InputState>,
@@ -52,6 +65,10 @@ pub struct CodeSearch {
     collapsed_urls: HashSet<String>,
     debounce: Option<Task<()>>,
     scroll: UniformListScrollHandle,
+    disk: SearchState,
+    disk_query: Option<DiskQuery>,
+    disk_generation: Arc<SearchGeneration>,
+    _disk_task: Option<Task<()>>,
     _input_events: Subscription,
 }
 
@@ -79,6 +96,10 @@ impl CodeSearch {
             collapsed_urls: HashSet::new(),
             debounce: None,
             scroll: UniformListScrollHandle::new(),
+            disk: SearchState::default(),
+            disk_query: None,
+            disk_generation: Arc::default(),
+            _disk_task: None,
             _input_events: input_events,
         }
     }
@@ -90,28 +111,86 @@ impl CodeSearch {
 }
 
 impl DebuggerPage {
-    /// `None` while there is no query, so nothing counts zero results before a search has run.
-    /// shortcut: only the loaded files, where the web UI adds the project folder's; add them with the project folder.
-    pub(crate) fn refresh_code_search(&mut self) {
-        let search = &mut self.code_search;
-        if !search.is_stale {
+    /// `None` while there is no query, so nothing counts zero results before a search has run. The page's files are
+    /// searched here, the project folder's in the background, for the files the page has not loaded.
+    pub(crate) fn refresh_code_search(&mut self, cx: &mut Context<Self>) {
+        self.follow_disk_search(cx);
+        if !self.code_search.is_stale {
             return;
         }
-        search.is_stale = false;
+        self.code_search.is_stale = false;
+        let search = &self.code_search;
         let query = SourceQuery {
             text: &search.query,
             options: search.options,
             scope: &search.scope,
         };
-        search.result = (!search.query.trim().is_empty())
-            .then(|| search_sources(self.sources.values(), &query));
+        let result = (!search.query.trim().is_empty()).then(|| {
+            let mut result = search_sources(self.sources.values(), &query);
+            self.add_disk_hits(&mut result);
+            result
+        });
+        self.code_search.result = result;
+    }
+
+    fn add_disk_hits(&self, result: &mut SourceSearch) {
+        let Some(project) = self.project() else {
+            return;
+        };
+        let loaded_paths = self
+            .sources
+            .keys()
+            .filter_map(|url| project_path(url))
+            .collect();
+        let is_in_scope = scope_matcher(&self.code_search.scope);
+        let added = disk_hits(
+            &self.code_search.disk.files,
+            project,
+            &loaded_paths,
+            is_in_scope,
+        );
+        result.hit_count += added.iter().map(|file| file.hits.len()).sum::<usize>();
+        result.files.extend(added);
+    }
+
+    /// A regular expression that does not compile searches no folder.
+    fn follow_disk_search(&mut self, cx: &mut Context<Self>) {
+        let search = &self.code_search;
+        let wanted = self
+            .project()
+            .filter(|_| !search.query.trim().is_empty())
+            .map(|project| DiskQuery {
+                folder: project.folder.clone(),
+                text: search.query.trim().to_owned(),
+                options: search.options,
+            });
+        if wanted == self.code_search.disk_query {
+            return;
+        }
+        let search = &mut self.code_search;
+        search.disk_query = wanted.clone();
+        search.disk = SearchState::default();
+        search.is_stale = true;
+        search.disk_generation.start();
+        let generation = Arc::clone(&search.disk_generation);
+        let runnable = wanted.filter(|wanted| text_pattern(&wanted.text, wanted.options).is_some());
+        search._disk_task = runnable.map(|wanted| {
+            let request = SearchRequest {
+                text: wanted.text,
+                mode: SearchMode::Content,
+                roots: vec![wanted.folder],
+                filter: String::new(),
+                options: wanted.options,
+            };
+            search_run::start(request, &generation, cx)
+        });
     }
 
     pub(crate) fn code_input_changed(
         &mut self,
         input: &Entity<InputState>,
         event: &InputEvent,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         match event {
@@ -126,7 +205,7 @@ impl DebuggerPage {
                 if typed != self.code_search.query {
                     self.settle_code_query(cx);
                 }
-                self.open_first_hit(cx);
+                self.open_first_hit(window, cx);
             }
             _ => {}
         }
@@ -142,8 +221,8 @@ impl DebuggerPage {
         cx.notify();
     }
 
-    fn open_first_hit(&mut self, cx: &mut Context<Self>) {
-        self.refresh_code_search();
+    fn open_first_hit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.refresh_code_search(cx);
         let first = self
             .code_search
             .result
@@ -151,7 +230,7 @@ impl DebuggerPage {
             .and_then(|search| search.files.first())
             .and_then(|file| Some((file.url.clone(), file.hits.first()?.line)));
         if let Some((url, line)) = first {
-            self.open_source(&url, Some(line), cx);
+            self.open_place(&url, Some(line), window, cx);
         }
     }
 
@@ -289,6 +368,16 @@ impl DebuggerPage {
                 .then(|| format!(" {}", t("debugger.codeSearch.truncated")));
             muted_note(palette).child(count + &truncated.unwrap_or_default())
         };
+        let disk_failure = self.code_search.disk.error.as_ref().map(|code| {
+            div()
+                .px(px(0.25 * REM))
+                .text_color(palette.destructive)
+                .child(format!(
+                    "{}. {}",
+                    t("debugger.codeSearch.diskFailed"),
+                    error_text(code)
+                ))
+        });
         let rows = hit_rows(&result.files, &self.code_search.collapsed_urls);
         div()
             .flex()
@@ -297,6 +386,7 @@ impl DebuggerPage {
             .min_h_0()
             .gap(px(0.5 * REM))
             .child(summary)
+            .children(disk_failure)
             .child(
                 uniform_list(
                     "code-search-rows",
@@ -392,8 +482,8 @@ impl DebuggerPage {
                     .gap(px(0.375 * REM))
                     .cursor_pointer()
                     .tooltip(move |window, cx| Tooltip::new(title.clone()).build(window, cx))
-                    .on_click(cx.listener(move |page, _: &ClickEvent, _, cx| {
-                        page.open_source(&picked, Some(first_line), cx)
+                    .on_click(cx.listener(move |page, _: &ClickEvent, window, cx| {
+                        page.open_place(&picked, Some(first_line), window, cx)
                     }))
                     .child(
                         div()
@@ -408,6 +498,18 @@ impl DebuggerPage {
                             .child(folder.to_owned()),
                     ),
             )
+            .when(hits.is_on_disk, |row| {
+                row.child(
+                    div()
+                        .id(("hit-file-on-disk", index))
+                        .flex_shrink_0()
+                        .text_color(palette.muted_foreground)
+                        .tooltip(|window, cx| {
+                            Tooltip::new(t("debugger.codeSearch.onDisk")).build(window, cx)
+                        })
+                        .child(Icon::new(IconName::HardDrive).size(px(ICON_SIZE))),
+                )
+            })
             .child(
                 div()
                     .flex_shrink_0()
@@ -449,8 +551,8 @@ impl DebuggerPage {
             .font_family(MONO_FONT)
             .hover(|row| row.bg(palette.accent))
             .tooltip(move |window, cx| Tooltip::new(title.clone()).build(window, cx))
-            .on_click(cx.listener(move |page, _: &ClickEvent, _, cx| {
-                page.open_source(&url, Some(line), cx)
+            .on_click(cx.listener(move |page, _: &ClickEvent, window, cx| {
+                page.open_place(&url, Some(line), window, cx)
             }))
             .child(
                 div()
@@ -474,4 +576,14 @@ fn muted_note(palette: &Palette) -> Div {
     div()
         .px(px(0.25 * REM))
         .text_color(palette.muted_foreground)
+}
+
+impl ShowsSearch for DebuggerPage {
+    fn search_state(&mut self) -> &mut SearchState {
+        &mut self.code_search.disk
+    }
+
+    fn search_finished(&mut self, _: &mut Context<Self>) {
+        self.code_search.mark_stale();
+    }
 }

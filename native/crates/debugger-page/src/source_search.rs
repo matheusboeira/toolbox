@@ -25,6 +25,8 @@ pub struct SourceHit {
 pub struct SourceHits {
     pub url: String,
     pub hits: Vec<SourceHit>,
+    /// Found in the project folder, in a file the page has not loaded yet.
+    pub is_on_disk: bool,
 }
 
 /// `is_invalid_pattern` is set when the query is a regular expression that does not compile.
@@ -187,6 +189,7 @@ pub fn search_sources<'a>(
             search.files.push(SourceHits {
                 url: source.url.clone(),
                 hits,
+                is_on_disk: false,
             });
         }
         if search.hit_count >= MAX_SOURCE_HITS {
