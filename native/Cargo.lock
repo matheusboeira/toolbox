@@ -5439,6 +5439,7 @@ dependencies = [
  "toolbox-i18n",
  "toolbox-storage",
  "toolbox-theme",
+ "tree-sitter",
  "two-face",
 ]
 

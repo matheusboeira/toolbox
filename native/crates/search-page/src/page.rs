@@ -29,7 +29,7 @@ use crate::{
     scope::{FileScope, SCOPE_KEY, ScopeFields},
     search_run::{self, ContentOptions, SearchMode, SearchRequest, SearchState, ShowsSearch},
     split::stored_split,
-    syntax::{LineColors, color_lines, syntax_for},
+    syntax::{LineColors, colors_for},
 };
 
 /// The wait after the last key before searching, the web UI's `SEARCH_DELAY_MILLISECONDS`.
@@ -530,9 +530,7 @@ impl SearchPage {
                         .enumerate()
                         .max_by_key(|(_, line)| line_width(line))
                         .map(|(index, _)| index),
-                    syntax_for(&read_path)
-                        .map(|syntax| color_lines(syntax, lines))
-                        .unwrap_or_default(),
+                    colors_for(&read_path, lines).unwrap_or_default(),
                 ),
                 _ => (None, Vec::new()),
             };

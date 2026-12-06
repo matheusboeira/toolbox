@@ -5,9 +5,10 @@ use syntect::parsing::{ParseState, Scope, ScopeStack, SyntaxReference, SyntaxSet
 use toolbox_theme::SyntaxPalette;
 
 use crate::kind::extension_of;
+pub use crate::tree_colors::{register_tsx_highlights, tree_colors};
 
-/// shortcut: TextMate grammars matched by regex for every language, as the web UI's Shiki fallback does, where the
-/// web UI uses tree-sitter for its main languages. Move a language to tree-sitter when its colors read wrong here.
+/// shortcut: TextMate grammars matched by regex for the languages gpui-component ships no tree-sitter grammar for, as
+/// the web UI's Shiki fallback does. Move a language to tree-sitter (`tree_colors.rs`) when it is slow or reads wrong.
 static SYNTAXES: LazyLock<SyntaxSet> = LazyLock::new(two_face::syntax::extra_newlines);
 
 /// The web UI's `MAX_TEXTMATE_LINES`: past it, the lines keep the text color.
@@ -96,6 +97,12 @@ pub fn syntax_for(file_name: &str) -> Option<&'static SyntaxReference> {
     SYNTAXES
         .find_syntax_by_extension(alias)
         .filter(|syntax| syntax.name != "Plain Text")
+}
+
+/// A tree-sitter grammar colors every line, fast. A TextMate one colors the first `MAX_COLORED_LINES`, slowly.
+pub fn colors_for(file_name: &str, lines: &[String]) -> Option<Vec<LineColors>> {
+    tree_colors(file_name, lines)
+        .or_else(|| syntax_for(file_name).map(|syntax| color_lines(syntax, lines)))
 }
 
 /// Colors the first `MAX_COLORED_LINES` lines; a line the grammar fails on, and every one after it, stays plain.

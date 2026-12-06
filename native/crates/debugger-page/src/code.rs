@@ -1,11 +1,11 @@
 use std::{ops::Range, sync::Arc};
 
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, HighlightStyle, InteractiveElement as _,
-    InteractiveText, IntoElement, ListHorizontalSizingBehavior, MouseButton, MouseDownEvent,
-    MouseMoveEvent, ParentElement as _, ScrollStrategy, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledText, Window, combine_highlights, div,
-    prelude::FluentBuilder as _, px, uniform_list,
+    AnyElement, AsyncApp, ClickEvent, Context, Div, FontWeight, HighlightStyle,
+    InteractiveElement as _, InteractiveText, IntoElement, ListHorizontalSizingBehavior,
+    MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement as _, ScrollStrategy, SharedString,
+    StatefulInteractiveElement as _, Styled as _, StyledText, WeakEntity, Window,
+    combine_highlights, div, prelude::FluentBuilder as _, px, uniform_list,
 };
 use gpui_component::{
     Disableable as _, Icon, Sizable as _,
@@ -16,7 +16,7 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use search_page::{
     expand_tabs,
-    syntax::{LineColorer, LineColors, MAX_COLORED_LINES, SyntaxKind, syntax_for},
+    syntax::{LineColorer, LineColors, MAX_COLORED_LINES, SyntaxKind, syntax_for, tree_colors},
 };
 use toolbox_i18n::{Param, t, t_with};
 use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TINT_EMPHASIS, TINT_STRONG};
@@ -159,34 +159,20 @@ impl DebuggerPage {
         }
         let colored_url = url.clone();
         let task = cx.spawn(async move |page, cx| {
-            let mut colorer = syntax_for(syntax_path(&colored_url)).map(LineColorer::new);
-            let end = lines.len().min(MAX_COLORED_LINES);
-            let mut start = 0;
-            loop {
-                let piece_end = end.min(start + COLORED_PIECE_LINES);
-                let piece = Arc::clone(&lines);
-                let (back, colors) = cx
-                    .background_executor()
-                    .spawn(async move {
-                        let colors = colorer
-                            .as_mut()
-                            .map(|colorer| colorer.color(&piece[start..piece_end]))
-                            .unwrap_or_default();
-                        (colorer, colors)
+            let path = syntax_path(&colored_url).to_owned();
+            let whole = Arc::clone(&lines);
+            let coloring = cx
+                .background_executor()
+                .spawn(async move { tree_colors(&path, &whole) });
+            match coloring.await {
+                Some(colors) => page
+                    .update(cx, |page, cx| {
+                        page.colored_piece(&colored_url, 0, colors, cx);
+                        page.coloring = None;
                     })
-                    .await;
-                colorer = back;
-                // Fewer lines than asked: no grammar, or it failed on a line. The rest stays plain.
-                let is_last = piece_end == end || colors.len() < piece_end - start;
-                let is_kept = page.update(cx, |page, cx| {
-                    page.colored_piece(&colored_url, start, colors, cx)
-                });
-                if is_last || !is_kept.unwrap_or_default() {
-                    page.update(cx, |page, _| page.coloring = None).ok();
-                    return;
-                }
-                start = piece_end;
-            }
+                    .ok(),
+                None => color_in_pieces(page, colored_url, lines, cx).await,
+            };
         });
         self.coloring = Some((url, task));
     }
@@ -649,6 +635,40 @@ impl DebuggerPage {
             Some((key, is_on)) => self.switch_breakpoint(&key, is_on, window, cx),
             None => self.toggle_breakpoint(url, line, window, cx),
         }
+    }
+}
+
+/// A TextMate grammar is slow: the file is colored a piece at a time, so its top shows colors first.
+async fn color_in_pieces(
+    page: WeakEntity<DebuggerPage>,
+    url: String,
+    lines: Arc<[String]>,
+    cx: &mut AsyncApp,
+) -> Option<()> {
+    let mut colorer = syntax_for(syntax_path(&url)).map(LineColorer::new);
+    let end = lines.len().min(MAX_COLORED_LINES);
+    let mut start = 0;
+    loop {
+        let piece_end = end.min(start + COLORED_PIECE_LINES);
+        let piece = Arc::clone(&lines);
+        let (back, colors) = cx
+            .background_executor()
+            .spawn(async move {
+                let colors = colorer
+                    .as_mut()
+                    .map(|colorer| colorer.color(&piece[start..piece_end]))
+                    .unwrap_or_default();
+                (colorer, colors)
+            })
+            .await;
+        colorer = back;
+        // Fewer lines than asked: no grammar, or it failed on a line. The rest stays plain.
+        let is_last = piece_end == end || colors.len() < piece_end - start;
+        let is_kept = page.update(cx, |page, cx| page.colored_piece(&url, start, colors, cx));
+        if is_last || !is_kept.unwrap_or_default() {
+            return page.update(cx, |page, _| page.coloring = None).ok();
+        }
+        start = piece_end;
     }
 }
 

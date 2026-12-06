@@ -13,7 +13,7 @@ use gpui_component::{
     tooltip::Tooltip,
 };
 use gpui_kit_assets::IconName;
-use search_page::syntax::{LineColors, color_lines, syntax_for};
+use search_page::syntax::{LineColors, colors_for};
 use toolbox_i18n::{Param, format_bytes, t, t_with};
 use toolbox_theme::{MONO_FONT, Palette, REM};
 
@@ -89,12 +89,12 @@ impl DebuggerPage {
         let lines = body.lines.clone();
         self.set_body(part, Body::Text(Rc::new(body)));
         cx.notify();
-        let Some(syntax) = syntax_for(JSON_SYNTAX).filter(|_| is_json) else {
+        if !is_json {
             return;
-        };
+        }
         let coloring = cx
             .background_executor()
-            .spawn(async move { color_lines(syntax, &lines) });
+            .spawn(async move { colors_for(JSON_SYNTAX, &lines).unwrap_or_default() });
         self.network.coloring.push(cx.spawn(async move |page, cx| {
             let colors = coloring.await;
             page.update(cx, |page, cx| page.body_colored(part, colors, cx))

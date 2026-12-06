@@ -26,6 +26,8 @@ tempfile = "3"
 tungstenite = { version = "0.27", default-features = false, features = ["handshake"] }
 syntect = { version = "5.3", default-features = false, features = ["parsing", "default-syntaxes", "regex-fancy"] }
 two-face = { version = "0.4.5", default-features = false, features = ["syntect-fancy"] }
+# The parser gpui-component's grammars and highlight queries run on, for the capture names the code views color by.
+tree-sitter = "0.26.13"
 # Runs the JavaScript bodies of mock rules, as the web UI runs them in its own JavaScript.
 rquickjs = "0.15"
 toolbox-core = { path = "crates/core" }

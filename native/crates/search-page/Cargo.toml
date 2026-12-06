@@ -14,6 +14,7 @@ toolbox-core.workspace = true
 toolbox-i18n.workspace = true
 toolbox-storage.workspace = true
 toolbox-theme.workspace = true
+tree-sitter.workspace = true
 two-face.workspace = true
 
 [lints]

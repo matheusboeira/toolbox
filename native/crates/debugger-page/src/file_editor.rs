@@ -8,7 +8,6 @@ use gpui::{
 use gpui_component::{
     Disableable as _, Icon, Selectable as _, Sizable as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
-    highlighter::{LanguageConfig, LanguageRegistry},
     input::{Editor, EditorState, InputEvent, Position},
     kbd::Kbd,
     notification::{Notification, NotificationType},
@@ -34,11 +33,6 @@ const EDIT_DOT_SIZE: f32 = 0.5 * REM;
 const FLOATING_INSET: f32 = REM;
 /// gpui-component's editor sets its rows 1.5 times its text size, a constant it keeps private.
 const EDITOR_LINE_HEIGHT: f64 = 1.5 * TEXT_XS as f64;
-const JSX_HIGHLIGHTS: &str = "(jsx_opening_element name: (_) @tag)
-(jsx_closing_element name: (_) @tag)
-(jsx_self_closing_element name: (_) @tag)
-(jsx_attribute (property_identifier) @attribute)
-";
 const EDITOR_LANGUAGES: [(&str, &str); 6] = [
     ("js", "javascript"),
     ("mjs", "javascript"),
@@ -66,23 +60,6 @@ fn editor_language(url: &str) -> String {
         .iter()
         .find(|(known, _)| *known == extension)
         .map_or(extension, |(_, language)| (*language).to_owned())
-}
-
-/// gpui-component's TSX grammar ships TypeScript's type-only query, which leaves keywords, strings
-/// and calls uncolored: this pairs the TSX grammar with the full TypeScript query, plus JSX tags.
-pub(crate) fn register_tsx_highlights() {
-    let registry = LanguageRegistry::singleton();
-    let (Some(typescript), Some(tsx)) = (registry.language("typescript"), registry.language("tsx"))
-    else {
-        return;
-    };
-    registry.register(
-        "tsx",
-        &LanguageConfig {
-            highlights: format!("{JSX_HIGHLIGHTS}{}", typescript.highlights).into(),
-            ..tsx
-        },
-    );
 }
 
 fn lock_label_key(is_read_only: bool, is_editing_on: bool, is_unlocked: bool) -> &'static str {
@@ -420,7 +397,7 @@ mod tests {
 
     #[test]
     fn colors_tsx_keywords_strings_and_tags() {
-        register_tsx_highlights();
+        search_page::syntax::register_tsx_highlights();
         let colored = colored_parts("tsx", "const name = <App title='toolbox' />;");
 
         assert!(colored.contains(&"const"), "{colored:?}");

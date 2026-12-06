@@ -15,6 +15,7 @@ mod split;
 mod start;
 mod suggest;
 pub mod syntax;
+mod tree_colors;
 
 pub use bar::option_toggles;
 pub use page::{SearchPage, open_file};
