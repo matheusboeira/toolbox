@@ -20,7 +20,7 @@ use toolbox_theme::{ActivePalette as _, REM, SANS_FONT};
 const WINDOW_WIDTH: f32 = 1280.;
 const WINDOW_HEIGHT: f32 = 800.;
 const PAGE_PADDING: f32 = 1.5 * REM;
-const FIRST_PAGE: AppPage = AppPage::Search;
+const FIRST_PAGE: AppPage = AppPage::Debugger;
 
 pub struct ToolboxWindow {
     page: AppPage,
@@ -158,9 +158,9 @@ fn main() {
                 ..Default::default()
             };
             cx.open_window(options, |window, cx| {
-                window.set_window_title(&window_title(FIRST_PAGE));
                 toolbox_theme::apply(ThemeMode::from(window.appearance()), cx);
                 let toolbox = cx.new(|cx| ToolboxWindow::new(window, cx));
+                toolbox.update(cx, |toolbox, cx| toolbox.show(FIRST_PAGE, window, cx));
                 cx.new(|cx| Root::new(toolbox, window, cx))
             })
             .expect("the window opens");
