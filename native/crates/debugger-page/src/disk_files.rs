@@ -69,7 +69,14 @@ impl DebuggerPage {
     }
 
     /// The file opens in the editor picked in search's "Go to file", else the first app that handles it.
-    pub(crate) fn go_to_file(&self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+    /// `line` counts from 1, as editors do.
+    pub(crate) fn go_to_file(
+        &self,
+        path: String,
+        line: Option<u64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let editor: Option<String> = cx.store().get(PREFERRED_EDITOR_KEY);
         let detect = cx.background_executor().spawn(async move {
             let openers = Openers::detect();
@@ -83,7 +90,7 @@ impl DebuggerPage {
                 return;
             };
             page.update_in(cx, |_, window, cx| {
-                open_file(&openers, &opener, &path, None, window, cx)
+                open_file(&openers, &opener, &path, line, window, cx)
             })
             .ok();
         })

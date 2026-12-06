@@ -15,6 +15,7 @@ use toolbox_theme::REM;
 use crate::{
     breakpoints::{BREAKPOINTS_ACTIVE_KEY, BREAKPOINTS_KEY, Breakpoint, RuleEditing},
     code_search::CodeSearch,
+    code_selection::CodeSelection,
     console::Console,
     file_editor::FileEditor,
     file_rows::COLLAPSED_FOLDERS_KEY,
@@ -95,9 +96,8 @@ pub struct DebuggerPage {
     pub(crate) mocks: Mocks,
     pub(crate) line_edits: LineEdits,
     pub(crate) file_editor: Option<FileEditor>,
-    /// The source line last clicked in the code, where the file editor opens.
-    pub(crate) pointed_line: usize,
     pub(crate) menu_line: usize,
+    pub(crate) code_selection: Option<CodeSelection>,
     pub(crate) is_editing_on: bool,
     pub(crate) restore_confirm: Option<crate::edited_files_panel::RestoreTarget>,
     pub(crate) hover_task: Option<Task<()>>,
@@ -200,8 +200,8 @@ impl DebuggerPage {
             mocks,
             line_edits: LineEdits::default(),
             file_editor: None,
-            pointed_line: 0,
             menu_line: 0,
+            code_selection: None,
             is_editing_on: crate::page_edits::stored_is_editing_on(cx),
             restore_confirm: None,
             hover_task: None,
@@ -308,6 +308,11 @@ impl DebuggerPage {
                 FilesPanel::Files
             };
             self.focus_files_panel(panel, window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        let is_copy = keystroke.key == "c" && keystroke.modifiers.control;
+        if is_copy && self.page_focus.is_focused(window) && self.copy_selection(cx) {
             cx.stop_propagation();
             return;
         }

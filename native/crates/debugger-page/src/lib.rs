@@ -3,6 +3,7 @@ mod breakpoint_list;
 mod breakpoints;
 mod code;
 mod code_search;
+mod code_selection;
 mod connect;
 mod console;
 mod console_entries;

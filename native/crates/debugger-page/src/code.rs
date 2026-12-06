@@ -3,8 +3,9 @@ use std::{ops::Range, sync::Arc};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, HighlightStyle, InteractiveElement as _,
     InteractiveText, IntoElement, ListHorizontalSizingBehavior, MouseButton, MouseDownEvent,
-    ParentElement as _, ScrollStrategy, SharedString, StatefulInteractiveElement as _, Styled as _,
-    StyledText, Window, div, prelude::FluentBuilder as _, px, uniform_list,
+    MouseMoveEvent, ParentElement as _, ScrollStrategy, SharedString,
+    StatefulInteractiveElement as _, Styled as _, StyledText, Window, combine_highlights, div,
+    prelude::FluentBuilder as _, px, uniform_list,
 };
 use gpui_component::{
     Disableable as _, Icon, Sizable as _,
@@ -23,6 +24,7 @@ use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TINT_EMPHASIS, 
 use crate::urls::file_name;
 use crate::{
     breakpoints::Breakpoint,
+    code_selection::byte_at,
     files::{PANEL_HEADER_HEIGHT, TEXT_XS, panel_card},
     line_edit::{LineEdit, edit_at, is_line_changed},
     open_files::FileTab,
@@ -44,6 +46,7 @@ const TEXT_SM: f32 = 0.875 * REM;
 const CLOSE_ICON_SIZE: f32 = 0.75 * REM;
 /// Lines colored before the view shows them, so a long file shows its top colors at once.
 const COLORED_PIECE_LINES: usize = 500;
+pub(crate) const CODE_PADDING: f32 = 0.5 * REM;
 
 /// How a gutter dot reads: a breakpoint on, one turned off, or none (shown on hover).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -97,6 +100,18 @@ impl DebuggerPage {
             .min_w_0()
             .children(self.render_tab_bar(&palette, cx))
             .child(body)
+    }
+
+    /// The line clicked becomes the place's line: marked, and where the file editor and the external editor open.
+    fn point_line(&mut self, line: u32, cx: &mut Context<Self>) {
+        if let Some(place) = self.open_files.current.as_mut() {
+            place.line = Some(line);
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn pointed_line(&self) -> Option<u32> {
+        self.open_files.current.as_ref()?.line
     }
 
     pub(crate) fn shown_source(&self) -> Option<&Source> {
@@ -396,7 +411,7 @@ impl DebuggerPage {
         .with_width_from_item(widest)
         .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
         .size_full()
-        .py(px(0.5 * REM))
+        .py(px(CODE_PADDING))
         .font_family(MONO_FONT)
         .text_size(px(TEXT_XS));
 
@@ -472,12 +487,7 @@ impl DebuggerPage {
         });
         let has_rule = breakpoint.is_some_and(Breakpoint::has_rule);
         let is_paused = self.paused_line(&source.url) == Some(line);
-        let is_marked = self
-            .open_files
-            .current
-            .as_ref()
-            .and_then(|place| place.line)
-            == Some(line);
+        let is_marked = self.pointed_line() == Some(line);
         let label = t_with(
             if breakpoint.is_some() {
                 "debugger.breakpoints.remove"
@@ -489,6 +499,9 @@ impl DebuggerPage {
         let url = source.url.clone();
         let group: SharedString = format!("gutter-{index}").into();
         let is_changed = is_line_changed(&self.line_edits.edits, &source.url, index);
+        let colored = self.colored_text(&source.url, index, &text, palette);
+        let layout = colored.layout().clone();
+        let dragged = layout.clone();
 
         Some(
             div()
@@ -499,12 +512,16 @@ impl DebuggerPage {
                 .pr(px(REM))
                 .on_mouse_down(
                     MouseButton::Left,
-                    cx.listener(move |page, _: &MouseDownEvent, _, _| page.pointed_line = index),
+                    cx.listener(move |page, _: &MouseDownEvent, _, cx| page.point_line(line, cx)),
                 )
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener(move |page, _: &MouseDownEvent, _, _| page.menu_line = index),
                 )
+                .on_mouse_move(cx.listener(move |page, event: &MouseMoveEvent, _, cx| {
+                    let to = (index, byte_at(&dragged, event.position));
+                    page.extend_selection(to, event.pressed_button, cx)
+                }))
                 .when(is_marked, |row| row.bg(palette.selected))
                 .when(is_paused, |row| {
                     row.relative()
@@ -555,8 +572,16 @@ impl DebuggerPage {
                 .child(
                     div()
                         .id(("code-hover", self.hover_generation))
+                        .flex_1()
                         .whitespace_nowrap()
-                        .child(self.hoverable_text((&source.url, index), &text, palette, cx)),
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |page, event: &MouseDownEvent, window, cx| {
+                                let at = (index, byte_at(&layout, event.position));
+                                page.start_selection(at, window, cx)
+                            }),
+                        )
+                        .child(self.hoverable_text(index, &text, colored, cx)),
                 )
                 .into_any_element(),
         )
@@ -565,13 +590,11 @@ impl DebuggerPage {
     /// While paused in this file, resting the pointer on a name shows its value.
     fn hoverable_text(
         &self,
-        line: (&str, usize),
+        index: usize,
         text: &str,
-        palette: &Palette,
+        colored: StyledText,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let (url, index) = line;
-        let colored = self.colored_text(url, index, text, palette);
         if !self.is_hover_source() {
             return colored.into_any_element();
         }
@@ -593,7 +616,15 @@ impl DebuggerPage {
             .get(url)
             .and_then(|colors| colors.get(index))
             .map_or(&[][..], Vec::as_slice);
-        syntax_text(text, colors, palette)
+        let (shown, highlights) = syntax_highlights(text, colors, palette);
+        let selected = self.selection_on(url, index, shown.len()).map(|range| {
+            let style = HighlightStyle {
+                background_color: Some(palette.primary.opacity(TINT_EMPHASIS)),
+                ..Default::default()
+            };
+            (range, style)
+        });
+        StyledText::new(shown).with_highlights(combine_highlights(highlights, selected))
     }
 
     pub(crate) fn paused_line(&self, url: &str) -> Option<u32> {
@@ -645,6 +676,15 @@ pub(crate) fn syntax_text(
     colors: &[(Range<usize>, SyntaxKind)],
     palette: &Palette,
 ) -> StyledText {
+    let (text, highlights) = syntax_highlights(text, colors, palette);
+    StyledText::new(text).with_highlights(highlights)
+}
+
+fn syntax_highlights(
+    text: &str,
+    colors: &[(Range<usize>, SyntaxKind)],
+    palette: &Palette,
+) -> (String, Vec<(Range<usize>, HighlightStyle)>) {
     let ranges: Vec<Range<usize>> = colors.iter().map(|(range, _)| range.clone()).collect();
     let (text, ranges) = expand_tabs(text, &ranges);
     let highlights = ranges.into_iter().zip(colors).map(|(range, (_, kind))| {
@@ -654,5 +694,6 @@ pub(crate) fn syntax_text(
         };
         (range, style)
     });
-    StyledText::new(text).with_highlights(highlights.collect::<Vec<_>>())
+    let highlights = highlights.collect();
+    (text, highlights)
 }

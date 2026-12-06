@@ -18,6 +18,7 @@ use toolbox_i18n::{Param, t, t_with};
 use toolbox_theme::{CONTROL_RADIUS, MONO_FONT, Palette, REM};
 
 use crate::{
+    code::{CODE_PADDING, LINE_HEIGHT},
     files::TEXT_XS,
     line_edit::{LineRange, edited_line_count, range_text},
     page::DebuggerPage,
@@ -31,6 +32,8 @@ const ACTIONS_GAP: f32 = 0.25 * REM;
 const ACTION_HEIGHT: f32 = 1.5 * REM;
 const EDIT_DOT_SIZE: f32 = 0.5 * REM;
 const FLOATING_INSET: f32 = REM;
+/// gpui-component's editor sets its rows 1.5 times its text size, a constant it keeps private.
+const EDITOR_LINE_HEIGHT: f64 = 1.5 * TEXT_XS as f64;
 const JSX_HIGHLIGHTS: &str = "(jsx_opening_element name: (_) @tag)
 (jsx_closing_element name: (_) @tag)
 (jsx_self_closing_element name: (_) @tag)
@@ -117,7 +120,18 @@ fn editor_row(source: &Source, page: &DebuggerPage, line: usize) -> u32 {
 }
 
 impl DebuggerPage {
-    /// Opens where the last line was clicked.
+    /// The source line at the top of the code view, with the part of it scrolled past, and how many lines it shows.
+    fn code_view_lines(&self) -> (f32, usize) {
+        let scroll = self.code_scroll.0.borrow();
+        let scrolled = -f32::from(scroll.base_handle.offset().y) - CODE_PADDING;
+        let height = f32::from(scroll.base_handle.bounds().size.height);
+        (
+            (scrolled / LINE_HEIGHT).max(0.),
+            (height / LINE_HEIGHT) as usize,
+        )
+    }
+
+    /// Opens scrolled as the code view was, its cursor on the last line clicked if that line is in view.
     pub(crate) fn open_file_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(source) = self
             .shown_source()
@@ -131,7 +145,15 @@ impl DebuggerPage {
             last: source.lines.len().saturating_sub(1),
         };
         let text = range_text(&source.lines, &self.line_edits.edits, &source.url, whole);
-        let row = editor_row(&source, self, self.pointed_line);
+        let (top, shown_lines) = self.code_view_lines();
+        let first_line = top as usize;
+        let cursor_line = self
+            .pointed_line()
+            .map(|line| line as usize)
+            .filter(|line| (first_line..first_line + shown_lines).contains(line))
+            .unwrap_or(top.ceil() as usize);
+        let row = editor_row(&source, self, cursor_line);
+        let top_row = f64::from(editor_row(&source, self, first_line)) + f64::from(top.fract());
         let language = editor_language(&source.url);
         let state = cx.new(|cx| {
             EditorState::new(window, cx)
@@ -142,6 +164,7 @@ impl DebuggerPage {
         state.update(cx, |state, cx| {
             state.set_value(text, window, cx);
             state.set_cursor_position(Position::new(row, 0), window, cx);
+            state.set_scroll_y_f64(-top_row * EDITOR_LINE_HEIGHT, cx);
         });
         let entries = cx.subscribe_in(&state, window, |page, _, event: &InputEvent, window, cx| {
             if matches!(
@@ -231,7 +254,8 @@ impl DebuggerPage {
             .disabled(path.is_none())
             .on_click(cx.listener(move |page, _: &ClickEvent, window, cx| {
                 if let Some(path) = path.clone() {
-                    page.go_to_file(path, window, cx);
+                    let line = page.pointed_line().map(|line| u64::from(line) + 1);
+                    page.go_to_file(path, line, window, cx);
                 }
             }))
     }
