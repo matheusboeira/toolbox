@@ -3,6 +3,7 @@
 mod activity_bar;
 mod assets;
 mod picker;
+mod update;
 
 use activity_bar::{ActivityBar, AppPage, PickerRequested};
 use debugger_page::DebuggerPage;
@@ -161,6 +162,7 @@ fn main() {
                 toolbox_theme::apply(ThemeMode::from(window.appearance()), cx);
                 let toolbox = cx.new(|cx| ToolboxWindow::new(window, cx));
                 toolbox.update(cx, |toolbox, cx| toolbox.show(FIRST_PAGE, window, cx));
+                update::check_for_update(window, cx);
                 cx.new(|cx| Root::new(toolbox, window, cx))
             })
             .expect("the window opens");

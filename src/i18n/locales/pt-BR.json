@@ -1,5 +1,11 @@
 {
   "app": {
+    "update": {
+      "ready": "Versão {version} pronta",
+      "message": "Reinicie para usar a nova versão.",
+      "restart": "Reiniciar agora",
+      "restartFailed": "Não foi possível abrir a nova versão."
+    },
     "panels": {
       "label": "Painéis",
       "files": "Arquivos da página",

@@ -14,6 +14,7 @@ pub mod open;
 pub mod preview;
 #[path = "../../../../src-tauri/src/search.rs"]
 pub mod search;
+pub mod update;
 
 use std::path::PathBuf;
 

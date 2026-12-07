@@ -19,6 +19,7 @@ json-page.workspace = true
 debugger-page.workspace = true
 search-page.workspace = true
 toolbox-storage.workspace = true
+toolbox-core.workspace = true
 
 [build-dependencies]
 embed-resource = "3.0"

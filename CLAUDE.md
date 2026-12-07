@@ -37,6 +37,11 @@ npm test               # vitest
 npm run test:rust      # cargo test
 ```
 
+**Releasing the native app:** raise `version` in `native/Cargo.toml`, commit, then push a tag `v<version>`.
+`.github/workflows/release.yml` checks it, builds the portable exe and publishes it with its SHA-256 as the latest
+release. Every running copy installs it on its next start (`native/crates/core/src/update.rs`), then offers a restart.
+To try an update without publishing one, start a release build with `TOOLBOX_UPDATE_URL` set to a test release JSON.
+
 **Definition of done:** `typecheck`, `lint`, `test`, `test:rust` and `cargo clippy --all-targets` (in `src-tauri/`)
 pass. If something fails, fix it or say plainly what is still broken. Never silence an error with `biome-ignore`,
 `@ts-expect-error`, `#[allow]` or `it.skip` without a comment explaining why. Say plainly what was not tried in the

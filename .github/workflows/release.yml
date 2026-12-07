@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  portable:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check the tag against the app's version
+        shell: pwsh
+        run: |
+          $tag = '${{ github.ref_name }}'.TrimStart('v')
+          $app = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($tag -ne $app) { throw "Tag v$tag doesn't match the app's version $app (native/Cargo.toml)" }
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo build --release -p toolbox-app
+
+      # The names the app's updater looks for in the latest release (native/crates/core/src/update.rs).
+      - name: Name the exe and write its hash
+        shell: pwsh
+        run: |
+          Copy-Item target/release/toolbox-native.exe toolbox.exe
+          $hash = (Get-FileHash toolbox.exe -Algorithm SHA256).Hash.ToLower()
+          Set-Content -Path toolbox.exe.sha256 -Value "$hash  toolbox.exe" -Encoding ascii -NoNewline
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Toolbox ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            native/toolbox.exe
+            native/toolbox.exe.sha256
