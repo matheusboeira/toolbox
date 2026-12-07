@@ -4,10 +4,16 @@ use std::{
 };
 
 use gpui::{App, Global};
+use gpui_component::{
+    WindowExt as _,
+    notification::{Notification, NotificationType},
+};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
+use toolbox_i18n::t;
 
 const FILE_NAME: &str = "native-settings.json";
+const BROKEN_FILE_NAME: &str = "native-settings.broken.json";
 
 /// What the web UI keeps in `localStorage`: one JSON file of named values, read once and written on every change.
 /// shortcut: nothing is carried over from the Tauri app's WebView storage, import it if the user asks.
@@ -28,12 +34,17 @@ impl Store {
         Self::open(&folder.join(FILE_NAME))
     }
 
-    /// A missing or unreadable file starts empty, as a cleared `localStorage` does.
+    /// A missing file starts empty, as a cleared `localStorage` does. A damaged one is set aside first, so the next
+    /// write does not wipe what the user could still mend by hand.
     pub fn open(path: &Path) -> Self {
-        let values = fs::read_to_string(path)
-            .ok()
-            .and_then(|text| serde_json::from_str::<Map<String, Value>>(&text).ok())
-            .unwrap_or_default();
+        let values = match fs::read_to_string(path) {
+            Ok(text) => serde_json::from_str(&text).unwrap_or_else(|_| {
+                // Nowhere to tell a failure yet, before the window: the damaged file is then written over.
+                let _ = fs::rename(path, path.with_file_name(BROKEN_FILE_NAME));
+                Map::new()
+            }),
+            Err(_) => Map::new(),
+        };
 
         Self {
             path: path.to_owned(),
@@ -52,15 +63,19 @@ impl Store {
             .and_then(|value| serde_json::from_value(value.clone()).ok())
     }
 
+    /// Only this key is written over the file as it is now, so another window of the app keeps the values it wrote.
     pub fn set(&mut self, key: &str, value: &impl Serialize) -> io::Result<()> {
-        self.values.insert(
-            key.to_owned(),
-            serde_json::to_value(value).map_err(io::Error::other)?,
-        );
+        let value = serde_json::to_value(value).map_err(io::Error::other)?;
+        self.values.insert(key.to_owned(), value.clone());
+        let mut on_disk = fs::read_to_string(&self.path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<Map<String, Value>>(&text).ok())
+            .unwrap_or_else(|| self.values.clone());
+        on_disk.insert(key.to_owned(), value);
         if let Some(folder) = self.path.parent() {
             fs::create_dir_all(folder)?;
         }
-        let text = serde_json::to_string_pretty(&self.values).map_err(io::Error::other)?;
+        let text = serde_json::to_string_pretty(&on_disk).map_err(io::Error::other)?;
         let written = self.path.with_extension("tmp");
         fs::write(&written, text)?;
         // Renamed over the old file, so a crash mid-write keeps the old values instead of an empty file.
@@ -70,7 +85,9 @@ impl Store {
 
 pub trait AppStore {
     fn store(&self) -> &Store;
-    fn store_mut(&mut self) -> &mut Store;
+
+    /// A write that fails is told in the app's window, even behind others; the value is kept for this run either way.
+    fn save(&mut self, key: &str, value: &impl Serialize);
 }
 
 impl AppStore for App {
@@ -78,8 +95,28 @@ impl AppStore for App {
         self.global::<Store>()
     }
 
-    fn store_mut(&mut self) -> &mut Store {
-        self.global_mut::<Store>()
+    fn save(&mut self, key: &str, value: &impl Serialize) {
+        let Err(error) = self.global_mut::<Store>().set(key, value) else {
+            return;
+        };
+        let Some(window) = self
+            .active_window()
+            .or_else(|| self.windows().first().copied())
+        else {
+            return;
+        };
+        // Deferred: the window is busy handling the event that saved, and cannot take a notification until it ends.
+        self.defer(move |cx| {
+            window
+                .update(cx, |_, window, cx| {
+                    let failure = Notification::new()
+                        .with_type(NotificationType::Error)
+                        .title(t("app.saveFailed"))
+                        .message(error.to_string());
+                    window.push_notification(failure, cx);
+                })
+                .ok();
+        });
     }
 }
 
@@ -100,11 +137,36 @@ mod tests {
     }
 
     #[test]
-    fn starts_empty_from_a_broken_file() {
+    fn keeps_what_another_window_wrote() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join(FILE_NAME);
+        let (mut first, mut second) = (Store::open(&path), Store::open(&path));
+        first.set("debugger.rules", &"kept").unwrap();
+        second.set("search.mode", &"content").unwrap();
+
+        let reopened = Store::open(&path);
+        assert_eq!(
+            reopened.get::<String>("debugger.rules").as_deref(),
+            Some("kept")
+        );
+        assert_eq!(
+            reopened.get::<String>("search.mode").as_deref(),
+            Some("content")
+        );
+    }
+
+    #[test]
+    fn sets_a_broken_file_aside_and_starts_empty() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join(FILE_NAME);
         fs::write(&path, "{ not json").unwrap();
 
-        assert_eq!(Store::open(&path).get::<String>("search.mode"), None);
+        let mut store = Store::open(&path);
+        assert_eq!(store.get::<String>("search.mode"), None);
+        store.set("search.mode", &"content").unwrap();
+        assert_eq!(
+            fs::read_to_string(folder.path().join(BROKEN_FILE_NAME)).unwrap(),
+            "{ not json"
+        );
     }
 }

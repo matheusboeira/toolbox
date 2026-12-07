@@ -9,7 +9,7 @@ use gpui_component::{Icon, Sizable as _, input::Input, tooltip::Tooltip};
 use gpui_kit_assets::IconName;
 use toolbox_i18n::{Param, t, t_with};
 use toolbox_storage::AppStore as _;
-use toolbox_theme::{ActivePalette as _, Palette, REM};
+use toolbox_theme::{ActivePalette as _, Palette, REM, ROW_RADIUS, TEXT_SM, TEXT_XS};
 
 use crate::{
     column_widths::ColumnSide,
@@ -70,10 +70,7 @@ impl FilesPanel {
 
 pub(crate) const PANEL_RADIUS: f32 = 0.75 * REM;
 pub(crate) const PANEL_HEADER_HEIGHT: f32 = 2.5 * REM;
-pub(crate) const TEXT_XS: f32 = 0.75 * REM;
-const TEXT_SM: f32 = 0.875 * REM;
 const ROW_HEIGHT: f32 = 1.5 * REM;
-const ROW_RADIUS: f32 = 0.375 * REM;
 const CHEVRON_SIZE: f32 = 0.875 * REM;
 
 /// A card of the connected layout: a header as tall as the others', so the columns line up.
@@ -172,7 +169,7 @@ impl DebuggerPage {
     fn set_files_panel(&mut self, panel: Option<FilesPanel>, cx: &mut Context<Self>) {
         self.files_panel = panel;
         self.last_files_panel = panel.unwrap_or(self.last_files_panel);
-        let _ = cx.store_mut().set(
+        cx.save(
             FILES_PANEL_KEY,
             &panel.map_or(CLOSED_PANEL, FilesPanel::key),
         );
@@ -384,7 +381,7 @@ impl DebuggerPage {
             self.collapsed_folders.insert(folder.to_owned());
         }
         let collapsed: Vec<&String> = self.collapsed_folders.iter().collect();
-        let _ = cx.store_mut().set(COLLAPSED_FOLDERS_KEY, &collapsed);
+        cx.save(COLLAPSED_FOLDERS_KEY, &collapsed);
         cx.notify();
     }
 }

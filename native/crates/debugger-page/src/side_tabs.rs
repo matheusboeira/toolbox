@@ -59,7 +59,7 @@ impl DebuggerPage {
     /// Pausing brings the stack and variables forward, wherever the user was.
     pub(crate) fn show_side_tab(&mut self, tab: SideTab, cx: &mut Context<Self>) {
         self.side_tab = tab;
-        let _ = cx.store_mut().set(SIDE_TAB_KEY, &tab.key());
+        cx.save(SIDE_TAB_KEY, &tab.key());
         cx.notify();
     }
 

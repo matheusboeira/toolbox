@@ -12,11 +12,10 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use serde_json::{Value, json};
 use toolbox_i18n::t;
-use toolbox_theme::{CONTROL_RADIUS, MONO_FONT, Palette, REM, TINT_EMPHASIS};
+use toolbox_theme::{CONTROL_RADIUS, MONO_FONT, Palette, REM, TEXT_XS, TINT_EMPHASIS};
 
 use crate::{
     copy_formats::{CopyFormat, copy_text, replay_expression},
-    files::TEXT_XS,
     network::Body,
     network_requests::{NetworkRequest, pretty_body},
     page::DebuggerPage,

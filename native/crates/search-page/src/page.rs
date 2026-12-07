@@ -121,7 +121,7 @@ impl ShowsSearch for SearchPage {
             return;
         }
         self.recent = remember_search(&self.recent, RecentSearch::new(finished, self.mode));
-        self.save(RECENT_KEY, &self.recent, cx);
+        cx.save(RECENT_KEY, &self.recent);
     }
 }
 
@@ -213,7 +213,6 @@ impl SearchPage {
     }
 
     fn text_changed(&mut self, cx: &mut Context<Self>) {
-        self.save(TEXT_KEY, &self.text(cx), cx);
         self.highlighted = None;
         self.search_after_typing(cx);
     }
@@ -227,6 +226,7 @@ impl SearchPage {
 
     pub(crate) fn start_search(&mut self, cx: &mut Context<Self>) {
         let text = self.text(cx);
+        cx.save(TEXT_KEY, &text);
         self.searched_roots = self
             .roots
             .iter()
@@ -290,7 +290,7 @@ impl SearchPage {
     pub(crate) fn toggle_favorite(&mut self, cx: &mut Context<Self>) {
         let Some(file) = self.file() else { return };
         self.favorites = toggle_favorite(&self.favorites, &file.path, &file.name);
-        self.save(FAVORITES_KEY, &self.favorites, cx);
+        cx.save(FAVORITES_KEY, &self.favorites);
         cx.notify();
     }
 
@@ -303,7 +303,7 @@ impl SearchPage {
         self.input.update(cx, |input, cx| {
             input.set_value(search.text.clone(), window, cx)
         });
-        self.save(TEXT_KEY, &search.text, cx);
+        cx.save(TEXT_KEY, &search.text);
         self.change_mode(search.mode, window, cx);
     }
 
@@ -392,7 +392,7 @@ impl SearchPage {
         cx: &mut Context<Self>,
     ) {
         self.mode = mode;
-        self.save(MODE_KEY, &mode, cx);
+        cx.save(MODE_KEY, &mode);
         self.input.update(cx, |input, cx| {
             input.set_placeholder(placeholder(mode), window, cx);
             input.focus(window, cx);
@@ -402,13 +402,13 @@ impl SearchPage {
 
     pub(crate) fn change_options(&mut self, options: ContentOptions, cx: &mut Context<Self>) {
         self.options = options;
-        self.save(OPTIONS_KEY, &options, cx);
+        cx.save(OPTIONS_KEY, &options);
         self.start_search(cx);
     }
 
     pub(crate) fn set_roots(&mut self, roots: Vec<SearchRoot>, cx: &mut Context<Self>) {
         self.roots = roots;
-        self.save(ROOTS_KEY, &self.roots.clone(), cx);
+        cx.save(ROOTS_KEY, &self.roots.clone());
         self.start_search(cx);
     }
 
@@ -572,7 +572,7 @@ impl SearchPage {
             return;
         };
         if opener.is_editor {
-            self.save(PREFERRED_EDITOR_KEY, &opener.id, cx);
+            cx.save(PREFERRED_EDITOR_KEY, &opener.id);
             cx.notify();
         }
         open_file(&self.openers, opener, &path, self.line(), window, cx);
@@ -598,13 +598,7 @@ impl SearchPage {
     }
 
     pub(crate) fn save_split(&self, cx: &mut Context<Self>) {
-        self.save(SPLIT_KEY, &self.split, cx);
-    }
-
-    pub(crate) fn save(&self, key: &str, value: &impl Serialize, cx: &mut Context<Self>) {
-        if let Err(error) = cx.store_mut().set(key, value) {
-            eprintln!("saving {key}: {error}");
-        }
+        cx.save(SPLIT_KEY, &self.split);
     }
 
     fn handle_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {

@@ -79,7 +79,7 @@ impl DebuggerPage {
 
     fn store_column_width(&self, side: ColumnSide, cx: &mut Context<Self>) {
         let width = self.column_width(side).to_string();
-        let _ = cx.store_mut().set(side.key(), &width);
+        cx.save(side.key(), &width);
     }
 
     /// Dragging resizes the column beside it, a double click puts its first width back.

@@ -89,7 +89,7 @@ impl DebuggerPage {
             return;
         };
         if opener.is_editor {
-            let _ = cx.store_mut().set(PREFERRED_EDITOR_KEY, &opener.id);
+            cx.save(PREFERRED_EDITOR_KEY, &opener.id);
             cx.notify();
         }
         let line = self.pointed_line().map(|line| u64::from(line) + 1);

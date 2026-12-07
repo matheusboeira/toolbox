@@ -295,7 +295,7 @@ impl DebuggerPage {
 
     pub(crate) fn change_browser(&mut self, browser: Browser, cx: &mut Context<Self>) {
         self.browser = browser;
-        let _ = cx.store_mut().set(BROWSER_KEY, &browser_key(browser));
+        cx.save(BROWSER_KEY, &browser_key(browser));
         cx.notify();
     }
 

@@ -20,10 +20,9 @@ use search_page::search_run::{
 use toolbox_core::search::SearchGeneration;
 use toolbox_i18n::t;
 use toolbox_storage::AppStore as _;
-use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
+use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TEXT_SM, TEXT_XS};
 
 use crate::{
-    files::TEXT_XS,
     page::DebuggerPage,
     project_folder::{ProjectFolder, disk_url, project_path, relative_to},
     quick_open::{QuickOpenFile, project_files, quick_open_files},
@@ -35,7 +34,6 @@ const ROW_HEIGHT: f32 = 2. * REM;
 const LIST_MAX_HEIGHT: f32 = 24. * REM;
 const LIST_PADDING: f32 = 0.375 * REM;
 const ROW_ICON_SIZE: f32 = REM;
-const TEXT_SM: f32 = 0.875 * REM;
 
 const LIBRARIES_SHOWN_KEY: &str = "toolbox.debugger.areQuickOpenLibrariesShown";
 /// The folder the page's dependencies are served from, as the toggle names it.
@@ -170,9 +168,7 @@ impl QuickOpen {
 
     fn show_libraries(&mut self, are_shown: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.are_libraries_shown = are_shown;
-        let _ = cx
-            .store_mut()
-            .set(LIBRARIES_SHOWN_KEY, &are_shown.to_string());
+        cx.save(LIBRARIES_SHOWN_KEY, &are_shown.to_string());
         self.refresh(cx);
         self.input.update(cx, |input, cx| input.focus(window, cx));
     }

@@ -166,7 +166,7 @@ impl DebuggerPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let _ = cx.store_mut().set(EDITING_KEY, &is_on.to_string());
+        cx.save(EDITING_KEY, &is_on.to_string());
         self.is_editing_on = is_on;
         self.line_edits.is_reload_pending = true;
         let (kind, key) = if is_on {

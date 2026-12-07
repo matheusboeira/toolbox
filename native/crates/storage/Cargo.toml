@@ -6,8 +6,10 @@ publish.workspace = true
 
 [dependencies]
 gpui.workspace = true
+gpui-component.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+toolbox-i18n.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

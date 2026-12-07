@@ -13,7 +13,7 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 use toolbox_i18n::{Param, t, t_with};
-use toolbox_theme::{MONO_FONT, Palette, REM, TINT_LIGHT, TINT_STRONG};
+use toolbox_theme::{MONO_FONT, Palette, REM, ROW_RADIUS, TINT_LIGHT, TINT_STRONG};
 
 use crate::{
     breakpoint_groups::{BreakpointGroup, BreakpointRow, breakpoint_groups},
@@ -23,7 +23,6 @@ use crate::{
     urls::path_of,
 };
 
-const ROW_RADIUS: f32 = 0.375 * REM;
 const ICON_SIZE: f32 = 0.875 * REM;
 const ROW_INDENT: f32 = 0.75 * REM;
 const RULE_INDENT: f32 = 2.25 * REM;

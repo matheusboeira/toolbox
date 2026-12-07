@@ -12,14 +12,13 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use toolbox_core::preview::Preview;
 use toolbox_i18n::{t, t_with};
-use toolbox_theme::{ActivePalette as _, MONO_FONT, REM};
+use toolbox_theme::{ActivePalette as _, MONO_FONT, REM, TEXT_XS};
 
 use crate::page::{LoadedPreview, SearchPage};
 
 /// The web UI's `MAX_FIND_MATCHES`.
 pub const MAX_FIND_MATCHES: usize = 10_000;
 
-const TEXT_XS: f32 = 0.75 * REM;
 const ICON_SIZE: f32 = REM;
 
 /// `line` counts from 0, `range` is in bytes of that line.

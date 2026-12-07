@@ -11,15 +11,15 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use serde::{Deserialize, Serialize};
 use toolbox_i18n::{t, t_with};
+use toolbox_storage::AppStore as _;
 use toolbox_theme::{
-    ActivePalette as _, CONTROL_RADIUS, MONO_FONT, Palette, REM, TINT_LIGHT, TINT_STRONG,
+    ActivePalette as _, CONTROL_RADIUS, MONO_FONT, Palette, REM, TEXT_XS, TINT_LIGHT, TINT_STRONG,
 };
 
 use crate::page::SearchPage;
 
 pub const SCOPE_KEY: &str = "toolbox.search.scope";
 
-const TEXT_XS: f32 = 0.75 * REM;
 const CLEAR_ICON_SIZE: f32 = 0.75 * REM;
 
 /// Comma-separated globs, as VS Code takes them: `*.css, src/components`. An empty include takes every file.
@@ -198,7 +198,7 @@ fn glob_field<Host>(
 impl SearchPage {
     pub(crate) fn scope_changed(&mut self, cx: &mut Context<Self>) {
         self.scope = self.scope_fields.scope(cx);
-        self.save(SCOPE_KEY, &self.scope, cx);
+        cx.save(SCOPE_KEY, &self.scope);
         self.search_after_typing(cx);
     }
 
@@ -210,7 +210,7 @@ impl SearchPage {
     fn clear_scope(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.scope_fields.clear(window, cx);
         self.scope = FileScope::default();
-        self.save(SCOPE_KEY, &self.scope, cx);
+        cx.save(SCOPE_KEY, &self.scope);
         self.start_search(cx);
     }
 

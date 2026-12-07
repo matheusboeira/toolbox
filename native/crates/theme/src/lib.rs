@@ -15,6 +15,11 @@ pub const REM: f32 = 16.;
 /// The corner of everything the user types in or clicks: fields, editors and buttons.
 pub const CONTROL_RADIUS: f32 = 0.5 * REM;
 
+/// Tailwind's `text-xs`, `text-sm` and `rounded-md`.
+pub const TEXT_XS: f32 = 0.75 * REM;
+pub const TEXT_SM: f32 = 0.875 * REM;
+pub const ROW_RADIUS: f32 = 0.375 * REM;
+
 /// The three tints the web UI allows: `/10`, `/20` and `/40`.
 pub const TINT_LIGHT: f32 = 0.1;
 pub const TINT_STRONG: f32 = 0.2;

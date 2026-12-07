@@ -4,7 +4,7 @@ use gpui::Context;
 use serde_json::{Value, json};
 
 use crate::{
-    network_requests::{bodies_to_read, viewed_requests},
+    network_requests::{Requests, bodies_to_read, viewed_requests},
     page::DebuggerPage,
     protocol::Reply,
 };
@@ -35,6 +35,20 @@ impl BodySearch {
     pub fn searched(&self) -> Option<&HashMap<String, String>> {
         self.is_on.then_some(&self.lowered)
     }
+
+    /// Once more bodies were asked for than calls are listed, those of calls that left the list go with them.
+    pub fn forget_dropped(&mut self, requests: &Requests) {
+        if self.asked.len() <= requests.len() {
+            return;
+        }
+        let listed: HashSet<&str> = requests
+            .iter()
+            .map(|request| request.request_id.as_str())
+            .collect();
+        self.asked.retain(|id| listed.contains(id.as_str()));
+        self.bodies.retain(|id, _| listed.contains(id.as_str()));
+        self.lowered.retain(|id, _| listed.contains(id.as_str()));
+    }
 }
 
 impl DebuggerPage {
@@ -45,6 +59,8 @@ impl DebuggerPage {
 
     /// The next pass starts once the last one has all its answers.
     pub(crate) fn read_missing_bodies(&mut self, cx: &mut Context<Self>) {
+        let network = &mut self.network;
+        network.body_search.forget_dropped(&network.requests);
         let search = &self.network.body_search;
         let has_text = !self.network.filter_text(cx).trim().is_empty();
         if !search.is_on || search.waiting > 0 || !has_text {
@@ -88,5 +104,40 @@ impl DebuggerPage {
         if search.waiting == 0 {
             self.reset_network_list(cx);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn sent(request_id: &str) -> Value {
+        json!({
+            "requestId": request_id,
+            "timestamp": 10.,
+            "type": "Fetch",
+            "request": { "url": "http://localhost/api", "method": "GET", "headers": {} }
+        })
+    }
+
+    #[test]
+    fn forgets_the_bodies_of_calls_that_left_the_list() {
+        let mut requests = Requests::default();
+        let mut search = BodySearch::default();
+        for id in ["old", "kept"] {
+            search.asked.insert(id.to_owned());
+            search.bodies.insert(id.to_owned(), "{}".to_owned());
+            search.lowered.insert(id.to_owned(), "{}".to_owned());
+        }
+        requests.apply("Network.requestWillBeSent", &sent("kept"));
+
+        search.forget_dropped(&requests);
+
+        assert!(search.bodies.contains_key("kept"));
+        assert!(!search.bodies.contains_key("old"));
+        assert!(!search.lowered.contains_key("old"));
+        assert!(!search.asked.contains("old"));
     }
 }

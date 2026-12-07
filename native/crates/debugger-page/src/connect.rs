@@ -6,7 +6,7 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use toolbox_core::debugger::Profile;
 use toolbox_i18n::{Param, t, t_with};
-use toolbox_theme::{ActivePalette as _, Palette, REM};
+use toolbox_theme::{ActivePalette as _, Palette, REM, TEXT_SM};
 
 use crate::page::{DebuggerPage, Status, browser_key};
 
@@ -15,7 +15,6 @@ const CARD_GAP: f32 = REM;
 const CARD_PADDING: f32 = 1.5 * REM;
 const CARD_RADIUS: f32 = 0.75 * REM;
 const ICON_SIZE: f32 = 1.25 * REM;
-const TEXT_SM: f32 = 0.875 * REM;
 
 fn profile_key(profile: Profile) -> &'static str {
     match profile {

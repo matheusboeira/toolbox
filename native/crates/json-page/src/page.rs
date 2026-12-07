@@ -16,7 +16,7 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use serde_json::Value;
 use toolbox_i18n::{t, t_with};
-use toolbox_theme::{ActivePalette as _, MONO_FONT, REM, TINT_EMPHASIS};
+use toolbox_theme::{ActivePalette as _, MONO_FONT, REM, TEXT_SM, TEXT_XS, TINT_EMPHASIS};
 
 use crate::{
     parse::{Parsed, minified, parse, pretty},
@@ -28,9 +28,7 @@ const SECTION_GAP: f32 = 0.375 * REM;
 const PANEL_HEADER_HEIGHT: f32 = 1.75 * REM;
 const TOOL_BUTTON_SIZE: f32 = 1.5 * REM;
 const TOOL_ICON_SIZE: f32 = 0.75 * REM;
-const TEXT_XS: f32 = 0.75 * REM;
 const TEXT_XS_LINE: f32 = REM;
-const TEXT_SM: f32 = 0.875 * REM;
 const PANEL_RADIUS: f32 = 0.625 * REM;
 const TREE_INDENT: f32 = REM;
 const TREE_ROW_PADDING: f32 = 0.5 * REM;

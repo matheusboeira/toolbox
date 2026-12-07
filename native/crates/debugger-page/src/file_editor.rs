@@ -20,11 +20,10 @@ use search_page::{OpenChoices, OpenHandler, open_with_menu, opener_label};
 use toolbox_core::editors::{PREFERRED_EDITOR_KEY, missing_editors};
 use toolbox_i18n::{Param, t, t_with};
 use toolbox_storage::AppStore as _;
-use toolbox_theme::{ActivePalette as _, CONTROL_RADIUS, MONO_FONT, Palette, REM};
+use toolbox_theme::{ActivePalette as _, CONTROL_RADIUS, MONO_FONT, Palette, REM, TEXT_XS};
 
 use crate::{
     code::{CODE_PADDING, GUTTER_END_PADDING, GUTTER_WIDTH, LINE_HEIGHT},
-    files::TEXT_XS,
     line_edit::{LineRange, edited_line_count, range_text},
     page::DebuggerPage,
     project_folder::disk_path_of,

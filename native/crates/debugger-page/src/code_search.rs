@@ -21,7 +21,7 @@ use search_page::{
 use toolbox_core::search::SearchGeneration;
 use toolbox_i18n::{Param, error_text, t, t_with};
 use toolbox_storage::AppStore as _;
-use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
+use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, ROW_RADIUS};
 
 use crate::{
     disk_hits::disk_hits,
@@ -41,7 +41,6 @@ const SCOPE_KEY: &str = "toolbox.debugger.search.scope";
 /// The wait after the last key before searching, the web UI's `SEARCH_DELAY_MILLISECONDS`.
 const SEARCH_DELAY: Duration = Duration::from_millis(425);
 const ROW_HEIGHT: f32 = 1.5 * REM;
-const ROW_RADIUS: f32 = 0.375 * REM;
 const LINE_NUMBER_WIDTH: f32 = 2. * REM;
 const ICON_SIZE: f32 = 0.875 * REM;
 
@@ -242,7 +241,7 @@ impl DebuggerPage {
         search.query = search.input.read(cx).value().to_string();
         search.collapsed_urls.clear();
         search.is_stale = true;
-        let _ = cx.store_mut().set(QUERY_KEY, &self.code_search.query);
+        cx.save(QUERY_KEY, &self.code_search.query);
         cx.notify();
     }
 
@@ -262,7 +261,7 @@ impl DebuggerPage {
     pub(crate) fn code_scope_changed(&mut self, cx: &mut Context<Self>) {
         self.code_search.scope = self.code_search.scope_fields.scope(cx);
         self.code_search.is_stale = true;
-        let _ = cx.store_mut().set(SCOPE_KEY, &self.code_search.scope);
+        cx.save(SCOPE_KEY, &self.code_search.scope);
         cx.notify();
     }
 
@@ -274,7 +273,7 @@ impl DebuggerPage {
     fn change_code_options(&mut self, options: ContentOptions, cx: &mut Context<Self>) {
         self.code_search.options = options;
         self.code_search.is_stale = true;
-        let _ = cx.store_mut().set(OPTIONS_KEY, &options);
+        cx.save(OPTIONS_KEY, &options);
         cx.notify();
     }
 

@@ -12,17 +12,16 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use toolbox_i18n::t;
 use toolbox_storage::AppStore as _;
-use toolbox_theme::{ActivePalette as _, Palette, REM};
+use toolbox_theme::{ActivePalette as _, Palette, REM, TEXT_SM, TEXT_XS};
 
 use crate::{
     page::DebuggerPage,
     project_folder::{PROJECT_FOLDERS_KEY, ProjectFolder, folder_name},
-    target_menu::{MENU_GAP, MENU_WIDTH, TEXT_SM, menu_row},
+    target_menu::{MENU_GAP, MENU_WIDTH, menu_row},
     urls::origin_of,
 };
 
 const BUTTON_MAX_WIDTH: f32 = 12. * REM;
-const TEXT_XS: f32 = 0.75 * REM;
 
 impl DebuggerPage {
     pub(crate) fn tab_origin(&self) -> Option<String> {
@@ -48,9 +47,7 @@ impl DebuggerPage {
     ) {
         change(&mut self.project_folders);
         self.disk_sources.clear();
-        let _ = cx
-            .store_mut()
-            .set(PROJECT_FOLDERS_KEY, &self.project_folders);
+        cx.save(PROJECT_FOLDERS_KEY, &self.project_folders);
         cx.notify();
     }
 

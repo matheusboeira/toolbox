@@ -11,6 +11,7 @@
       "dark": "Usar tema escuro",
       "light": "Usar tema claro"
     },
+    "saveFailed": "Não foi possível salvar as configurações",
     "live": "conectado",
     "windowTitle": "All in One - {page}",
     "picker": {

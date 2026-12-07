@@ -218,8 +218,8 @@ impl DebuggerPage {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        match Some(incoming) {
-            Some(Incoming::Answer { id, result }) => {
+        match incoming {
+            Incoming::Answer { id, result } => {
                 let Some(reply) = self.pending.remove(&id) else {
                     return false;
                 };
@@ -229,14 +229,14 @@ impl DebuggerPage {
                 }
                 true
             }
-            Some(Incoming::Event {
+            Incoming::Event {
                 method,
                 params,
                 session_id,
-            }) if session_id.is_some() && session_id == self.session_id => {
+            } if session_id.is_some() && session_id == self.session_id => {
                 self.event(&method, &params, window, cx)
             }
-            Some(Incoming::Event { method, params, .. }) if self.is_tab_lost(&method, &params) => {
+            Incoming::Event { method, params, .. } if self.is_tab_lost(&method, &params) => {
                 self.tab_lost();
                 true
             }
@@ -279,9 +279,7 @@ impl DebuggerPage {
             Reply::TargetInfo => {
                 let origin = origin_of(result["targetInfo"]["url"].as_str().unwrap_or_default())
                     .map(str::to_owned);
-                let _ = cx
-                    .store_mut()
-                    .set(LAST_ORIGIN_KEY, &origin.clone().unwrap_or_default());
+                cx.save(LAST_ORIGIN_KEY, &origin.clone().unwrap_or_default());
                 self.restore_stored_edits(origin, window, cx);
             }
             Reply::SourceMap { script_id } => {
@@ -514,7 +512,7 @@ impl DebuggerPage {
             return;
         };
         if let Some(origin) = navigated(&mut self.tabs, &target_id, url) {
-            let _ = cx.store_mut().set(LAST_ORIGIN_KEY, &origin);
+            cx.save(LAST_ORIGIN_KEY, &origin);
         }
     }
 
@@ -813,9 +811,7 @@ impl DebuggerPage {
             json!({ "active": is_active }),
         );
         self.are_breakpoints_active = is_active;
-        let _ = cx
-            .store_mut()
-            .set(BREAKPOINTS_ACTIVE_KEY, &is_active.to_string());
+        cx.save(BREAKPOINTS_ACTIVE_KEY, &is_active.to_string());
         cx.notify();
     }
 
@@ -834,7 +830,7 @@ impl DebuggerPage {
 
     fn save_breakpoints(&mut self, list: Vec<Breakpoint>, cx: &mut Context<Self>) {
         self.breakpoints = list;
-        let _ = cx.store_mut().set(BREAKPOINTS_KEY, &self.breakpoints);
+        cx.save(BREAKPOINTS_KEY, &self.breakpoints);
         cx.notify();
     }
 

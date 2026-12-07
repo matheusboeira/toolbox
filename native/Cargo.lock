@@ -6406,10 +6406,12 @@ dependencies = [
 name = "toolbox-storage"
 version = "0.1.0"
 dependencies = [
+ "gpui-component",
  "gpui-pre",
  "serde",
  "serde_json",
  "tempfile",
+ "toolbox-i18n",
 ]
 
 [[package]]

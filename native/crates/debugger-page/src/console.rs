@@ -16,7 +16,7 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use serde_json::{Value, json};
 use toolbox_i18n::{Param, t, t_with};
-use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TINT_LIGHT};
+use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TEXT_SM, TEXT_XS, TINT_LIGHT};
 
 use crate::urls::file_name;
 use crate::{
@@ -25,7 +25,6 @@ use crate::{
         is_log_shown, value_text, with_command,
     },
     edit_value::exception_message,
-    files::TEXT_XS,
     page::DebuggerPage,
     protocol::Reply,
     scripts::SourceLine,
@@ -34,7 +33,6 @@ use crate::{
 
 const LIST_OVERDRAW: f32 = 10. * REM;
 const LEVEL_MENU_WIDTH: f32 = 10. * REM;
-const TEXT_SM: f32 = 0.875 * REM;
 const ENTRY_ICON_SIZE: f32 = 0.875 * REM;
 const PLACE_MAX_WIDTH: f32 = 8. * REM;
 const FIELD_HEIGHT: f32 = 1.75 * REM;

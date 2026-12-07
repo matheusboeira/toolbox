@@ -11,7 +11,7 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 use toolbox_i18n::t;
-use toolbox_theme::{ActivePalette as _, Palette, REM};
+use toolbox_theme::{ActivePalette as _, Palette, REM, ROW_RADIUS, TEXT_SM, TEXT_XS};
 
 use crate::{
     page::{DebuggerPage, TargetTab, browser_key},
@@ -22,11 +22,8 @@ pub(crate) const MENU_GAP: f32 = 8.;
 pub(crate) const MENU_WIDTH: f32 = 16. * REM;
 const TARGET_MAX_WIDTH: f32 = 28. * REM;
 const ROW_HEIGHT: f32 = 2. * REM;
-const ROW_RADIUS: f32 = 0.375 * REM;
 const DOT_SIZE: f32 = 0.5 * REM;
 const ICON_SIZE: f32 = REM;
-const TEXT_XS: f32 = 0.75 * REM;
-pub(crate) const TEXT_SM: f32 = 0.875 * REM;
 const SCHEMES: [&str; 2] = ["http://", "https://"];
 
 /// A tab with no title of its own reports its address as the title, which the origin next to it already shows.

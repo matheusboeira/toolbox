@@ -3,7 +3,7 @@ use std::{
     time::Duration,
 };
 
-use gpui::{AppContext as _, Context, Entity, FocusHandle, Subscription, Window};
+use gpui::{AppContext as _, Context, Entity, FocusHandle, Subscription, Task, Window};
 use gpui_component::{
     WindowExt as _,
     input::{InputEvent, InputState},
@@ -33,12 +33,14 @@ const RULES_KEY: &str = "toolbox.debugger.mocks";
 const IS_MOCKING_KEY: &str = "toolbox.debugger.isMocking";
 const HITS_KEY: &str = "toolbox.debugger.mockHits";
 const SCRIPT_FAILED_STATUS: u16 = 500;
+const HITS_SAVE_DELAY: Duration = Duration::from_secs(1);
 
 /// The rules belong to the app, not to a page: they answer in whatever tab is attached, on any site.
 pub struct Mocks {
     pub rules: Vec<MockRule>,
     pub is_mocking: bool,
     pub hits: HashMap<String, u64>,
+    hits_saving: Option<Task<()>>,
     pub mocked_ids: HashSet<String>,
     /// The last error of each rule's script, cleared when it runs again without one or is saved.
     pub script_errors: HashMap<String, String>,
@@ -67,6 +69,7 @@ impl Mocks {
             rules: stored_rules(stored),
             is_mocking: is_mocking.as_deref() != Some("false"),
             hits: cx.store().get(HITS_KEY).unwrap_or_default(),
+            hits_saving: None,
             mocked_ids: HashSet::new(),
             script_errors: HashMap::new(),
             awaiting_bodies: HashMap::new(),
@@ -325,11 +328,26 @@ impl DebuggerPage {
             }),
         );
         *self.mocks.hits.entry(rule.id.clone()).or_default() += 1;
-        let _ = cx.store_mut().set(HITS_KEY, &self.mocks.hits);
+        self.save_hits_soon(cx);
         if let Some(network_id) = paused.network_id {
             self.mocks.mocked_ids.insert(network_id);
         }
         self.reset_network_list(cx);
+    }
+
+    /// A page can make many calls a second: their counts reach the disk together.
+    fn save_hits_soon(&mut self, cx: &mut Context<Self>) {
+        if self.mocks.hits_saving.is_some() {
+            return;
+        }
+        self.mocks.hits_saving = Some(cx.spawn(async move |page, cx| {
+            cx.background_executor().timer(HITS_SAVE_DELAY).await;
+            page.update(cx, |page, cx| {
+                page.mocks.hits_saving = None;
+                cx.save(HITS_KEY, &page.mocks.hits);
+            })
+            .ok();
+        }));
     }
 
     pub(crate) fn change_rules(
@@ -338,7 +356,7 @@ impl DebuggerPage {
         cx: &mut Context<Self>,
     ) {
         change(&mut self.mocks.rules);
-        let _ = cx.store_mut().set(RULES_KEY, &self.mocks.rules);
+        cx.save(RULES_KEY, &self.mocks.rules);
         self.apply_fetch_patterns();
         cx.notify();
     }
@@ -357,7 +375,7 @@ impl DebuggerPage {
 
     pub(crate) fn change_mocking(&mut self, is_mocking: bool, cx: &mut Context<Self>) {
         self.mocks.is_mocking = is_mocking;
-        let _ = cx.store_mut().set(IS_MOCKING_KEY, &is_mocking.to_string());
+        cx.save(IS_MOCKING_KEY, &is_mocking.to_string());
         self.apply_fetch_patterns();
         cx.notify();
     }
@@ -397,7 +415,7 @@ impl DebuggerPage {
     pub(crate) fn remove_mock(&mut self, id: &str, cx: &mut Context<Self>) {
         self.change_rules(|rules| rules.retain(|rule| rule.id != id), cx);
         self.mocks.hits.remove(id);
-        let _ = cx.store_mut().set(HITS_KEY, &self.mocks.hits);
+        cx.save(HITS_KEY, &self.mocks.hits);
         self.close_mock(cx);
     }
 

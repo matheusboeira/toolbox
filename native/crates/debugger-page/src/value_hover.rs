@@ -5,11 +5,10 @@ use gpui::{
     Point, StatefulInteractiveElement as _, Styled as _, anchored, deferred, div, point, px,
 };
 use serde_json::{Value, json};
-use toolbox_theme::{ActivePalette as _, REM};
+use toolbox_theme::{ActivePalette as _, REM, TEXT_XS};
 
 use crate::{
     code::LINE_HEIGHT,
-    files::TEXT_XS,
     hover_expression::expression_at,
     inspect::Inspection,
     page::DebuggerPage,

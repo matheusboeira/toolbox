@@ -13,10 +13,9 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use serde_json::{Value, json};
 use toolbox_i18n::t;
-use toolbox_theme::{ActivePalette as _, Palette, REM};
+use toolbox_theme::{ActivePalette as _, Palette, REM, TEXT_SM, TEXT_XS};
 
 use crate::{
-    files::TEXT_XS,
     har::har_of,
     network_requests::{NetworkRequest, NetworkSpeed},
     page::DebuggerPage,
@@ -26,7 +25,6 @@ use crate::{
 
 const HAR_FILE_NAME: &str = "rede.har";
 const MENU_WIDTH: f32 = 12. * REM;
-const TEXT_SM: f32 = 0.875 * REM;
 
 /// The requests being exported, waiting for the response bodies the browser still has.
 pub struct HarExport {

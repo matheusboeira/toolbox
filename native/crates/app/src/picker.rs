@@ -4,7 +4,9 @@ use gpui::{
 };
 use gpui_component::{Icon, WindowExt as _};
 use toolbox_i18n::t;
-use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TINT_EMPHASIS, TINT_LIGHT};
+use toolbox_theme::{
+    ActivePalette as _, MONO_FONT, Palette, REM, TEXT_SM, TEXT_XS, TINT_EMPHASIS, TINT_LIGHT,
+};
 
 use crate::{ToolboxWindow, activity_bar::AppPage};
 
@@ -15,8 +17,6 @@ const CARD_MIN_HEIGHT: f32 = 8. * REM;
 const CARD_RADIUS: f32 = 0.75 * REM;
 const ICON_TILE_SIZE: f32 = 2.25 * REM;
 const ICON_SIZE: f32 = 1.25 * REM;
-const TEXT_XS: f32 = 0.75 * REM;
-const TEXT_SM: f32 = 0.875 * REM;
 
 /// shortcut: every tool as a card, picked by click or Ctrl and its digit, with no filter field or arrow keys yet;
 /// add them when there are enough tools to look for.

@@ -12,7 +12,7 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 use toolbox_i18n::{Param, t, t_with};
-use toolbox_theme::{ActivePalette as _, Palette, REM, TINT_LIGHT, TINT_STRONG};
+use toolbox_theme::{ActivePalette as _, Palette, REM, ROW_RADIUS, TINT_LIGHT, TINT_STRONG};
 
 use crate::{
     line_edits::{EditedFile, edited_files},
@@ -22,7 +22,6 @@ use crate::{
 
 const ICON_SIZE: f32 = 0.875 * REM;
 const DOT_SIZE: f32 = 0.5 * REM;
-const ROW_RADIUS: f32 = 0.375 * REM;
 
 /// What an undo in the panel waits to confirm.
 #[derive(Clone, Debug, PartialEq, Eq)]

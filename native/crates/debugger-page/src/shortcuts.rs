@@ -2,7 +2,7 @@ use gpui::{Anchor, FontWeight, ParentElement as _, Styled as _, div, px};
 use gpui_component::{Icon, button::Button, kbd::Kbd, popover::Popover};
 use gpui_kit_assets::IconName;
 use toolbox_i18n::t;
-use toolbox_theme::{ActivePalette as _, REM};
+use toolbox_theme::{ActivePalette as _, REM, TEXT_XS};
 
 /// The keys as they read on the keyboard, and the `debugger.shortcuts.actions` key of what they do.
 type Shortcut = (&'static [&'static str], &'static str);
@@ -39,7 +39,6 @@ const MOUSE_KEYS: &[&str] = &["click", "doubleClick"];
 
 const HELP_WIDTH: f32 = 22. * REM;
 const HELP_GAP: f32 = 8.;
-const TEXT_XS: f32 = 0.75 * REM;
 
 fn key_label(key: &str) -> String {
     if MOUSE_KEYS.contains(&key) {

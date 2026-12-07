@@ -22,7 +22,7 @@ use toolbox_core::{
 };
 use toolbox_i18n::{error_text, format_bytes, format_date, t};
 use toolbox_storage::AppStore as _;
-use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
+use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TEXT_SM, TEXT_XS};
 
 use crate::{
     favorites::UNKNOWN_SIZE,
@@ -33,8 +33,6 @@ use crate::{
     rows::{byte_ranges, expand_tabs, folder_of},
 };
 
-const TEXT_XS: f32 = 0.75 * REM;
-const TEXT_SM: f32 = 0.875 * REM;
 const TEXT_LG: f32 = 1.125 * REM;
 /// `text-xs leading-relaxed`.
 const LINE_HEIGHT: f32 = TEXT_XS * 1.625;
@@ -412,7 +410,6 @@ impl SearchPage {
     }
 }
 
-/// An editor this machine lacks: shown, so the user knows it could open files there, but not offered.
 pub fn opener_label(label_key: &str) -> String {
     t(&format!("openers.{label_key}"))
 }

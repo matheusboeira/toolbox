@@ -12,13 +12,13 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 use toolbox_i18n::{Param, t, t_with};
-use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
+use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, ROW_RADIUS, TEXT_XS};
 
 use crate::files::chevron;
 use crate::{
     column_widths::ColumnSide,
     edit_value::{ValueEditing, initial_edit_text},
-    files::{TEXT_XS, panel_card},
+    files::panel_card,
     inspect::scope_path,
     page::{DebuggerPage, Frame},
     side_tabs::SideTab,
@@ -26,7 +26,6 @@ use crate::{
     variables::{RowParent, Variable, VariableRow, variable_rows},
 };
 
-const ROW_RADIUS: f32 = 0.375 * REM;
 const SMALL_ICON_SIZE: f32 = 0.75 * REM;
 const NESTING_INDENT: f32 = 0.75 * REM;
 /// A long name leaves the rest of the row to its value.

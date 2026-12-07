@@ -13,7 +13,8 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 use toolbox_i18n::{t, t_with};
-use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
+use toolbox_storage::AppStore as _;
+use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, ROW_RADIUS, TEXT_SM, TEXT_XS};
 
 use crate::{
     bar::mode_icon,
@@ -29,10 +30,7 @@ use crate::{
 const LIST_GAP: f32 = 0.5 * REM;
 const LIST_MAX_HEIGHT: f32 = 32. * REM;
 const LIST_RADIUS: f32 = 0.5 * REM;
-const ROW_RADIUS: f32 = 0.375 * REM;
 const ACTION_ICON_SIZE: f32 = 0.875 * REM;
-const TEXT_XS: f32 = 0.75 * REM;
-const TEXT_SM: f32 = 0.875 * REM;
 /// Where the field's text starts: its border, padding, search icon and the gap after it, measured on the window.
 const FIELD_TEXT_LEFT: f32 = 33.;
 /// Room the option toggles take at the field's right end.
@@ -170,13 +168,13 @@ impl SearchPage {
 
     fn remove_favorite(&mut self, favorite: &FavoriteFile, cx: &mut Context<Self>) {
         self.favorites = toggle_favorite(&self.favorites, &favorite.path, &favorite.name);
-        self.save(FAVORITES_KEY, &self.favorites, cx);
+        cx.save(FAVORITES_KEY, &self.favorites);
         self.settle_highlight(cx);
     }
 
     fn change_recent(&mut self, recent: Vec<RecentSearch>, cx: &mut Context<Self>) {
         self.recent = recent;
-        self.save(RECENT_KEY, &self.recent, cx);
+        cx.save(RECENT_KEY, &self.recent);
         self.settle_highlight(cx);
     }
 

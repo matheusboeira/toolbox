@@ -12,10 +12,9 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 use toolbox_i18n::{Param, format_bytes, t, t_with};
-use toolbox_theme::{MONO_FONT, Palette, REM, TINT_EMPHASIS, TINT_LIGHT};
+use toolbox_theme::{MONO_FONT, Palette, REM, ROW_RADIUS, TEXT_XS, TINT_EMPHASIS, TINT_LIGHT};
 
 use crate::{
-    files::TEXT_XS,
     mock_rules::{MockRule, new_mock_rule, shadowing_rule},
     mocks::new_rule_id,
     page::DebuggerPage,
@@ -24,7 +23,6 @@ use crate::{
 const FIRST_ERROR_STATUS: u16 = 400;
 const DIMMED_OPACITY: f32 = 0.55;
 const NOTICE_RADIUS: f32 = 0.5 * REM;
-const ROW_RADIUS: f32 = 0.375 * REM;
 const ICON_SIZE: f32 = 0.875 * REM;
 
 fn count(value: usize) -> Param<'static> {

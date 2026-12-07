@@ -10,7 +10,7 @@ use gpui_component::{Icon, scroll::ScrollableElement as _, tooltip::Tooltip};
 use gpui_kit_assets::IconName;
 use toolbox_core::search::{FoundFile, LineHit};
 use toolbox_i18n::{error_text, format_bytes, t, t_with};
-use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TINT_STRONG};
+use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TEXT_SM, TEXT_XS, TINT_STRONG};
 
 use crate::{
     favorites::UNKNOWN_SIZE,
@@ -30,9 +30,7 @@ const HIT_NUMBER_WIDTH: f32 = 2. * REM;
 const OPEN_BUTTON_SIZE: f32 = 1.75 * REM;
 const PROGRESS_HEIGHT: f32 = 2.;
 const PROGRESS_SWEEP: Duration = Duration::from_millis(1100);
-const TEXT_XS: f32 = 0.75 * REM;
 const TEXT_XS_LINE: f32 = REM;
-const TEXT_SM: f32 = 0.875 * REM;
 const TEXT_SM_LINE: f32 = 1.25 * REM;
 
 impl SearchPage {

@@ -19,13 +19,15 @@ use search_page::{
     syntax::{LineColorer, LineColors, MAX_COLORED_LINES, SyntaxKind, syntax_for, tree_colors},
 };
 use toolbox_i18n::{Param, t, t_with};
-use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TINT_EMPHASIS, TINT_STRONG};
+use toolbox_theme::{
+    ActivePalette as _, MONO_FONT, Palette, REM, TEXT_SM, TEXT_XS, TINT_EMPHASIS, TINT_STRONG,
+};
 
 use crate::urls::file_name;
 use crate::{
     breakpoints::Breakpoint,
     code_selection::byte_at,
-    files::{PANEL_HEADER_HEIGHT, TEXT_XS, panel_card},
+    files::{PANEL_HEADER_HEIGHT, panel_card},
     line_edit::{LineEdit, edit_at, is_line_changed},
     open_files::FileTab,
     page::DebuggerPage,
@@ -45,7 +47,6 @@ const EDITED_BAR_WIDTH: f32 = 3.;
 const EDITED_BAR_INSET: f32 = 0.25 * REM;
 const PATH_HEADER_HEIGHT: f32 = 2.25 * REM;
 const TAB_MAX_WIDTH: f32 = 14. * REM;
-const TEXT_SM: f32 = 0.875 * REM;
 const CLOSE_ICON_SIZE: f32 = 0.75 * REM;
 /// Lines colored before the view shows them, so a long file shows its top colors at once.
 const COLORED_PIECE_LINES: usize = 500;

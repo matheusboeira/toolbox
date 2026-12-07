@@ -5,7 +5,7 @@ use gpui::{
 use gpui_component::{Icon, tooltip::Tooltip};
 use gpui_kit_assets::IconName;
 use toolbox_i18n::t;
-use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM};
+use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, ROW_RADIUS, TEXT_SM, TEXT_XS};
 
 use crate::{
     bar::mode_icon,
@@ -18,13 +18,10 @@ use crate::{
 
 const CARD_GAP: f32 = REM;
 const HEADER_HEIGHT: f32 = 2.75 * REM;
-const ROW_RADIUS: f32 = 0.375 * REM;
 const MODE_TILE_SIZE: f32 = 1.75 * REM;
 const EMPTY_TILE_SIZE: f32 = 2.75 * REM;
 const EMPTY_MAX_WIDTH: f32 = 18. * REM;
 const OPEN_BUTTON_SIZE: f32 = 1.75 * REM;
-const TEXT_XS: f32 = 0.75 * REM;
-const TEXT_SM: f32 = 0.875 * REM;
 
 /// The `title`, empty-state title and hint of one start card.
 struct CardText {

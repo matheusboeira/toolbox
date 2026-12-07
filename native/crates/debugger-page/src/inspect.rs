@@ -205,7 +205,7 @@ impl DebuggerPage {
 
     fn save_watches(&mut self, watches: Vec<String>, cx: &mut Context<Self>) {
         self.watches = watches;
-        let _ = cx.store_mut().set(WATCHES_KEY, &self.watches);
+        cx.save(WATCHES_KEY, &self.watches);
         cx.notify();
     }
 
@@ -214,7 +214,7 @@ impl DebuggerPage {
             self.closed_sections.insert(id.to_owned());
         }
         let closed: Vec<&String> = self.closed_sections.iter().collect();
-        let _ = cx.store_mut().set(CLOSED_SECTIONS_KEY, &closed);
+        cx.save(CLOSED_SECTIONS_KEY, &closed);
         cx.notify();
     }
 }

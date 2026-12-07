@@ -2,7 +2,7 @@ use gpui::{Anchor, FontWeight, ParentElement as _, Styled as _, div, px};
 use gpui_component::{Icon, button::Button, kbd::Kbd, popover::Popover};
 use gpui_kit_assets::IconName;
 use toolbox_i18n::t;
-use toolbox_theme::{ActivePalette as _, REM};
+use toolbox_theme::{ActivePalette as _, REM, TEXT_XS};
 
 /// The keys as they read on the keyboard, and the `search.shortcuts.actions` key of what they do.
 type Shortcut = (&'static [&'static str], &'static str);
@@ -31,7 +31,6 @@ const SHORTCUT_GROUPS: &[(&str, &[Shortcut])] = &[
 
 const HELP_WIDTH: f32 = 20. * REM;
 const HELP_GAP: f32 = 8.;
-const TEXT_XS: f32 = 0.75 * REM;
 
 /// The "?" button beside the modes, with the page's shortcuts below it.
 pub fn shortcuts_help() -> Popover {

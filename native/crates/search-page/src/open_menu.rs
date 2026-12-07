@@ -8,9 +8,7 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 use toolbox_core::open::OpenerInfo;
 use toolbox_i18n::{Param, t, t_with};
-use toolbox_theme::REM;
-
-const NOTE_TEXT_SIZE: f32 = 0.75 * REM;
+use toolbox_theme::{REM, TEXT_XS};
 
 /// What the "Abrir com" menu offers for a file.
 pub struct OpenChoices {
@@ -54,10 +52,7 @@ fn editor_item(opener: OpenerInfo, choices: &OpenChoices, on_open: &OpenHandler)
     let note = choices.line.filter(|_| opener.takes_line).map(|line| {
         t_with(
             "search.goToFile.line",
-            &[(
-                "line",
-                Param::from(usize::try_from(line).unwrap_or(usize::MAX)),
-            )],
+            &[("line", Param::from(line as usize))],
         )
     });
     let note_color = choices.note_color;
@@ -85,7 +80,7 @@ fn row(name: String, note: Option<String>, note_color: Hsla) -> impl IntoElement
         .child(name)
         .children(note.map(|note| {
             div()
-                .text_size(px(NOTE_TEXT_SIZE))
+                .text_size(px(TEXT_XS))
                 .text_color(note_color)
                 .child(note)
         }))
