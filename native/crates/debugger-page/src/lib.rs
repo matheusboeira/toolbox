@@ -2,6 +2,7 @@ mod breakpoint_groups;
 mod breakpoint_list;
 mod breakpoints;
 mod code;
+mod code_find;
 mod code_search;
 mod code_selection;
 mod column_handles;

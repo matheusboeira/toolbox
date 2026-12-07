@@ -2,9 +2,9 @@ use std::{ops::Range, rc::Rc};
 
 use gpui::{
     AnyElement, ClickEvent, Context, FontWeight, HighlightStyle, Hsla, InteractiveElement as _,
-    IntoElement, ListHorizontalSizingBehavior, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, StyledText, combine_highlights, div,
-    prelude::FluentBuilder as _, px, uniform_list,
+    IntoElement, ListHorizontalSizingBehavior, MouseButton, MouseDownEvent, MouseMoveEvent,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, StyledText,
+    combine_highlights, div, prelude::FluentBuilder as _, px, uniform_list,
 };
 use gpui_component::{
     Disableable as _, Icon, Sizable as _,
@@ -22,7 +22,7 @@ use toolbox_core::{
 };
 use toolbox_i18n::{error_text, format_bytes, format_date, t};
 use toolbox_storage::AppStore as _;
-use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TEXT_SM, TEXT_XS};
+use toolbox_theme::{ActivePalette as _, MONO_FONT, Palette, REM, TEXT_SM, TEXT_XS, TINT_EMPHASIS};
 
 use crate::{
     favorites::UNKNOWN_SIZE,
@@ -31,6 +31,7 @@ use crate::{
     page::{LoadedPreview, SearchPage},
     results::{CARD_HEADER_HEIGHT, CARD_RADIUS, match_style},
     rows::{byte_ranges, expand_tabs, folder_of},
+    text_selection::byte_at,
 };
 
 const TEXT_LG: f32 = 1.125 * REM;
@@ -270,7 +271,7 @@ impl SearchPage {
                 let palette = *cx.palette();
                 let is_finding = page.is_finding(cx);
                 range
-                    .filter_map(|index| page.render_line(index, is_finding, &palette))
+                    .filter_map(|index| page.render_line(index, is_finding, &palette, cx))
                     .collect::<Vec<_>>()
             }),
         )
@@ -293,7 +294,13 @@ impl SearchPage {
 
     /// While Find has a query, its matches take the place of the search's, and its current match makes the line
     /// the active one.
-    fn render_line(&self, index: usize, is_finding: bool, palette: &Palette) -> Option<AnyElement> {
+    fn render_line(
+        &self,
+        index: usize,
+        is_finding: bool,
+        palette: &Palette,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let Some(LoadedPreview {
             preview: Ok(Preview::Text { lines, .. }),
             ..
@@ -332,7 +339,18 @@ impl SearchPage {
             .iter()
             .zip(&matches)
             .map(|(range, (_, background))| (range.clone(), match_style(*background)));
-        let highlights = combine_highlights(syntax, found).collect::<Vec<_>>();
+        let selected = self.preview_selected_on(index, text.len()).map(|range| {
+            let style = HighlightStyle {
+                background_color: Some(palette.primary.opacity(TINT_EMPHASIS)),
+                ..Default::default()
+            };
+            (range, style)
+        });
+        let marks = combine_highlights(found, selected);
+        let highlights = combine_highlights(syntax, marks).collect::<Vec<_>>();
+        let styled = StyledText::new(text).with_highlights(highlights);
+        let layout = styled.layout().clone();
+        let dragged = layout.clone();
 
         Some(
             div()
@@ -341,6 +359,10 @@ impl SearchPage {
                 .h(px(LINE_HEIGHT))
                 .line_height(px(LINE_HEIGHT))
                 .pr(px(REM))
+                .on_mouse_move(cx.listener(move |page, event: &MouseMoveEvent, _, cx| {
+                    let to = (index, byte_at(&dragged, event.position));
+                    page.extend_preview_selection(to, event.pressed_button, cx)
+                }))
                 .when(active_line == Some(number), |row| row.bg(palette.selected))
                 .child(
                     div()
@@ -353,8 +375,16 @@ impl SearchPage {
                 )
                 .child(
                     div()
+                        .flex_1()
                         .whitespace_nowrap()
-                        .child(StyledText::new(text).with_highlights(highlights)),
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(move |page, event: &MouseDownEvent, window, cx| {
+                                let at = (index, byte_at(&layout, event.position));
+                                page.start_preview_selection(at, event.click_count, window, cx)
+                            }),
+                        )
+                        .child(styled),
                 )
                 .into_any_element(),
         )
@@ -389,24 +419,8 @@ impl SearchPage {
         let Some(find) = &self.find else {
             return (Vec::new(), None);
         };
-        let current = find.current_match();
-        let first = find.matches.partition_point(|found| found.line < index);
-        let on_line = find.matches[first..]
-            .iter()
-            .take_while(|found| found.line == index)
-            .map(|found| {
-                let background = if Some(found) == current {
-                    palette.match_current
-                } else {
-                    palette.match_hit
-                };
-                (found.range.clone(), background)
-            });
-
-        (
-            on_line.collect(),
-            current.map(|found| found.line as u64 + 1),
-        )
+        let current_line = find.current_match().map(|found| found.line as u64 + 1);
+        (find.on_line(index, palette), current_line)
     }
 }
 

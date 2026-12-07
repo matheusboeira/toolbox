@@ -5,13 +5,13 @@ use std::{
 };
 
 use gpui::{
-    AppContext as _, Context, Div, DragMoveEvent, Entity, FocusHandle, InteractiveElement as _,
-    IntoElement, KeyDownEvent, Keystroke, ListAlignment, ListState, MouseButton, MouseDownEvent,
-    ParentElement as _, Render, Styled as _, Subscription, Task, UniformListScrollHandle, Window,
-    div, px,
+    App, AppContext as _, Context, Div, DragMoveEvent, Entity, FocusHandle, Focusable as _,
+    InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, ListAlignment, ListState,
+    MouseButton, MouseDownEvent, ParentElement as _, Render, Styled as _, Subscription, Task,
+    UniformListScrollHandle, Window, div, px,
 };
 use gpui_component::input::{InputEvent, InputState};
-use search_page::syntax::LineColors;
+use search_page::{FindState, syntax::LineColors};
 use toolbox_core::{
     debugger::{Browser, Profile},
     open::Openers,
@@ -106,6 +106,7 @@ pub struct DebuggerPage {
     pub(crate) mocks: Mocks,
     pub(crate) line_edits: LineEdits,
     pub(crate) file_editor: Option<FileEditor>,
+    pub(crate) code_find: Option<FindState>,
     pub(crate) menu_line: usize,
     pub(crate) code_selection: Option<CodeSelection>,
     pub(crate) is_editing_on: bool,
@@ -234,6 +235,7 @@ impl DebuggerPage {
             mocks,
             line_edits: LineEdits::default(),
             file_editor: None,
+            code_find: None,
             menu_line: 0,
             code_selection: None,
             is_editing_on: crate::page_edits::stored_is_editing_on(cx),
@@ -328,6 +330,7 @@ impl DebuggerPage {
         self.open_files = open_files;
         if is_other_file {
             self.follow_in_files(cx);
+            self.refresh_code_find(cx);
         }
         cx.notify();
     }
@@ -349,12 +352,12 @@ impl DebuggerPage {
             return;
         }
         if keystroke.key == "f" && keystroke.modifiers.control && self.status == Status::Connected {
-            let panel = if keystroke.modifiers.shift {
-                FilesPanel::Search
-            } else {
-                FilesPanel::Files
-            };
-            self.focus_files_panel(panel, window, cx);
+            self.handle_find_key(keystroke.modifiers.shift, window, cx);
+            return;
+        }
+        if keystroke.key == "escape" && self.is_code_find_focused(window, cx) {
+            self.close_code_find(cx);
+            window.focus(&self.page_focus, cx);
             cx.stop_propagation();
             return;
         }
@@ -383,6 +386,30 @@ impl DebuggerPage {
         };
         self.show(open_files, cx);
         cx.stop_propagation();
+    }
+
+    /// Ctrl+F finds in the code shown, Ctrl+Shift+F in all the code. The file editor keeps Ctrl+F for its own find.
+    fn handle_find_key(&mut self, is_shift: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if is_shift {
+            self.focus_files_panel(FilesPanel::Search, window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        let is_in_editor = self
+            .file_editor
+            .as_ref()
+            .is_some_and(|editor| editor.state.focus_handle(cx).contains_focused(window, cx));
+        if is_in_editor || self.shown_source().is_none() {
+            return;
+        }
+        self.open_code_find(window, cx);
+        cx.stop_propagation();
+    }
+
+    fn is_code_find_focused(&self, window: &Window, cx: &App) -> bool {
+        self.code_find
+            .as_ref()
+            .is_some_and(|find| find.is_focused(window, cx))
     }
 
     fn navigation_of(&self, keystroke: &Keystroke) -> Option<OpenFiles> {

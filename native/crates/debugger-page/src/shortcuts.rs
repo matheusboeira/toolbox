@@ -24,7 +24,7 @@ const SHORTCUT_GROUPS: &[(&str, &[Shortcut])] = &[
         "navigate",
         &[
             (&["Ctrl", "P"], "quickOpen"),
-            (&["Ctrl", "F"], "filterFiles"),
+            (&["Ctrl", "F"], "findInFile"),
             (&["Ctrl", "Shift", "F"], "searchCode"),
             (&["Alt", "←"], "back"),
             (&["Alt", "→"], "forward"),

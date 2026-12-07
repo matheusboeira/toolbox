@@ -174,6 +174,7 @@ impl DebuggerPage {
                 .language(language)
                 .soft_wrap(false)
                 .folding(false)
+                .searchable(true)
         });
         state.update(cx, |state, cx| {
             state.set_value(text, window, cx);

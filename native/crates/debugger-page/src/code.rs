@@ -15,8 +15,9 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 use search_page::{
-    expand_tabs,
+    expand_tabs, match_style,
     syntax::{LineColorer, LineColors, MAX_COLORED_LINES, SyntaxKind, syntax_for, tree_colors},
+    text_selection::byte_at,
 };
 use toolbox_i18n::{Param, t, t_with};
 use toolbox_theme::{
@@ -26,7 +27,6 @@ use toolbox_theme::{
 use crate::urls::file_name;
 use crate::{
     breakpoints::Breakpoint,
-    code_selection::byte_at,
     files::{PANEL_HEADER_HEIGHT, panel_card},
     line_edit::{LineEdit, edit_at, is_line_changed},
     open_files::FileTab,
@@ -87,7 +87,8 @@ impl DebuggerPage {
                         .render_file_editor(editor, &palette, cx)
                         .into_any_element(),
                     None => self.render_lines(source.lines.len(), cx),
-                }),
+                })
+                .children(self.render_code_find_bar(cx)),
             None => div()
                 .flex()
                 .flex_1()
@@ -577,7 +578,7 @@ impl DebuggerPage {
                             MouseButton::Left,
                             cx.listener(move |page, event: &MouseDownEvent, window, cx| {
                                 let at = (index, byte_at(&layout, event.position));
-                                page.start_selection(at, window, cx)
+                                page.start_selection(at, event.click_count, window, cx)
                             }),
                         )
                         .child(self.hoverable_text(index, &text, colored, cx)),
@@ -616,6 +617,7 @@ impl DebuggerPage {
             .and_then(|colors| colors.get(index))
             .map_or(&[][..], Vec::as_slice);
         let (shown, highlights) = syntax_highlights(text, colors, palette);
+        let found = self.found_on_line(index, text, palette);
         let selected = self.selection_on(url, index, shown.len()).map(|range| {
             let style = HighlightStyle {
                 background_color: Some(palette.primary.opacity(TINT_EMPHASIS)),
@@ -623,7 +625,28 @@ impl DebuggerPage {
             };
             (range, style)
         });
-        StyledText::new(shown).with_highlights(combine_highlights(highlights, selected))
+        let marks = combine_highlights(found, selected);
+        StyledText::new(shown).with_highlights(combine_highlights(highlights, marks))
+    }
+
+    /// Find's matches on the line, in the text with its tabs expanded.
+    fn found_on_line(
+        &self,
+        index: usize,
+        text: &str,
+        palette: &Palette,
+    ) -> Vec<(Range<usize>, HighlightStyle)> {
+        let Some(find) = self.code_find.as_ref() else {
+            return Vec::new();
+        };
+        let (ranges, backgrounds): (Vec<_>, Vec<_>) =
+            find.on_line(index, palette).into_iter().unzip();
+        let (_, ranges) = expand_tabs(text, &ranges);
+        ranges
+            .into_iter()
+            .zip(backgrounds)
+            .map(|(range, background)| (range, match_style(background)))
+            .collect()
     }
 
     pub(crate) fn paused_line(&self, url: &str) -> Option<u32> {

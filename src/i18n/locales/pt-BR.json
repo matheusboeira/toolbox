@@ -326,6 +326,7 @@
         "switchBreakpoint": "Ligar ou desligar um breakpoint (na margem)",
         "activateBreakpoints": "Desativar ou ativar todos os breakpoints",
         "filterFiles": "Filtrar arquivos",
+        "findInFile": "Buscar no arquivo",
         "searchCode": "Buscar no código",
         "goToDefinition": "Ir para a definição (no código)",
         "back": "Voltar",

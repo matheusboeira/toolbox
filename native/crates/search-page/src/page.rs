@@ -30,6 +30,7 @@ use crate::{
     search_run::{self, ContentOptions, SearchMode, SearchRequest, SearchState, ShowsSearch},
     split::stored_split,
     syntax::{LineColors, colors_for},
+    text_selection::TextSelection,
 };
 
 /// The wait after the last key before searching, the web UI's `SEARCH_DELAY_MILLISECONDS`.
@@ -85,8 +86,9 @@ pub struct SearchPage {
     pub(crate) split: f32,
     pub(crate) split_focus: FocusHandle,
     /// Clicking the page where nothing takes focus focuses it, so its shortcuts keep working.
-    page_focus: FocusHandle,
+    pub(crate) page_focus: FocusHandle,
     pub(crate) find: Option<FindState>,
+    pub(crate) preview_selection: Option<TextSelection>,
     pub(crate) scope: FileScope,
     pub(crate) scope_fields: ScopeFields,
     pub(crate) is_scope_shown: bool,
@@ -170,6 +172,7 @@ impl SearchPage {
             split_focus: cx.focus_handle(),
             page_focus: cx.focus_handle(),
             find: None,
+            preview_selection: None,
             scope_fields: ScopeFields::new(&scope, window, cx, Self::scope_changed),
             is_scope_shown: scope.is_scoped(),
             scope,
@@ -500,6 +503,7 @@ impl SearchPage {
     fn load_preview(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.file().map(|file| file.path.clone()) else {
             self.loaded = None;
+            self.preview_selection = None;
             self.preview_task = None;
             return;
         };
@@ -539,6 +543,7 @@ impl SearchPage {
             let (preview, widest_line, colors) = reading.await;
             page.update(cx, |page, cx| {
                 page.preview_task = None;
+                page.preview_selection = None;
                 page.loaded = Some(LoadedPreview {
                     path,
                     preview,
@@ -609,10 +614,15 @@ impl SearchPage {
             cx.stop_propagation();
             return;
         }
+        let is_copy = keystroke.key == "c" && keystroke.modifiers.control;
+        if is_copy && self.page_focus.is_focused(window) && self.copy_preview_selection(cx) {
+            cx.stop_propagation();
+            return;
+        }
         let is_in_find = self
             .find
             .as_ref()
-            .is_some_and(|find| find.input.focus_handle(cx).is_focused(window));
+            .is_some_and(|find| find.is_focused(window, cx));
         if is_in_find {
             if keystroke.key == "escape" {
                 self.close_find(cx);
