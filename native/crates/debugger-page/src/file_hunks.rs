@@ -269,6 +269,7 @@ mod tests {
                 end_line: 0,
                 end_column: 0,
             },
+            compiled: None,
         }
     }
 

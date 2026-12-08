@@ -7,12 +7,16 @@ use gpui::Task;
 use serde_json::{Value, json};
 
 use crate::{
+    file_hunks::FileHunk,
     file_hunks::file_hunks,
+    function_patch::PatchError,
     line_edit::{
-        GeneratedRegion, LineEdit, LineRange, edit_at, edited_line_count, generated_regions,
-        is_verbatim, range_label, region_text, saved_lines_of, whole_lines, without_overlapping,
+        CompiledFunction, GeneratedRegion, LineEdit, LineRange, edit_at, edited_line_count,
+        generated_regions, is_verbatim, range_label, region_text, saved_lines_of, whole_lines,
+        without_overlapping,
     },
     mock_rules::{base64_of, exact_url_pattern},
+    recompile::Recompiler,
     scripts::{Source, source_lines},
     served_script::{map_with_mappings, served_script},
     source_map::Mapping,
@@ -277,35 +281,88 @@ fn regions_of(
         .collect()
 }
 
-/// Each stretch the typed file changes becomes a block edit, all or none: a stretch the compiler rewrote refuses the
-/// whole file, named by its lines. Earlier edits no stretch touches were typed back as built.
+/// The lines nothing was applied to, and why when compiling the function they are in failed.
+#[derive(Debug)]
+pub(crate) struct Refusal {
+    pub lines: String,
+    pub reason: Option<PatchError>,
+}
+
+type Placed = (GeneratedRegion, Option<CompiledFunction>);
+
+/// The edited function compiled, as the bundler may have rewritten its code. Code the compiler left as written takes
+/// the edit as typed, outside a function too.
+fn placed(
+    hunk: &FileHunk,
+    region: Option<GeneratedRegion>,
+    recompiler: Option<&Recompiler>,
+    compiled: &[String],
+) -> Result<Placed, Option<PatchError>> {
+    let recompiled = recompiler.map(|recompiler| recompiler.recompiled(hunk, compiled));
+    match (recompiled, region) {
+        (Some(Ok((region, function))), _) => Ok((region, Some(function))),
+        (_, Some(region)) => Ok((region, None)),
+        (Some(Err(error)), None) => Err(Some(error)),
+        (None, None) => Err(None),
+    }
+}
+
+fn refusal_of(
+    hunks: &[FileHunk],
+    placed: &[Result<Placed, Option<PatchError>>],
+) -> Option<Refusal> {
+    let refused: Vec<(&FileHunk, &Option<PatchError>)> = hunks
+        .iter()
+        .zip(placed)
+        .filter_map(|(hunk, placed)| placed.as_ref().err().map(|reason| (hunk, reason)))
+        .collect();
+    let lines: Vec<String> = refused
+        .iter()
+        .map(|(hunk, _)| range_label(hunk.range))
+        .collect();
+    let reason = refused.into_iter().find_map(|(_, reason)| {
+        reason
+            .as_ref()
+            .filter(|reason| !matches!(reason, PatchError::OutsideFunction | PatchError::NoChange))
+            .cloned()
+    });
+    (!lines.is_empty()).then(|| Refusal {
+        lines: lines.join(", "),
+        reason,
+    })
+}
+
+/// Each stretch the typed file changes becomes a block edit, all or none: a stretch that can't be compiled or served
+/// as written refuses the whole file, named by its lines. Earlier edits no stretch touches were typed back as built.
 pub(crate) fn file_edit(
     (source, built, script_url): (&Source, &BuiltScript, &str),
     compiled: &[String],
     all: &[LineEdit],
     text: &str,
-) -> Result<FileEdit, String> {
+) -> Result<FileEdit, Refusal> {
     let earlier: Vec<LineEdit> = all
         .iter()
         .filter(|edit| edit.source_url == source.url)
         .cloned()
         .collect();
+    let recompiler = Recompiler::new(built, source);
     let hunks = file_hunks(compiled, &source_lines(text), &earlier);
+    let hunks = match &recompiler {
+        Some(recompiler) => recompiler.function_hunks(hunks, compiled),
+        None => hunks,
+    };
     let ranges: Vec<LineRange> = hunks.iter().map(|hunk| hunk.range).collect();
     let regions = regions_of(source, built, &ranges, compiled);
-    let refused: Vec<String> = ranges
+    let placed: Vec<_> = hunks
         .iter()
-        .zip(&regions)
-        .filter(|(_, region)| region.is_none())
-        .map(|(range, _)| range_label(*range))
+        .zip(regions)
+        .map(|(hunk, region)| placed(hunk, region, recompiler.as_ref(), compiled))
         .collect();
-    if !refused.is_empty() {
-        return Err(refused.join(", "));
+    if let Some(refusal) = refusal_of(&hunks, &placed) {
+        return Err(refusal);
     }
-    let edits = hunks
-        .iter()
-        .zip(regions.into_iter().flatten())
-        .map(|(hunk, region)| {
+    let edits = hunks.iter().zip(placed.into_iter().flatten()).map(
+        |(hunk, (region, compiled_function))| {
             let compiled_lines = compiled[hunk.range.first..=hunk.range.last].to_vec();
             LineEdit {
                 source_url: source.url.clone(),
@@ -315,8 +372,10 @@ pub(crate) fn file_edit(
                 compiled_lines,
                 text: hunk.text.clone(),
                 region,
+                compiled: compiled_function,
             }
-        });
+        },
+    );
     let typed_back = earlier
         .iter()
         .filter(|edit| !ranges.iter().any(|&range| edit.overlaps(range)))
@@ -404,8 +463,14 @@ pub(crate) fn restored_block(all: &[LineEdit], source_url: &str, line: usize) ->
         .collect();
     let restored = LineEdit {
         text: saved.join("\n"),
+        compiled: None,
         ..edit.clone()
     };
+    // shortcut: a compiled edit is not taken back to a disk that differs from the build, compile the disk's lines if
+    // that turns out common.
+    if edit.compiled.is_some() && !restored.is_as_built() {
+        return None;
+    }
     let mut next = without_overlapping(all, source_url, edit.range());
     if !restored.is_settled() {
         next.push(restored.clone());
@@ -511,7 +576,10 @@ mod tests {
         let (source, built) = fixture();
         let typed = "import { b } from './a';\nconst x = 1;\nrun(x);";
         let refused = file_edit((&source, &built, SCRIPT_URL), &source.lines, &[], typed);
-        assert_eq!(refused.err().as_deref(), Some("1"));
+        assert_eq!(
+            refused.err().map(|refusal| refusal.lines).as_deref(),
+            Some("1")
+        );
     }
 
     #[test]

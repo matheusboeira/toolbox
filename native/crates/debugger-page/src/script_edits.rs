@@ -10,7 +10,10 @@ use toolbox_i18n::{Param, t, t_with};
 
 use crate::protocol::failure;
 use crate::{
-    line_edits::{BuiltScript, FileEdit, PendingEdit, file_edit, restored_block, restored_files},
+    function_patch::PatchError,
+    line_edits::{
+        BuiltScript, FileEdit, PendingEdit, Refusal, file_edit, restored_block, restored_files,
+    },
     mock_rules::{HTTP_OK, MockHeader, kept_headers_of},
     mocks::body_text,
     page::DebuggerPage,
@@ -28,6 +31,26 @@ fn notify(
 ) {
     let note = Notification::new().with_type(kind).message(message);
     window.push_notification(note, cx);
+}
+
+fn refusal_message(refusal: &Refusal) -> String {
+    let lines = ("lines", Param::Text(&refusal.lines));
+    match &refusal.reason {
+        Some(PatchError::UnknownName(name)) => t_with(
+            "debugger.lineEdit.unknownName",
+            &[lines, ("name", Param::Text(name))],
+        ),
+        Some(PatchError::NameClash(name)) => t_with(
+            "debugger.lineEdit.nameClash",
+            &[lines, ("name", Param::Text(name))],
+        ),
+        Some(PatchError::Syntax(message)) => t_with(
+            "debugger.lineEdit.syntaxError",
+            &[lines, ("message", Param::Text(message))],
+        ),
+        Some(PatchError::NotInBundle) => t_with("debugger.lineEdit.notInBundle", &[lines]),
+        _ => t_with("debugger.lineEdit.refused", &[lines]),
+    }
 }
 
 fn notify_edit_failed(message: String, window: &mut Window, cx: &mut Context<DebuggerPage>) {
@@ -136,8 +159,9 @@ impl DebuggerPage {
         notify_edit_failed(t("debugger.commandFailed"), window, cx);
     }
 
-    /// shortcut: nothing checks the edited script parses until a load runs it, compile it first if broken edits turn
-    /// out common.
+    /// Off the main thread: compiling an edited function parses the whole bundle.
+    /// shortcut: code edited outside a function is not checked to parse until a load runs it, compile it first if
+    /// broken edits turn out common.
     fn finish_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pending) = self.line_edits.pending.take() else {
             return;
@@ -149,17 +173,35 @@ impl DebuggerPage {
             return;
         };
         let compiled = self.line_edits.built_source_lines(&source);
-        let Some(built) = self.line_edits.built_scripts.get(&script_url) else {
+        let Some(built) = self.line_edits.built_scripts.get(&script_url).cloned() else {
             return;
         };
-        let edit = file_edit(
-            (&source, built, &script_url),
-            &compiled,
-            &self.line_edits.edits,
-            &pending.text,
-        );
+        let all = self.line_edits.edits.clone();
+        let editing = cx.background_executor().spawn(async move {
+            file_edit(
+                (&source, &built, &script_url),
+                &compiled,
+                &all,
+                &pending.text,
+            )
+            .map(|edit| (edit, script_url))
+        });
+        cx.spawn_in(window, async move |page, cx| {
+            let edit = editing.await;
+            page.update_in(cx, |page, window, cx| page.edit_finished(edit, window, cx))
+                .ok();
+        })
+        .detach();
+    }
+
+    fn edit_finished(
+        &mut self,
+        edit: Result<(FileEdit, String), Refusal>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match edit {
-            Ok(edit) => {
+            Ok((edit, script_url)) => {
                 self.apply_edit(edit, &[script_url], cx);
                 self.keep_edits(window, cx);
                 self.file_editor = None;
@@ -170,13 +212,7 @@ impl DebuggerPage {
                     cx,
                 );
             }
-            Err(lines) => {
-                let message = t_with(
-                    "debugger.lineEdit.refused",
-                    &[("lines", Param::Text(&lines))],
-                );
-                notify_edit_failed(message, window, cx);
-            }
+            Err(refusal) => notify_edit_failed(refusal_message(&refusal), window, cx),
         }
         cx.notify();
     }

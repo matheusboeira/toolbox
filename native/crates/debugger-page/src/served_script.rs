@@ -1,5 +1,5 @@
 use crate::{
-    line_edit::{GeneratedRegion, LineEdit, region_text},
+    line_edit::{CompiledFunction, GeneratedRegion, LineEdit, region_text},
     mock_rules::base64_of,
     source_map::{Mapping, byte_at_utf16, decode_base64, encode_mappings, utf16_length},
 };
@@ -23,19 +23,27 @@ fn line_count(region: GeneratedRegion) -> usize {
     (region.end_line - region.start_line + 1) as usize
 }
 
-/// The region's code as served: the edit with the compiler's semicolon kept, padded with blank lines to the region's
-/// line count when shorter.
-fn served_lines(lines: &[String], region: GeneratedRegion, text: &str) -> Vec<String> {
-    let current = region_text(lines, region);
-    let needs_semicolon = current.trim_end().ends_with(';') && !text.trim_end().ends_with(';');
-    let semicolon = if needs_semicolon { ";" } else { "" };
-    let mut inserted: Vec<String> = format!("{}{semicolon}", text.trim())
-        .split('\n')
-        .map(str::to_owned)
-        .collect();
+/// The region's code as served: the edited function compiled, or the edit as typed with the compiler's semicolon
+/// kept, padded with blank lines to the region's line count when shorter.
+fn served_lines(lines: &[String], edit: &LineEdit) -> Vec<String> {
+    let region = edit.region;
+    let mut inserted: Vec<String> = match &edit.compiled {
+        Some(compiled) => compiled.code.split('\n').map(str::to_owned).collect(),
+        None => typed_lines(lines, region, &edit.text),
+    };
     let count = line_count(region).max(inserted.len());
     inserted.resize(count, String::new());
     inserted
+}
+
+fn typed_lines(lines: &[String], region: GeneratedRegion, text: &str) -> Vec<String> {
+    let current = region_text(lines, region);
+    let needs_semicolon = current.trim_end().ends_with(';') && !text.trim_end().ends_with(';');
+    let semicolon = if needs_semicolon { ";" } else { "" };
+    format!("{}{semicolon}", text.trim())
+        .split('\n')
+        .map(str::to_owned)
+        .collect()
 }
 
 fn is_inside(mapping: &Mapping, region: GeneratedRegion) -> bool {
@@ -86,6 +94,11 @@ fn edited_mappings(mappings: &[Mapping], edit: &LineEdit, served: &[String]) -> 
         .iter()
         .filter(|mapping| !is_inside(mapping, region))
         .map(|&mapping| moved_after(mapping, region, served));
+    if let (Some(compiled), Some(source_index)) = (&edit.compiled, source_index) {
+        return moved
+            .chain(compiled_mappings(compiled, edit, source_index))
+            .collect();
+    }
     let added = served.iter().enumerate().filter_map(|(index, line)| {
         let source_index = source_index.filter(|_| !line.trim().is_empty())?;
         let row = index + trimmed_rows;
@@ -104,6 +117,31 @@ fn edited_mappings(mappings: &[Mapping], edit: &LineEdit, served: &[String]) -> 
         })
     });
     moved.chain(added).collect()
+}
+
+/// Lines the edit added map to its last row, as the code view lays the edit over the original lines.
+fn compiled_mappings(
+    compiled: &CompiledFunction,
+    edit: &LineEdit,
+    source_index: usize,
+) -> impl Iterator<Item = Mapping> {
+    let region = edit.region;
+    let last_row = edit.compiled_lines.len() - 1;
+    let first_line = edit.first_line;
+    compiled.mappings.iter().map(move |mapping| {
+        let row = (mapping.original_line as usize).saturating_sub(first_line);
+        Mapping {
+            generated_line: region.start_line + mapping.line,
+            generated_column: if mapping.line == 0 {
+                region.start_column + mapping.column
+            } else {
+                mapping.column
+            },
+            source_index,
+            original_line: (first_line + row.min(last_row)) as u32,
+            original_column: mapping.original_column,
+        }
+    })
 }
 
 fn replace_region(lines: &mut Vec<String>, region: GeneratedRegion, served: &[String]) {
@@ -197,8 +235,8 @@ pub fn served_script(
     bottom_up
         .sort_by_key(|edit| std::cmp::Reverse((edit.region.start_line, edit.region.start_column)));
     let mut mappings = built_mappings.to_vec();
-    for edit in bottom_up {
-        let served = served_lines(&lines, edit.region, &edit.text);
+    for edit in bottom_up.into_iter().filter(|edit| !edit.is_as_built()) {
+        let served = served_lines(&lines, edit);
         mappings = edited_mappings(&mappings, edit, &served);
         replace_region(&mut lines, edit.region, &served);
     }
@@ -240,6 +278,7 @@ mod tests {
                 end_line: lines.1,
                 end_column,
             },
+            compiled: None,
         }
     }
 

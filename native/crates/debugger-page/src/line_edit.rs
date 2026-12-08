@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    function_patch::PatchMapping,
     scripts::Source,
     source_map::{Mapping, byte_at_utf16, utf16_length},
 };
@@ -37,6 +38,17 @@ pub struct LineEdit {
     pub saved_lines: Vec<Option<String>>,
     pub text: String,
     pub region: GeneratedRegion,
+    /// The edited function compiled, served in place of `text`: `region` is then the whole compiled function.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compiled: Option<CompiledFunction>,
+}
+
+/// `mappings` lead to lines of the file as edited, counted from the file's start.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompiledFunction {
+    pub code: String,
+    pub mappings: Vec<PatchMapping>,
 }
 
 impl LineEdit {
@@ -87,6 +99,11 @@ impl LineEdit {
             .collect()
     }
 
+    /// Typed back as built, the script needs no change here, whatever the disk holds.
+    pub fn is_as_built(&self) -> bool {
+        self.text == self.compiled_lines.join("\n")
+    }
+
     pub fn has_changes(&self) -> bool {
         !self.changed_rows().is_empty()
     }
@@ -105,6 +122,7 @@ impl LineEdit {
     pub fn typed_back(&self) -> Self {
         Self {
             text: self.compiled_lines.join("\n"),
+            compiled: None,
             ..self.clone()
         }
     }
@@ -425,6 +443,7 @@ mod tests {
                 .collect(),
             text: text.to_owned(),
             region: whole_lines(&[], range(0, 0)),
+            compiled: None,
         }
     }
 
