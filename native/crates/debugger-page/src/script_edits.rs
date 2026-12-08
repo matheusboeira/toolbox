@@ -371,11 +371,16 @@ impl DebuggerPage {
         cx.notify();
     }
 
-    /// A page paused in the debugger would wait there through the reload.
+    /// A page paused in the debugger would wait there through the reload. The cache is skipped: the browser keeps the
+    /// edited script it was served, and a 304 for the server's own would bring the edit back after an undo.
     pub(crate) fn reload_page(&mut self) {
         if self.frames.is_some() {
             self.call_in_tab(Reply::Ignored, "Debugger.resume", json!({}));
         }
-        self.call_in_tab(Reply::Ignored, "Page.reload", json!({}));
+        self.call_in_tab(
+            Reply::Ignored,
+            "Page.reload",
+            json!({ "ignoreCache": true }),
+        );
     }
 }
