@@ -23,7 +23,7 @@ mod tree_colors;
 pub use bar::option_toggles;
 pub use find::FindState;
 pub use open_menu::{OpenChoices, OpenHandler, open_with_menu};
-pub use page::{SearchPage, open_file};
+pub use page::{SEARCH_DELAY, SearchPage, open_file};
 pub use preview::opener_label;
 pub use results::match_style;
 pub use rows::expand_tabs;

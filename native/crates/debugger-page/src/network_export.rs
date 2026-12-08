@@ -65,7 +65,7 @@ impl DebuggerPage {
     }
 
     fn export_har(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let requests: Vec<NetworkRequest> = self.network.shown(cx).into_iter().cloned().collect();
+        let requests: Vec<NetworkRequest> = self.network.shown().into_iter().cloned().collect();
         let known = &self.network.body_search.bodies;
         let bodies: HashMap<String, String> = requests
             .iter()
@@ -157,7 +157,7 @@ impl DebuggerPage {
     pub(crate) fn render_network_menu(&self, cx: &mut Context<Self>) -> AnyElement {
         let speed = self.network.speed;
         let is_slowed = speed != NetworkSpeed::Full;
-        let can_export = !self.network.shown(cx).is_empty() && self.network.export.is_none();
+        let can_export = !self.network.shown().is_empty() && self.network.export.is_none();
         let mut trigger = Button::new("network-menu")
             .outline()
             .small()

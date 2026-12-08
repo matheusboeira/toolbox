@@ -62,6 +62,9 @@ pub enum Body {
 pub struct Network {
     pub requests: Requests,
     filter_input: Entity<InputState>,
+    /// The filter as applied once typing paused: it can read and search every response body.
+    filter: String,
+    typing: Option<Task<()>>,
     is_every_type_shown: bool,
     is_toolbox_shown: bool,
     status: StatusFilter,
@@ -89,13 +92,21 @@ impl Network {
             cx.new(|cx| InputState::new(window, cx).placeholder(t("debugger.network.filter")));
         let filter_changes = cx.subscribe(&filter_input, |page, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
-                page.reset_network_list(cx);
+                page.network.typing = Some(cx.spawn(async move |page, cx| {
+                    cx.background_executor()
+                        .timer(search_page::SEARCH_DELAY)
+                        .await;
+                    page.update(cx, |page, cx| page.apply_network_filter(cx))
+                        .ok();
+                }));
             }
         });
         let is_kept: Option<String> = cx.store().get(IS_KEPT_ON_LOAD_KEY);
         Self {
             requests: Requests::default(),
             filter_input,
+            filter: String::new(),
+            typing: None,
             is_every_type_shown: false,
             is_toolbox_shown: false,
             status: StatusFilter::All,
@@ -150,13 +161,13 @@ impl Network {
         }
     }
 
-    pub(crate) fn filter_text(&self, cx: &gpui::App) -> String {
-        self.filter_input.read(cx).value().to_string()
+    pub(crate) fn filter_text(&self) -> &str {
+        &self.filter
     }
 
-    pub(crate) fn shown<'a>(&'a self, cx: &gpui::App) -> Vec<&'a NetworkRequest> {
+    pub(crate) fn shown(&self) -> Vec<&NetworkRequest> {
         let viewed = viewed_requests(&self.requests, &self.view());
-        text_matches(viewed, &self.filter_text(cx), self.body_search.searched())
+        text_matches(viewed, &self.filter, self.body_search.searched())
     }
 }
 
@@ -236,15 +247,21 @@ impl DebuggerPage {
         }
         self.notice_replay(method, params, cx);
         if method == "Network.loadingFinished" {
-            self.read_missing_bodies(cx);
+            self.read_missing_bodies();
         }
         self.load_open_bodies(cx);
         cx.notify();
         Some(true)
     }
 
+    fn apply_network_filter(&mut self, cx: &mut Context<Self>) {
+        self.network.typing = None;
+        self.network.filter = self.network.filter_input.read(cx).value().to_string();
+        self.reset_network_list(cx);
+    }
+
     pub(crate) fn reset_network_list(&mut self, cx: &mut Context<Self>) {
-        self.read_missing_bodies(cx);
+        self.read_missing_bodies();
         self.network.list.reset(0);
         self.network.listed_ids.borrow_mut().clear();
         cx.notify();
@@ -388,7 +405,7 @@ impl DebuggerPage {
             .gap(px(0.5 * REM))
             .p(px(0.5 * REM))
             .text_size(px(TEXT_XS));
-        let shown = self.network.shown(cx);
+        let shown = self.network.shown();
         let open = self
             .network
             .open_id

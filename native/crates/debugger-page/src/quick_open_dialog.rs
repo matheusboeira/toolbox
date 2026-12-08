@@ -98,6 +98,8 @@ pub struct QuickOpen {
     selected: usize,
     input: Entity<InputState>,
     list_scroll: UniformListScrollHandle,
+    /// The query is applied once typing pauses: each one walks the project folder.
+    typing: Option<Task<()>>,
     _input_changes: Subscription,
 }
 
@@ -128,6 +130,7 @@ impl QuickOpen {
             selected: 0,
             input,
             list_scroll: UniformListScrollHandle::new(),
+            typing: None,
             _input_changes: input_changes,
         };
         picker.refresh(cx);
@@ -136,20 +139,36 @@ impl QuickOpen {
 
     fn input_changed(
         &mut self,
-        input: &Entity<InputState>,
+        _: &Entity<InputState>,
         event: &InputEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         match event {
             InputEvent::Change => {
-                self.disk.urls.clear();
-                self.refresh(cx);
-                self.search_disk(&input.read(cx).value(), cx);
+                self.typing = Some(cx.spawn(async move |picker, cx| {
+                    cx.background_executor()
+                        .timer(search_page::SEARCH_DELAY)
+                        .await;
+                    picker.update(cx, |picker, cx| picker.apply_query(cx)).ok();
+                }));
             }
-            InputEvent::PressEnter { .. } => self.pick(self.selected, window, cx),
+            InputEvent::PressEnter { .. } => {
+                if self.typing.is_some() {
+                    self.apply_query(cx);
+                }
+                self.pick(self.selected, window, cx);
+            }
             _ => {}
         }
+    }
+
+    fn apply_query(&mut self, cx: &mut Context<Self>) {
+        self.typing = None;
+        self.disk.urls.clear();
+        self.refresh(cx);
+        let query = self.input.read(cx).value();
+        self.search_disk(&query, cx);
     }
 
     fn refresh(&mut self, cx: &mut Context<Self>) {

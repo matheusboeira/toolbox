@@ -120,7 +120,7 @@ impl DebuggerPage {
         let Some(open) = self.network.open_id.clone() else {
             return;
         };
-        let shown = self.network.shown(cx);
+        let shown = self.network.shown();
         let index = shown.iter().position(|request| request.request_id == open);
         let neighbor = match (event.keystroke.key.as_str(), index) {
             ("up", Some(index)) => index.checked_sub(1).and_then(|index| shown.get(index)),

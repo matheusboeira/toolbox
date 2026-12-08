@@ -58,11 +58,11 @@ impl DebuggerPage {
     }
 
     /// The next pass starts once the last one has all its answers.
-    pub(crate) fn read_missing_bodies(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn read_missing_bodies(&mut self) {
         let network = &mut self.network;
         network.body_search.forget_dropped(&network.requests);
         let search = &self.network.body_search;
-        let has_text = !self.network.filter_text(cx).trim().is_empty();
+        let has_text = !self.network.filter_text().trim().is_empty();
         if !search.is_on || search.waiting > 0 || !has_text {
             return;
         }

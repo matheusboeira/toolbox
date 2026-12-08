@@ -33,8 +33,9 @@ use crate::{
     text_selection::TextSelection,
 };
 
-/// The wait after the last key before searching, the web UI's `SEARCH_DELAY_MILLISECONDS`.
-const SEARCH_DELAY: Duration = Duration::from_millis(425);
+/// The wait after the last key before a field that searches or filters as you type acts, the web UI's
+/// `SEARCH_DELAY_MILLISECONDS`.
+pub const SEARCH_DELAY: Duration = Duration::from_millis(425);
 
 const PAGE_GAP: f32 = REM;
 const LIST_OVERDRAW: f32 = 200.;

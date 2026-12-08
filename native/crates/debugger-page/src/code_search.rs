@@ -1,4 +1,4 @@
-use std::{collections::HashSet, ops::Range, sync::Arc, time::Duration};
+use std::{collections::HashSet, ops::Range, sync::Arc};
 
 use gpui::{
     AnyElement, AppContext as _, ClickEvent, Context, Div, Entity, FontWeight,
@@ -38,8 +38,6 @@ use crate::{
 const QUERY_KEY: &str = "toolbox.debugger.search.query";
 const OPTIONS_KEY: &str = "toolbox.debugger.search.options";
 const SCOPE_KEY: &str = "toolbox.debugger.search.scope";
-/// The wait after the last key before searching, the web UI's `SEARCH_DELAY_MILLISECONDS`.
-const SEARCH_DELAY: Duration = Duration::from_millis(425);
 const ROW_HEIGHT: f32 = 1.5 * REM;
 const LINE_NUMBER_WIDTH: f32 = 2. * REM;
 const ICON_SIZE: f32 = 0.875 * REM;
@@ -220,7 +218,9 @@ impl DebuggerPage {
         match event {
             InputEvent::Change => {
                 self.code_search.debounce = Some(cx.spawn(async move |page, cx| {
-                    cx.background_executor().timer(SEARCH_DELAY).await;
+                    cx.background_executor()
+                        .timer(search_page::SEARCH_DELAY)
+                        .await;
                     page.update(cx, |page, cx| page.settle_code_query(cx)).ok();
                 }));
             }
