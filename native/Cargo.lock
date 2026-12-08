@@ -1153,7 +1153,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "debugger-page"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gpui-component",
  "gpui-kit-assets",
@@ -3374,7 +3374,7 @@ dependencies = [
 
 [[package]]
 name = "json-page"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gpui-component",
  "gpui-kit-assets",
@@ -6034,7 +6034,7 @@ checksum = "1c107b6f4780854c8b126e228ea8869f4d7b71260f962fefb57b996b8959ba6b"
 
 [[package]]
 name = "search-page"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gpui-component",
  "gpui-kit-assets",
@@ -6998,7 +6998,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "toolbox-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "debugger-page",
  "embed-resource",
@@ -7016,7 +7016,7 @@ dependencies = [
 
 [[package]]
 name = "toolbox-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "grep-matcher",
  "grep-regex",
@@ -7032,7 +7032,7 @@ dependencies = [
 
 [[package]]
 name = "toolbox-i18n"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "jiff",
  "serde_json",
@@ -7040,7 +7040,7 @@ dependencies = [
 
 [[package]]
 name = "toolbox-storage"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gpui-component",
  "gpui-pre",
@@ -7052,7 +7052,7 @@ dependencies = [
 
 [[package]]
 name = "toolbox-theme"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gpui-component",
  "gpui-pre",
