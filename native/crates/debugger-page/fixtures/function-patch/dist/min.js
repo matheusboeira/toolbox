@@ -1,0 +1,2 @@
+(function(){function e(e){return e.toISOString().slice(0,10)}var t=class{items=[];total(){let e=0;for(let t of this.items)e+=t.price*t.quantity;return e}label(t){return`id-`+t+` `+e(/* @__PURE__ */ new Date(0))}};function n(e,t){return e-e*t/100}function r(e){return{subscribe:t=>t(e)}}window.fixtures={Cart:t,discount:n,PedidoComponent:class{form;status=`aberto`;ultimo=``;constructor(e){this.form=e}salvar(){let e=this.form.get(`nome`).value;e.length>0&&(this.status=`aprovado`),r(e).subscribe(e=>{this.ultimo=e})}}}})();
+//# sourceMappingURL=min.js.map
