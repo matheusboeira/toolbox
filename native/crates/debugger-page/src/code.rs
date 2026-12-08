@@ -727,16 +727,7 @@ fn gutter_dot(dot: Dot, has_rule: bool, group: SharedString, palette: &Palette) 
 }
 
 /// A line with its syntax colors, tabs expanded.
-pub(crate) fn syntax_text(
-    text: &str,
-    colors: &[(Range<usize>, SyntaxKind)],
-    palette: &Palette,
-) -> StyledText {
-    let (text, highlights) = syntax_highlights(text, colors, palette);
-    StyledText::new(text).with_highlights(highlights)
-}
-
-fn syntax_highlights(
+pub(crate) fn syntax_highlights(
     text: &str,
     colors: &[(Range<usize>, SyntaxKind)],
     palette: &Palette,

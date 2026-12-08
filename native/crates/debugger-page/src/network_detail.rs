@@ -6,6 +6,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
     uniform_list,
 };
+use gpui_base::SelectableText;
 use gpui_component::{
     Disableable as _, Icon, Sizable as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
@@ -18,7 +19,7 @@ use toolbox_i18n::{Param, format_bytes, t, t_with};
 use toolbox_theme::{MONO_FONT, Palette, REM};
 
 use crate::{
-    code::{LINE_HEIGHT, syntax_text},
+    code::{LINE_HEIGHT, syntax_highlights},
     network::{Body, BodyPart, Neighbors},
     network_requests::{NetworkRequest, pretty_body},
     page::DebuggerPage,
@@ -32,6 +33,12 @@ const BADGE_RADIUS: f32 = 0.375 * REM;
 const BODY_RADIUS: f32 = 0.375 * REM;
 const RESPONSE_HEADERS: &str = "network-response-headers";
 const REQUEST_HEADERS: &str = "network-request-headers";
+/// The detail's selectable runs in reading order: each part numbers its own runs from its start.
+const URL_ORDER: u64 = 0;
+const POSTED_ORDER: u64 = 1 << 32;
+const RESPONSE_ORDER: u64 = 2 << 32;
+const RESPONSE_HEADERS_ORDER: u64 = 3 << 32;
+const REQUEST_HEADERS_ORDER: u64 = 4 << 32;
 
 /// A body as it came, for copying, and as it shows: JSON indented and colored, cut at `MAX_SHOWN_BODY_LINES`.
 pub struct BodyText {
@@ -155,9 +162,13 @@ impl DebuggerPage {
             .overflow_y_scroll()
             .child(self.render_detail_navigation(neighbors, cx))
             .child(
-                div()
-                    .font_family(MONO_FONT)
-                    .child(format!("{} {}", request.method, request.url)),
+                div().font_family(MONO_FONT).child(
+                    SelectableText::new(
+                        "network-url",
+                        format!("{} {}", request.method, request.url),
+                    )
+                    .document_order(URL_ORDER),
+                ),
             )
             .child(render_facts(
                 request,
@@ -178,13 +189,13 @@ impl DebuggerPage {
             })
             .child(self.render_headers(
                 (RESPONSE_HEADERS, "debugger.network.responseHeaders"),
-                &request.response_headers,
+                (&request.response_headers, RESPONSE_HEADERS_ORDER),
                 palette,
                 cx,
             ))
             .child(self.render_headers(
                 (REQUEST_HEADERS, "debugger.network.requestHeaders"),
-                &request.request_headers,
+                (&request.request_headers, REQUEST_HEADERS_ORDER),
                 palette,
                 cx,
             ))
@@ -271,7 +282,7 @@ impl DebuggerPage {
     fn render_headers(
         &self,
         (id, title_key): (&'static str, &str),
-        headers: &[(String, String)],
+        (headers, first_order): (&[(String, String)], u64),
         palette: &Palette,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -289,6 +300,14 @@ impl DebuggerPage {
             .font_family(MONO_FONT)
             .children(headers.iter().enumerate().map(|(index, (name, value))| {
                 let title: SharedString = value.clone().into();
+                let order = first_order + 2 * index as u64;
+                let run = |part: &str, text: &String, order: u64| {
+                    SelectableText::new(
+                        SharedString::from(format!("{id}-{part}-{index}")),
+                        text.clone(),
+                    )
+                    .document_order(order)
+                };
                 div()
                     .id(SharedString::from(format!("{id}-{index}")))
                     .flex()
@@ -298,9 +317,14 @@ impl DebuggerPage {
                         div()
                             .flex_shrink_0()
                             .text_color(palette.muted_foreground)
-                            .child(name.clone()),
+                            .child(run("name", name, order)),
                     )
-                    .child(div().min_w_0().truncate().child(value.clone()))
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(run("value", value, order + 1)),
+                    )
             }))
     }
 }
@@ -332,10 +356,12 @@ fn copy_button(part: BodyPart, text: Rc<BodyText>, cx: &mut Context<DebuggerPage
 }
 
 /// Only the lines in view are drawn: the box scrolls on its own, up to `MAX_BODY_HEIGHT`.
+/// shortcut: a selection copies only the lines drawn, the Copy button has the whole body, draw the selected lines if
+/// longer selections turn out common.
 fn render_body_text(text: Rc<BodyText>, part: BodyPart, palette: &Palette) -> Div {
-    let id = match part {
-        BodyPart::Posted => "posted-lines",
-        BodyPart::Response => "response-lines",
+    let (id, first_order) = match part {
+        BodyPart::Posted => ("posted-lines", POSTED_ORDER),
+        BodyPart::Response => ("response-lines", RESPONSE_ORDER),
     };
     let palette = *palette;
     let height = (text.lines.len() as f32 * LINE_HEIGHT).min(MAX_BODY_HEIGHT);
@@ -344,10 +370,12 @@ fn render_body_text(text: Rc<BodyText>, part: BodyPart, palette: &Palette) -> Di
         range
             .map(|index| {
                 let colors = text.colors.get(index).map_or(&[][..], Vec::as_slice);
-                div()
-                    .h(px(LINE_HEIGHT))
-                    .whitespace_nowrap()
-                    .child(syntax_text(&text.lines[index], colors, &palette))
+                let (line, highlights) = syntax_highlights(&text.lines[index], colors, &palette);
+                div().h(px(LINE_HEIGHT)).whitespace_nowrap().child(
+                    SelectableText::new((id, index), line)
+                        .highlights(highlights)
+                        .document_order(first_order + index as u64),
+                )
             })
             .collect()
     })

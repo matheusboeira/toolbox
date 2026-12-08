@@ -6,6 +6,7 @@ use gpui::{
     ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Subscription,
     WeakEntity, Window, div, list, prelude::FluentBuilder as _, px,
 };
+use gpui_base::SelectableText;
 use gpui_component::{
     Icon, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
@@ -512,7 +513,9 @@ fn render_log_entry(
                 .h(px(REM))
                 .children(level_icon(entry.level, &palette)),
         )
-        .child(div().flex_1().min_w_0().child(entry.text.clone()))
+        .child(div().flex_1().min_w_0().child(
+            SelectableText::new(("log", entry.id), entry.text.clone()).document_order(entry.id),
+        ))
         .children(render_entry_place(entry, source, page, &palette))
         .into_any_element()
 }

@@ -13,6 +13,8 @@ gpui = { package = "gpui-pre", version = "=0.3.15" }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15" }
 gpui-component = { version = "0.12.0", features = ["tree-sitter", "tree-sitter-javascript", "tree-sitter-typescript", "tree-sitter-tsx"] }
 gpui-kit-assets = "0.12.0"
+# gpui-component's own base, for the text selection it does not re-export: plain text the mouse can select and copy.
+gpui-base = { version = "0.12.0", default-features = false }
 serde_json = { version = "1", features = ["preserve_order"] }
 serde = { version = "1", features = ["derive"] }
 jiff = "1"

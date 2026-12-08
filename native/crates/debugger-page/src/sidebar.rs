@@ -4,6 +4,7 @@ use gpui::{
     StatefulInteractiveElement as _, Styled as _, Window, div, prelude::FluentBuilder as _, px,
     relative,
 };
+use gpui_base::SelectableText;
 use gpui_component::{
     Icon, Sizable as _,
     button::{Button, ButtonVariants as _},
@@ -513,7 +514,14 @@ impl DebuggerPage {
         if is_editing {
             return render_value_field(&self.value_input, cx);
         }
-        let text = div().min_w_0().flex_1().truncate().child(value);
+        let text = div()
+            .min_w_0()
+            .flex_1()
+            .truncate()
+            .child(SelectableText::new(
+                SharedString::from(format!("value-{}", row.path)),
+                value,
+            ));
         let Some(owner) = row.owner.clone() else {
             return text.into_any_element();
         };
