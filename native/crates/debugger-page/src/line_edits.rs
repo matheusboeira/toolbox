@@ -466,8 +466,8 @@ pub(crate) fn restored_block(all: &[LineEdit], source_url: &str, line: usize) ->
         compiled: None,
         ..edit.clone()
     };
-    // shortcut: a compiled edit is not taken back to a disk that differs from the build, compile the disk's lines if
-    // that turns out common.
+    // Saved lines come from the build today, so this never refuses. Lines from elsewhere would have to be compiled
+    // before taking a compiled edit's place: served as typed they would overwrite the whole compiled function.
     if edit.compiled.is_some() && !restored.is_as_built() {
         return None;
     }

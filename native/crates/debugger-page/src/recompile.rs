@@ -121,7 +121,9 @@ mod tests {
 
     use super::*;
     use crate::{
-        line_edits::file_edit, scripts::source_lines, served_script::served_script,
+        line_edits::{file_edit, restored_block},
+        scripts::source_lines,
+        served_script::served_script,
         source_map::decode_mappings,
     };
 
@@ -204,6 +206,20 @@ mod tests {
         assert_eq!(edit.next.len(), 1);
         let served = served_script(&built.lines, &built.mappings, &edit.next);
         assert_eq!(total_of(&served.text), "70");
+    }
+
+    #[test]
+    fn undoes_a_compiled_edit_back_to_the_original_code() {
+        let (source, built) = fixture();
+        let typed = typed(&source, &[("item.quantity;", "item.quantity * 2;")]);
+        let edit = file_edit((&source, &built, SCRIPT_URL), &source.lines, &[], &typed).unwrap();
+
+        let undone = restored_block(&edit.next, &source.url, SUM_LINE as usize).unwrap();
+
+        assert!(undone.next.is_empty());
+        assert_eq!(undone.shown[0].text, source.lines[7..=13].join("\n"));
+        let served = served_script(&built.lines, &built.mappings, &undone.shown);
+        assert_eq!(total_of(&served.text), "6");
     }
 
     #[test]
